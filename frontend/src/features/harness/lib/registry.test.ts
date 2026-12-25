@@ -49,6 +49,6 @@ it("parses test values by type and drops sensitive or unknown names", () => {
   expect(Object.keys(problems)).toEqual(["bad"]);
 });
 
-test("an unknown cost is not shown as free", () => {
+it("an unknown cost is not shown as free", () => {
   expect([null, 0, 0.008].map(costLabel)).toEqual(["Not known", "Free, on your machine", "About $0.0080"]);
 });
