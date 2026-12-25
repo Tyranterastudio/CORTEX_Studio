@@ -35,3 +35,12 @@ def split(text: str) -> Iterator[tuple[str, str | None]]:
         end = match.end()
     if end < len(text):
         yield text[end:], None
+
+
+# Tool addresses use single braces, as OpenAPI does: https://api.example.com/orders/{order_id}
+_PATH_PARAMETER = re.compile(r"\{([a-z][a-z0-9_]{0,63})\}", re.IGNORECASE)
+
+
+def path_parameters(url: str) -> list[str]:
+    """Argument names an address needs, in order, each once."""
+    return list(dict.fromkeys(_PATH_PARAMETER.findall(url)))

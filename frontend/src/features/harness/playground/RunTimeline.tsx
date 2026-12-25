@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Run } from "@/api/client";
 import { plural } from "../lib/modules";
 import type { Step } from "./session";
@@ -6,6 +7,8 @@ const STAGES: Record<Run["status"], string> = {
   assembling_context: "Context assembled",
   routing: "Model chosen",
   running: "Model called",
+  tool_pending: "Tool asked for",
+  waiting_for_approval: "Waiting for you",
   validating_output: "Response checked",
   completed: "Completed",
   failed: "Failed",
@@ -20,6 +23,27 @@ const DECISIONS = {
   warned: "gave a warning",
   logged: "made a note",
 };
+
+const TOOL = {
+  done: "answered",
+  failed: "failed",
+  refused: "was refused",
+  declined: "was declined",
+};
+
+/** What a step is called, and how it is marked. */
+function describe(step: Step): { title: ReactNode; kind: string } {
+  switch (step.type) {
+    case "failure":
+      return { title: "Not usable", kind: "failure" };
+    case "policy":
+      return { title: <><code>{step.policy}</code> {DECISIONS[step.decision]}</>, kind: step.decision };
+    case "tool":
+      return { title: <>{step.tool ? <code>{step.tool}</code> : "Unknown tool"} {TOOL[step.status]}</>, kind: `tool-${step.status}` };
+    default:
+      return { title: STAGES[step.state], kind: step.state };
+  }
+}
 
 const THEN = {
   retry: "Trying again.",
@@ -40,11 +64,11 @@ export function RunTimeline({ steps, running }: { steps: readonly Step[]; runnin
       {steps.map((step, index) => {
         const next = steps[index + 1];
         const ended = step.type === "stage" && ["completed", "failed", "cancelled", "timed_out"].includes(step.state);
-        const kind = step.type === "failure" ? "failure" : step.type === "policy" ? step.decision : step.state;
+        const { title, kind } = describe(step);
         return (
           <li key={index} className={`is-${kind}${running && !next ? " is-current" : ""}`}>
-            <strong>{step.type === "failure" ? "Not usable" : step.type === "policy" ? <><code>{step.policy}</code> {DECISIONS[step.decision]}</> : STAGES[step.state]}</strong>
-            <span className="timeline-time">{next && !ended && step.type === "stage" ? duration(next.at_ms - step.at_ms) : ""}</span>
+            <strong>{title}</strong>
+            <span className="timeline-time">{step.type === "tool" ? duration(step.duration_ms) : next && !ended && step.type === "stage" ? duration(next.at_ms - step.at_ms) : ""}</span>
             <p>
               {step.detail} {step.type === "failure" && THEN[step.then]}
             </p>
@@ -68,6 +92,8 @@ export function RunFacts({ run }: { run: Run }) {
       <dd>{run.first_token_ms === null ? "None" : duration(run.first_token_ms)}</dd>
       <dt>Model calls</dt>
       <dd>{run.model_calls}</dd>
+      <dt>Tool calls</dt>
+      <dd>{run.steps.filter((s) => s.type === "tool").length}</dd>
       <dt>Input</dt>
       <dd>{run.input_tokens === null ? "Not reported" : plural(run.input_tokens, "token")}</dd>
       <dt>Output</dt>

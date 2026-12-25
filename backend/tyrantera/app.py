@@ -17,6 +17,7 @@ from tyrantera.core.middleware import RequestGuard
 from tyrantera.harness.api import router as harness_router
 from tyrantera.harness.domain.config import Provider
 from tyrantera.harness.run_api import router as run_router
+from tyrantera.harness.runtime.http_tool import HttpTools
 from tyrantera.harness.runtime.ollama import Ollama, make_client
 from tyrantera.harness.runtime.runner import Runner
 from tyrantera.identity.api import router as identity_router
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.runner = Runner(
                 app.state.sessionmaker,
                 {Provider.ollama: app.state.ollama} if app.state.ollama else {},
+                tools=HttpTools(settings.tool_private_hosts),
                 max_concurrent=settings.max_concurrent_runs,
             )
             yield

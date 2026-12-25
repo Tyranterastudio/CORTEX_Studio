@@ -3,6 +3,8 @@ import type { Run, RunEvent, RunInput } from "@/api/client";
 
 export type Step = Run["steps"][number];
 
+export type Call = Extract<RunEvent, { type: "tool_call" }> & { result: string | null };
+
 /** One message and what the harness did with it. */
 export interface Exchange {
   id: string;
@@ -11,6 +13,9 @@ export interface Exchange {
   running: boolean;
   steps: Step[];
   thinking: string;
+  /** Tool calls with their content, which is shown here and stored nowhere. */
+  calls: Call[];
+  runId: string | null;
   /** Text as it arrives. It is not a response until the run accepts it. */
   provisional: string;
   result: Extract<RunEvent, { type: "result" }> | null;
@@ -36,6 +41,8 @@ export function newExchange(message: string, revision: number): Exchange {
     running: true,
     steps: [],
     thinking: "",
+    calls: [],
+    runId: null,
     provisional: "",
     result: null,
     interrupted: null,
@@ -46,7 +53,17 @@ export function applyEvents(exchange: Exchange, events: readonly RunEvent[]): Ex
   const next = { ...exchange, steps: [...exchange.steps] };
   for (const event of events) {
     switch (event.type) {
+      case "started":
+        next.runId = event.run_id;
+        break;
+      case "tool_call":
+        next.calls = [...next.calls, { ...event, result: null }];
+        break;
+      case "tool_result":
+        next.calls = next.calls.map((c) => (c.call_id === event.call_id ? { ...c, result: event.text } : c));
+        break;
       case "stage":
+      case "tool":
       case "failure":
       case "policy":
         next.steps.push(event);
