@@ -303,6 +303,9 @@
 @media (max-width: 800px) {
   .preview { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 }
+.context-items { display: grid; gap: 6px; margin-top: 6px; max-height: 320px; overflow-y: auto; }
+.context-items li { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #f8faf9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.context-items del { color: #8f1c15; }
 .conditions { margin-bottom: 10px; color: var(--ink-2); font-size: 14px; }
 .conditions code { color: var(--ink); }
 

@@ -26,3 +26,8 @@ export function parseTestValues(variables: readonly Variable[], inputs: Record<s
 }
 
 const BUILTIN = new Set(["user_message", "conversation_history", "retrieved_context"]);
+
+/** Items are separated by blank lines. */
+export function splitItems(text: string): string[] {
+  return text.split(/\n\s*\n/).map((item) => item.trim()).filter(Boolean);
+}

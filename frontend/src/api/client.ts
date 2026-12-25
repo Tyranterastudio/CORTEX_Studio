@@ -11,6 +11,7 @@ export type Issue = Schemas["Issue"];
 export type ConfigReport = Schemas["ConfigReport"];
 export type Budget = Schemas["Budget"];
 export type Preview = Schemas["PreviewOut"];
+export type AssembledContext = Schemas["AssembledContext"];
 export type ModelSpec = Schemas["ModelSpec"];
 export type Stage = Schemas["Stage"];
 export type Change = Schemas["Change"];

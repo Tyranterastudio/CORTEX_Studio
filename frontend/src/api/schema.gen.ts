@@ -89,6 +89,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/harness-config/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Context
+         * @description Show what test content would be kept, cut or dropped. Nothing is stored.
+         */
+        post: operations["preview_context_v1_harness_config_context_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/harness-config/preview": {
         parameters: {
             query?: never;
@@ -438,6 +458,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AssembledContext */
+        AssembledContext: {
+            /**
+             * Available Tokens
+             * @description Room for sources after instructions, tool definitions and the output schema.
+             */
+            available_tokens: number;
+            /** Kept Tokens */
+            kept_tokens: number;
+            /**
+             * Refused
+             * @description A source that may not be cut does not fit.
+             */
+            refused: boolean;
+            /**
+             * Sources
+             * @description Sources that are on, in assembly order.
+             */
+            sources: components["schemas"]["AssembledSource"][];
+        };
+        /** AssembledSource */
+        AssembledSource: {
+            /** Given Tokens */
+            given_tokens: number;
+            /**
+             * Kept
+             * @description What is left of each item, in the order given. Null when it was dropped.
+             */
+            kept: (string | null)[];
+            /** Kept Tokens */
+            kept_tokens: number;
+            kind: components["schemas"]["ContextSourceKind"];
+            status: components["schemas"]["SourceStatus"];
+        };
         /** AuditEventOut */
         AuditEventOut: {
             /** Action */
@@ -724,6 +778,18 @@ export interface components {
         "Context-Output": {
             /** Sources */
             sources: components["schemas"]["ContextSource-Output"][];
+        };
+        /** ContextPreviewIn */
+        ContextPreviewIn: {
+            config: components["schemas"]["HarnessConfig-Input"];
+            /**
+             * Contents
+             * @description Test items for each source, oldest first.
+             * @default {}
+             */
+            contents: {
+                [key: string]: string[];
+            };
         };
         /** ContextSource */
         "ContextSource-Input": {
@@ -1789,6 +1855,11 @@ export interface components {
          * @enum {string}
          */
         Severity: "error" | "warning";
+        /**
+         * SourceStatus
+         * @enum {string}
+         */
+        SourceStatus: "included" | "trimmed" | "dropped" | "refused" | "empty";
         /** Stage */
         Stage: {
             /** Id */
@@ -2162,6 +2233,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_context_v1_harness_config_context_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssembledContext"];
                 };
             };
             /** @description The request was refused */

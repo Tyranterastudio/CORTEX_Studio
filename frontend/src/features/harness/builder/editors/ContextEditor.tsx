@@ -1,6 +1,9 @@
+import { Eye } from "lucide-react";
+import { useState } from "react";
 import type { HarnessConfig } from "@/api/client";
 import { useDraft } from "../draft";
 import { BudgetPanel } from "../BudgetPanel";
+import { ContextPreviewDialog } from "../ContextPreviewDialog";
 import { CheckField, NumberField, PathIssues, SelectField } from "../fields";
 import { ListItem, moveItem, replaceAt, useModule } from "./list";
 
@@ -19,9 +22,16 @@ export function ContextEditor() {
   const { value, patch } = useModule("context");
   const { canEdit, budget } = useDraft();
   const { sources } = value;
+  const [previewing, setPreviewing] = useState(false);
+  // Kept here so test content survives closing the preview. It is never saved.
+  const [testContent, setTestContent] = useState<Partial<Record<Source["kind"], string>>>({});
   const missing = (Object.keys(KINDS) as Source["kind"][]).filter((kind) => !sources.some((s) => s.kind === kind));
   return (
     <>
+    <button type="button" className="button preview-button" onClick={() => setPreviewing(true)}>
+      <Eye size={16} aria-hidden /> Preview context
+    </button>
+    {previewing && <ContextPreviewDialog labels={KINDS} inputs={testContent} onInputs={setTestContent} onClose={() => setPreviewing(false)} />}
     <BudgetPanel budget={budget} />
     <section className="block">
       <h3>Sources, in the order they are assembled</h3>

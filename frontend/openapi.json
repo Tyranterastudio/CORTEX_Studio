@@ -1,6 +1,82 @@
 {
   "components": {
     "schemas": {
+      "AssembledContext": {
+        "properties": {
+          "available_tokens": {
+            "description": "Room for sources after instructions, tool definitions and the output schema.",
+            "title": "Available Tokens",
+            "type": "integer"
+          },
+          "kept_tokens": {
+            "title": "Kept Tokens",
+            "type": "integer"
+          },
+          "refused": {
+            "description": "A source that may not be cut does not fit.",
+            "title": "Refused",
+            "type": "boolean"
+          },
+          "sources": {
+            "description": "Sources that are on, in assembly order.",
+            "items": {
+              "$ref": "#/components/schemas/AssembledSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "available_tokens",
+          "kept_tokens",
+          "refused"
+        ],
+        "title": "AssembledContext",
+        "type": "object"
+      },
+      "AssembledSource": {
+        "properties": {
+          "given_tokens": {
+            "title": "Given Tokens",
+            "type": "integer"
+          },
+          "kept": {
+            "description": "What is left of each item, in the order given. Null when it was dropped.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Kept",
+            "type": "array"
+          },
+          "kept_tokens": {
+            "title": "Kept Tokens",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContextSourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SourceStatus"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "kept",
+          "given_tokens",
+          "kept_tokens"
+        ],
+        "title": "AssembledSource",
+        "type": "object"
+      },
       "AuditEventOut": {
         "properties": {
           "action": {
@@ -604,6 +680,35 @@
           "sources"
         ],
         "title": "Context",
+        "type": "object"
+      },
+      "ContextPreviewIn": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Input"
+          },
+          "contents": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              "maxItems": 500,
+              "type": "array"
+            },
+            "default": {},
+            "description": "Test items for each source, oldest first.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/ContextSourceKind"
+            },
+            "title": "Contents",
+            "type": "object"
+          }
+        },
+        "required": [
+          "config"
+        ],
+        "title": "ContextPreviewIn",
         "type": "object"
       },
       "ContextSource-Input": {
@@ -3095,6 +3200,17 @@
         "title": "Severity",
         "type": "string"
       },
+      "SourceStatus": {
+        "enum": [
+          "included",
+          "trimmed",
+          "dropped",
+          "refused",
+          "empty"
+        ],
+        "title": "SourceStatus",
+        "type": "string"
+      },
       "Stage": {
         "properties": {
           "id": {
@@ -3734,6 +3850,66 @@
         "summary": "Register",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/v1/harness-config/context": {
+      "post": {
+        "description": "Show what test content would be kept, cut or dropped. Nothing is stored.",
+        "operationId": "preview_context_v1_harness_config_context_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssembledContext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Preview Context",
+        "tags": [
+          "harnesses"
         ]
       }
     },

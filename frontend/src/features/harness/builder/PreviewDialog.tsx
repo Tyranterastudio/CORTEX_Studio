@@ -128,7 +128,7 @@ function valueHint(variable: HarnessConfig["instructions"]["variables"][number])
   return variable.description || undefined;
 }
 
-function ValueField(props: { label: string; hint?: string | undefined; value: string; problem?: string | undefined; onChange: (text: string) => void }) {
+export function ValueField(props: { label: string; hint?: string | undefined; value: string; problem?: string | undefined; onChange: (text: string) => void }) {
   const id = useId();
   const described = [props.hint && `${id}-hint`, props.problem && `${id}-problem`].filter(Boolean).join(" ");
   return (

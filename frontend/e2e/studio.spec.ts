@@ -187,6 +187,22 @@ test("a guardrail asks for the settings its kind needs", async ({ page }) => {
   await expect(page.getByLabel("Email addresses")).toBeChecked();
 });
 
+test("the context preview shows what is dropped to fit", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Context");
+  await openModule(page, "Context");
+  await page.getByLabel("Token cap").nth(1).fill("6");
+  await page.getByRole("button", { name: "Preview context" }).click();
+  const dialog = page.getByRole("dialog", { name: "Context preview" });
+  await dialog.getByLabel("User input").fill("Where is my order?");
+  await dialog.getByLabel("Conversation history").fill("An old question\n\nLatest reply");
+  const assembled = dialog.getByRole("region", { name: "Assembled context" });
+  await expect(assembled.locator("del")).toHaveText("An old question");
+  await expect(assembled).toContainText("Cut to fit");
+  await expect(assembled).toContainText("Where is my order?");
+  await expectAccessible(page);
+});
+
 test("two people editing cannot silently overwrite each other", async ({ page, context }) => {
   await signUp(page);
   await createHarness(page, "Shared");
