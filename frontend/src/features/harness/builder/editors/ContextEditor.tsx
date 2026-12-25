@@ -1,5 +1,6 @@
 import type { HarnessConfig } from "@/api/client";
 import { useDraft } from "../draft";
+import { BudgetPanel } from "../BudgetPanel";
 import { CheckField, NumberField, PathIssues, SelectField } from "../fields";
 import { ListItem, moveItem, replaceAt, useModule } from "./list";
 
@@ -16,10 +17,12 @@ const KINDS: Record<Source["kind"], string> = {
 
 export function ContextEditor() {
   const { value, patch } = useModule("context");
-  const { canEdit } = useDraft();
+  const { canEdit, budget } = useDraft();
   const { sources } = value;
   const missing = (Object.keys(KINDS) as Source["kind"][]).filter((kind) => !sources.some((s) => s.kind === kind));
   return (
+    <>
+    <BudgetPanel budget={budget} />
     <section className="block">
       <h3>Sources, in the order they are assembled</h3>
       <PathIssues path="context.sources" />
@@ -69,5 +72,6 @@ export function ContextEditor() {
         </div>
       )}
     </section>
+    </>
   );
 }

@@ -89,6 +89,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/harness-config/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Config
+         * @description Render the prompts with test values. Nothing is stored, and no model is called.
+         */
+        post: operations["preview_config_v1_harness_config_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/harness-config/schema": {
         parameters: {
             query?: never;
@@ -138,6 +158,26 @@ export interface paths {
         };
         /** Me */
         get: operations["me_v1_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Models
+         * @description Models whose limits, parameters and list prices are known.
+         */
+        get: operations["list_models_v1_models_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -539,6 +579,49 @@ export interface components {
              */
             verbosity: "brief" | "balanced" | "detailed";
         };
+        /**
+         * Budget
+         * @description For the first model, which is the one that answers unless a rule or a failure moves on.
+         */
+        Budget: {
+            /**
+             * Context Window
+             * @description Null when the model is not in the registry.
+             */
+            context_window: number | null;
+            /** Estimated Tokens */
+            estimated_tokens: number;
+            /**
+             * Input Limit
+             * @description The harness limit, or less when the model has no room for it.
+             */
+            input_limit: number;
+            /**
+             * Max Call Cost Usd
+             * @description List price of one call that uses both limits in full, without caching.
+             */
+            max_call_cost_usd: number | null;
+            /** Output Reserved */
+            output_reserved: number;
+            /** Parts */
+            parts: components["schemas"]["BudgetPart"][];
+            /**
+             * Remaining
+             * @description Left for history and other sources. Can be negative.
+             */
+            remaining: number;
+        };
+        /**
+         * BudgetKey
+         * @enum {string}
+         */
+        BudgetKey: "system" | "behaviour" | "developer" | "task" | "tools" | "output_schema";
+        /** BudgetPart */
+        BudgetPart: {
+            /** Estimated Tokens */
+            estimated_tokens: number;
+            key: components["schemas"]["BudgetKey"];
+        };
         /** Change */
         Change: {
             /** After */
@@ -569,6 +652,7 @@ export interface components {
          * @description What the server makes of a configuration, saved or not.
          */
         ConfigReport: {
+            budget: components["schemas"]["Budget"];
             /** Issues */
             issues: components["schemas"]["Issue"][];
             /** Modules */
@@ -980,6 +1064,11 @@ export interface components {
             severity: components["schemas"]["Severity"];
         };
         JsonValue: unknown;
+        /**
+         * Lifecycle
+         * @enum {string}
+         */
+        Lifecycle: "active" | "deprecated" | "retired";
         /** Limits */
         "Limits-Input": {
             /** Max Cost Usd */
@@ -1137,7 +1226,7 @@ export interface components {
             /** Presence Penalty */
             presence_penalty?: number | null;
             /** Reasoning Effort */
-            reasoning_effort?: ("low" | "medium" | "high") | null;
+            reasoning_effort?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
             /** Seed */
             seed?: number | null;
             /**
@@ -1162,7 +1251,7 @@ export interface components {
             /** Presence Penalty */
             presence_penalty: number | null;
             /** Reasoning Effort */
-            reasoning_effort: ("low" | "medium" | "high") | null;
+            reasoning_effort: ("low" | "medium" | "high" | "xhigh" | "max") | null;
             /** Seed */
             seed: number | null;
             /**
@@ -1174,6 +1263,64 @@ export interface components {
             temperature: number | null;
             /** Top P */
             top_p: number | null;
+        };
+        /** ModelRegistry */
+        ModelRegistry: {
+            /**
+             * Checked On
+             * Format: date
+             * @description When these facts were last compared with the source.
+             */
+            checked_on: string;
+            /** Models */
+            models: components["schemas"]["ModelSpec"][];
+            /** Source */
+            source: string;
+        };
+        /** ModelSpec */
+        ModelSpec: {
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases: string[];
+            /** Characters Per Token */
+            characters_per_token: number;
+            /** Context Window */
+            context_window: number;
+            /** Default Effort */
+            default_effort?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
+            /**
+             * Efforts
+             * @default []
+             */
+            efforts: ("low" | "medium" | "high" | "xhigh" | "max")[];
+            /** Id */
+            id: string;
+            /** @default active */
+            lifecycle: components["schemas"]["Lifecycle"];
+            /**
+             * Limited Access
+             * @default false
+             */
+            limited_access: boolean;
+            /** Max Output Tokens */
+            max_output_tokens: number;
+            /** Name */
+            name: string;
+            /** Parameters */
+            parameters: ("max_output_tokens" | "temperature" | "top_p" | "stop" | "seed" | "frequency_penalty" | "presence_penalty" | "reasoning_effort")[];
+            /**
+             * Prices
+             * @description Ordered by `above_input_tokens`.
+             */
+            prices: components["schemas"]["Price"][];
+            provider: components["schemas"]["Provider"];
+            /**
+             * Retires On
+             * @description Set once the provider has announced a date, or has passed it.
+             */
+            retires_on?: string | null;
         };
         /** Models */
         "Models-Input": {
@@ -1306,6 +1453,48 @@ export interface components {
          * @enum {string}
          */
         Permission: "harness:read" | "harness:write" | "harness:archive" | "workspace:manage" | "members:manage" | "audit:read";
+        /** PreviewIn */
+        PreviewIn: {
+            config: components["schemas"]["HarnessConfig-Input"];
+            /**
+             * Values
+             * @default {}
+             */
+            values: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** PreviewOut */
+        PreviewOut: {
+            budget: components["schemas"]["Budget"];
+            /**
+             * Problems
+             * @description Why a value would be refused, by variable.
+             */
+            problems: {
+                [key: string]: string;
+            };
+            /**
+             * Sections
+             * @description What a model would receive, in order.
+             */
+            sections: components["schemas"]["Section"][];
+        };
+        /**
+         * Price
+         * @description US dollars per million tokens, for calls with more input than `above_input_tokens`.
+         */
+        Price: {
+            /**
+             * Above Input Tokens
+             * @default 0
+             */
+            above_input_tokens: number;
+            /** Input */
+            input: number;
+            /** Output */
+            output: number;
+        };
         /**
          * Provider
          * @description Adapter families a binding can name. No adapter executes yet; see docs/roadmap.md.
@@ -1470,6 +1659,25 @@ export interface components {
             /** Variable */
             variable: string;
         };
+        /** Section */
+        Section: {
+            key: components["schemas"]["SectionKey"];
+            /** Segments */
+            segments: components["schemas"]["Segment"][];
+        };
+        /**
+         * SectionKey
+         * @enum {string}
+         */
+        SectionKey: "system" | "behaviour" | "developer" | "task";
+        /** Segment */
+        Segment: {
+            state?: components["schemas"]["ValueState"] | null;
+            /** Text */
+            text: string;
+            /** Variable */
+            variable?: string | null;
+        };
         /**
          * Severity
          * @enum {string}
@@ -1625,6 +1833,11 @@ export interface components {
             config: components["schemas"]["HarnessConfig-Output"];
             report: components["schemas"]["ConfigReport"];
         };
+        /**
+         * ValueState
+         * @enum {string}
+         */
+        ValueState: "given" | "default" | "missing" | "redacted" | "undeclared";
         /** Variable */
         "Variable-Input": {
             default?: components["schemas"]["JsonValue"];
@@ -1856,6 +2069,41 @@ export interface operations {
             };
         };
     };
+    preview_config_v1_harness_config_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     config_schema_v1_harness_config_schema_get: {
         parameters: {
             query?: never;
@@ -1940,6 +2188,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_models_v1_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRegistry"];
                 };
             };
             /** @description The request was refused */

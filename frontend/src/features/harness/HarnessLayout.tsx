@@ -130,6 +130,7 @@ function LoadedHarness({ harness, refresh }: { harness: Harness; refresh: () => 
     issues: structural.length ? structural : report.issues,
     statuses,
     pipeline: report.pipeline,
+    budget: report.budget,
     setTextError,
     epoch,
     unchecked: dirtyModules.length > 0 && validation.isError && structural.length === 0,

@@ -1,20 +1,25 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, StringConstraints
 
 from tyrantera.core.db import SessionDep
+from tyrantera.core.errors import Invalid
 from tyrantera.core.pagination import encode_cursor
 from tyrantera.harness import service
-from tyrantera.harness.domain.config import HarnessConfig, Module, load_config
+from tyrantera.harness.domain import registry
+from tyrantera.harness.domain.budget import Budget, estimate
+from tyrantera.harness.domain.config import HarnessConfig, JsonObject, Module, load_config
 from tyrantera.harness.domain.diff import Change
 from tyrantera.harness.domain.pipeline import Stage, describe
+from tyrantera.harness.domain.prompt import Section, render, value_problems
 from tyrantera.harness.domain.validation import (
     Issue,
     ModuleStatus,
     Severity,
+    draft_budget,
     module_statuses,
     validate,
 )
@@ -26,6 +31,9 @@ router = APIRouter(prefix="/v1", tags=["harnesses"])
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2_000)]
 RevisionNumber = Annotated[int, Field(ge=1, le=2_147_483_647)]
+
+# Repeating a long value many times would otherwise let a small request build a huge response.
+MAX_PREVIEW_CHARACTERS = 1_000_000
 
 CanRead = Annotated[Access, Depends(require(Permission.harness_read))]
 CanWrite = Annotated[Access, Depends(require(Permission.harness_write))]
@@ -59,18 +67,39 @@ class ConfigReport(BaseModel):
     issues: list[Issue]
     modules: dict[Module, ModuleStatus]
     pipeline: list[Stage]
+    budget: Budget
 
     @classmethod
     def build(cls, config: HarnessConfig) -> "ConfigReport":
         issues = validate(config)
         return cls(
-            issues=issues, modules=module_statuses(config, issues), pipeline=describe(config)
+            issues=issues,
+            modules=module_statuses(config, issues),
+            pipeline=describe(config),
+            budget=draft_budget(config),
         )
 
 
 class ValidationOut(BaseModel):
     config: HarnessConfig = Field(description="The input with every default filled in.")
     report: ConfigReport
+
+
+class PreviewIn(BaseModel):
+    config: HarnessConfig
+    values: Annotated[JsonObject, Field(max_length=200)] = {}
+
+
+class PreviewOut(BaseModel):
+    sections: list[Section] = Field(description="What a model would receive, in order.")
+    problems: dict[str, str] = Field(description="Why a value would be refused, by variable.")
+    budget: Budget
+
+
+class ModelRegistry(BaseModel):
+    checked_on: date = Field(description="When these facts were last compared with the source.")
+    source: str
+    models: list[registry.ModelSpec]
 
 
 class HarnessSummary(BaseModel):
@@ -163,6 +192,27 @@ async def config_schema() -> dict[str, Any]:
 async def validate_config(config: HarnessConfig, _: CurrentUser) -> ValidationOut:
     """Check a configuration without saving it."""
     return ValidationOut(config=config, report=ConfigReport.build(config))
+
+
+@router.post("/harness-config/preview")
+async def preview_config(body: PreviewIn, _: CurrentUser) -> PreviewOut:
+    """Render the prompts with test values. Nothing is stored, and no model is called."""
+    sections = render(body.config, body.values)
+    if sum(s.characters for s in sections) > MAX_PREVIEW_CHARACTERS:
+        raise Invalid("The rendered prompt is too long to preview.", code="preview_too_large")
+    return PreviewOut(
+        sections=sections,
+        problems=value_problems(body.config, body.values),
+        budget=estimate(body.config, sections),
+    )
+
+
+@router.get("/models")
+async def list_models(_: CurrentUser) -> ModelRegistry:
+    """Models whose limits, parameters and list prices are known."""
+    return ModelRegistry(
+        checked_on=registry.CHECKED_ON, source=registry.SOURCE, models=list(registry.MODELS)
+    )
 
 
 @router.get("/workspaces/{workspace_id}/harnesses")

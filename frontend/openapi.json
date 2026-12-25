@@ -265,6 +265,100 @@
         "title": "Behaviour",
         "type": "object"
       },
+      "Budget": {
+        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.",
+        "properties": {
+          "context_window": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the model is not in the registry.",
+            "title": "Context Window"
+          },
+          "estimated_tokens": {
+            "title": "Estimated Tokens",
+            "type": "integer"
+          },
+          "input_limit": {
+            "description": "The harness limit, or less when the model has no room for it.",
+            "title": "Input Limit",
+            "type": "integer"
+          },
+          "max_call_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "List price of one call that uses both limits in full, without caching.",
+            "title": "Max Call Cost Usd"
+          },
+          "output_reserved": {
+            "title": "Output Reserved",
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "remaining": {
+            "description": "Left for history and other sources. Can be negative.",
+            "title": "Remaining",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "context_window",
+          "input_limit",
+          "output_reserved",
+          "parts",
+          "estimated_tokens",
+          "remaining",
+          "max_call_cost_usd"
+        ],
+        "title": "Budget",
+        "type": "object"
+      },
+      "BudgetKey": {
+        "enum": [
+          "system",
+          "behaviour",
+          "developer",
+          "task",
+          "tools",
+          "output_schema"
+        ],
+        "title": "BudgetKey",
+        "type": "string"
+      },
+      "BudgetPart": {
+        "properties": {
+          "estimated_tokens": {
+            "title": "Estimated Tokens",
+            "type": "integer"
+          },
+          "key": {
+            "$ref": "#/components/schemas/BudgetKey"
+          }
+        },
+        "required": [
+          "key",
+          "estimated_tokens"
+        ],
+        "title": "BudgetPart",
+        "type": "object"
+      },
       "Change": {
         "properties": {
           "after": {
@@ -331,6 +425,9 @@
       "ConfigReport": {
         "description": "What the server makes of a configuration, saved or not.",
         "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/Issue"
@@ -359,7 +456,8 @@
         "required": [
           "issues",
           "modules",
-          "pipeline"
+          "pipeline",
+          "budget"
         ],
         "title": "ConfigReport",
         "type": "object"
@@ -1317,6 +1415,15 @@
         "type": "object"
       },
       "JsonValue": {},
+      "Lifecycle": {
+        "enum": [
+          "active",
+          "deprecated",
+          "retired"
+        ],
+        "title": "Lifecycle",
+        "type": "string"
+      },
       "Limits-Input": {
         "additionalProperties": false,
         "properties": {
@@ -1664,7 +1771,9 @@
                 "enum": [
                   "low",
                   "medium",
-                  "high"
+                  "high",
+                  "xhigh",
+                  "max"
                 ],
                 "type": "string"
               },
@@ -1775,7 +1884,9 @@
                 "enum": [
                   "low",
                   "medium",
-                  "high"
+                  "high",
+                  "xhigh",
+                  "max"
                 ],
                 "type": "string"
               },
@@ -1845,6 +1956,161 @@
           "reasoning_effort"
         ],
         "title": "ModelParameters",
+        "type": "object"
+      },
+      "ModelRegistry": {
+        "properties": {
+          "checked_on": {
+            "description": "When these facts were last compared with the source.",
+            "format": "date",
+            "title": "Checked On",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelSpec"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked_on",
+          "source",
+          "models"
+        ],
+        "title": "ModelRegistry",
+        "type": "object"
+      },
+      "ModelSpec": {
+        "properties": {
+          "aliases": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "characters_per_token": {
+            "title": "Characters Per Token",
+            "type": "number"
+          },
+          "context_window": {
+            "title": "Context Window",
+            "type": "integer"
+          },
+          "default_effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Effort"
+          },
+          "efforts": {
+            "default": [],
+            "items": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "type": "string"
+            },
+            "title": "Efforts",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "$ref": "#/components/schemas/Lifecycle",
+            "default": "active"
+          },
+          "limited_access": {
+            "default": false,
+            "title": "Limited Access",
+            "type": "boolean"
+          },
+          "max_output_tokens": {
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "items": {
+              "enum": [
+                "max_output_tokens",
+                "temperature",
+                "top_p",
+                "stop",
+                "seed",
+                "frequency_penalty",
+                "presence_penalty",
+                "reasoning_effort"
+              ],
+              "type": "string"
+            },
+            "title": "Parameters",
+            "type": "array"
+          },
+          "prices": {
+            "description": "Ordered by `above_input_tokens`.",
+            "items": {
+              "$ref": "#/components/schemas/Price"
+            },
+            "title": "Prices",
+            "type": "array"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "retires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once the provider has announced a date, or has passed it.",
+            "title": "Retires On"
+          }
+        },
+        "required": [
+          "provider",
+          "id",
+          "name",
+          "context_window",
+          "max_output_tokens",
+          "parameters",
+          "prices",
+          "characters_per_token"
+        ],
+        "title": "ModelSpec",
         "type": "object"
       },
       "Models-Input": {
@@ -2106,6 +2372,81 @@
         ],
         "title": "Permission",
         "type": "string"
+      },
+      "PreviewIn": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Input"
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {},
+            "maxLength": 200,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "config"
+        ],
+        "title": "PreviewIn",
+        "type": "object"
+      },
+      "PreviewOut": {
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "problems": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Why a value would be refused, by variable.",
+            "title": "Problems",
+            "type": "object"
+          },
+          "sections": {
+            "description": "What a model would receive, in order.",
+            "items": {
+              "$ref": "#/components/schemas/Section"
+            },
+            "title": "Sections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sections",
+          "problems",
+          "budget"
+        ],
+        "title": "PreviewOut",
+        "type": "object"
+      },
+      "Price": {
+        "description": "US dollars per million tokens, for calls with more input than `above_input_tokens`.",
+        "properties": {
+          "above_input_tokens": {
+            "default": 0,
+            "title": "Above Input Tokens",
+            "type": "integer"
+          },
+          "input": {
+            "title": "Input",
+            "type": "number"
+          },
+          "output": {
+            "title": "Output",
+            "type": "number"
+          }
+        },
+        "required": [
+          "input",
+          "output"
+        ],
+        "title": "Price",
+        "type": "object"
       },
       "Provider": {
         "description": "Adapter families a binding can name. No adapter executes yet; see docs/roadmap.md.",
@@ -2465,6 +2806,70 @@
         "title": "RoutingRule",
         "type": "object"
       },
+      "Section": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/SectionKey"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/Segment"
+            },
+            "title": "Segments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "segments"
+        ],
+        "title": "Section",
+        "type": "object"
+      },
+      "SectionKey": {
+        "enum": [
+          "system",
+          "behaviour",
+          "developer",
+          "task"
+        ],
+        "title": "SectionKey",
+        "type": "string"
+      },
+      "Segment": {
+        "properties": {
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "variable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variable"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Segment",
+        "type": "object"
+      },
       "Severity": {
         "enum": [
           "error",
@@ -2758,6 +3163,17 @@
         ],
         "title": "ValidationOut",
         "type": "object"
+      },
+      "ValueState": {
+        "enum": [
+          "given",
+          "default",
+          "missing",
+          "redacted",
+          "undeclared"
+        ],
+        "title": "ValueState",
+        "type": "string"
       },
       "Variable-Input": {
         "additionalProperties": false,
@@ -3104,6 +3520,66 @@
         ]
       }
     },
+    "/v1/harness-config/preview": {
+      "post": {
+        "description": "Render the prompts with test values. Nothing is stored, and no model is called.",
+        "operationId": "preview_config_v1_harness_config_preview_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Preview Config",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
     "/v1/harness-config/schema": {
       "get": {
         "description": "The JSON Schema of a harness configuration, for editors and external tooling.",
@@ -3244,6 +3720,56 @@
         "summary": "Me",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "description": "Models whose limits, parameters and list prices are known.",
+        "operationId": "list_models_v1_models_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRegistry"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Models",
+        "tags": [
+          "harnesses"
         ]
       }
     },

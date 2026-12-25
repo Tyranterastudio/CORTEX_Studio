@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import type { HarnessConfig, ModelSpec } from "@/api/client";
+import { compactTokens, shownParameters, usd } from "./registry";
+import { parseTestValues } from "./testValues";
+
+const parameters: HarnessConfig["models"]["bindings"][number]["parameters"] = {
+  max_output_tokens: null,
+  temperature: null,
+  top_p: null,
+  stop: [],
+  seed: null,
+  frequency_penalty: null,
+  presence_penalty: null,
+  reasoning_effort: null,
+};
+const spec = { parameters: ["max_output_tokens", "stop"] } as unknown as ModelSpec;
+
+describe("shownParameters", () => {
+  it("hides what the model refuses, but keeps a value that has to be cleared", () => {
+    expect([...shownParameters(parameters, spec)]).toEqual(["max_output_tokens", "stop"]);
+    expect(shownParameters({ ...parameters, temperature: 0 }, spec).has("temperature")).toBe(true);
+  });
+  it("offers everything for a model it does not know", () => {
+    expect(shownParameters(parameters, undefined).size).toBe(8);
+  });
+});
+
+it("never rounds a cost down to nothing", () => {
+  expect(usd(0.00001)).toBe("$0.0001");
+  expect(usd(0.0052)).toBe("$0.0052");
+  expect(usd(1.5)).toBe("$1.50");
+});
+
+it("shortens token counts", () => {
+  expect([900, 128_000, 1_000_000].map(compactTokens)).toEqual(["900", "128K", "1M"]);
+});
+
+it("parses test values by type and drops sensitive or unknown names", () => {
+  const variable = { description: "", source: "request", required: true, default: null } as const;
+  const { values, problems } = parseTestValues(
+    [
+      { ...variable, name: "count", type: "number", sensitive: false },
+      { ...variable, name: "bad", type: "object", sensitive: false },
+      { ...variable, name: "key", type: "string", sensitive: true },
+    ],
+    { count: "3", bad: "{", key: "secret", gone: "x", user_message: "12", retrieved_context: "" },
+  );
+  expect(values).toEqual({ count: 3, user_message: "12" });
+  expect(Object.keys(problems)).toEqual(["bad"]);
+});

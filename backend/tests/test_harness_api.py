@@ -9,7 +9,7 @@ from tests.conftest import Api, SignUp
 
 CONFIG = {
     "instructions": {"system": "Help customers."},
-    "models": {"bindings": [{"id": "main", "provider": "anthropic", "model": "some-model"}]},
+    "models": {"bindings": [{"id": "main", "provider": "anthropic", "model": "claude-opus-5-6"}]},
 }
 
 

@@ -1,9 +1,11 @@
 import re
+from collections.abc import Iterator
 
 # Built-in names the context assembler supplies. Authors may use them without declaring them.
 BUILTIN_VARIABLES = frozenset({"user_message", "conversation_history", "retrieved_context"})
 
-_PLACEHOLDER = re.compile(r"\{\{(.*?)\}\}", re.DOTALL)
+# The length bound keeps matching linear on text full of unclosed braces.
+_PLACEHOLDER = re.compile(r"\{\{(.{0,200}?)\}\}", re.DOTALL)
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
@@ -18,3 +20,18 @@ def placeholders(text: str) -> tuple[set[str], list[str]]:
         else:
             malformed.append(match.group(0)[:80])
     return names, malformed
+
+
+def split(text: str) -> Iterator[tuple[str, str | None]]:
+    """Yield `text` in order as (raw text, variable name). Plain text has no name."""
+    end = 0
+    for match in _PLACEHOLDER.finditer(text):
+        name = match.group(1).strip()
+        if not _NAME.match(name):
+            continue
+        if match.start() > end:
+            yield text[end : match.start()], None
+        yield match.group(0), name
+        end = match.end()
+    if end < len(text):
+        yield text[end:], None

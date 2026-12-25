@@ -1,3 +1,4 @@
+import asyncio
 import os
 import subprocess
 import sys
@@ -11,12 +12,17 @@ from sqlalchemy import text
 
 from tyrantera.app import create_app
 from tyrantera.core.config import Settings
+from tyrantera.core.loop import new_event_loop
 
 DATABASE_URL = os.environ.get(
     "TYR_TEST_DATABASE_URL",
     "postgresql+psycopg://tyrantera:tyrantera@localhost:5432/tyrantera_test",
 )
 PASSWORD = "correct horse battery"
+
+
+def pytest_asyncio_loop_factories() -> dict[str, Callable[[], asyncio.AbstractEventLoop]]:
+    return {"selector": new_event_loop}
 
 
 @pytest.fixture(scope="session")

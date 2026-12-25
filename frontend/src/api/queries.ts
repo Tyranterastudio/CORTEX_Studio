@@ -37,6 +37,13 @@ export function useMe(): Me {
   return data;
 }
 
+/** Facts that ship with the server, so they only change when it does. */
+export const modelsQuery = queryOptions({
+  queryKey: ["models"],
+  queryFn: () => call(http.GET("/v1/models")),
+  staleTime: Infinity,
+});
+
 export const harnessKeys = {
   list: (workspaceId: string) => ["harnesses", workspaceId] as const,
   one: (workspaceId: string, id: string) => ["harness", workspaceId, id] as const,

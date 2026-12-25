@@ -2,10 +2,11 @@ import { CircleAlert, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 import { useWorkspace } from "@/features/shell/workspace";
 import { moduleInfo, plural } from "../lib/modules";
+import { compactTokens, usd } from "../lib/registry";
 import { useDraft } from "./draft";
 
 export function Inspector() {
-  const { harness, config, issues, unchecked } = useDraft();
+  const { harness, config, issues, unchecked, budget } = useDraft();
   const { workspace } = useWorkspace();
   const base = `/w/${workspace.id}/h/${harness.id}/build`;
   const errors = issues.filter((i) => i.severity === "error");
@@ -52,10 +53,16 @@ export function Inspector() {
           <dd>{tools.length ? tools.map((t) => t.name).join(", ") : "None"}</dd>
           <dt>Output</dt>
           <dd>{config.output.format === "json" ? "JSON schema" : "Free text"}</dd>
+          <dt>Context window</dt>
+          <dd>{budget.context_window === null ? "Unknown" : `${compactTokens(budget.context_window)} tokens`}</dd>
+          <dt>Prompt, estimated</dt>
+          <dd>{plural(budget.estimated_tokens, "token")}</dd>
           <dt>Input limit</dt>
           <dd>{plural(limits.max_input_tokens, "token")}</dd>
           <dt>Output limit</dt>
           <dd>{plural(limits.max_output_tokens, "token")}</dd>
+          <dt>One full call</dt>
+          <dd>{budget.max_call_cost_usd === null ? "Price unknown" : `Up to ${usd(budget.max_call_cost_usd)}`}</dd>
           <dt>Run time</dt>
           <dd>{limits.max_wall_clock_seconds} s</dd>
           <dt>Cost cap</dt>

@@ -274,3 +274,32 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+/* Models, token budget and prompt preview */
+.model-facts { margin: -4px 0 16px; padding-left: 12px; border-left: 4px solid var(--behaves); color: var(--ink-2); font-size: 14px; max-width: 76ch; }
+.model-facts strong { color: var(--ink); font-weight: 600; }
+.preview-button { margin-bottom: 20px; }
+.budget { padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.budget h3 { font-size: 17px; margin-bottom: 4px; }
+.meter { height: 10px; margin: 12px 0 14px; border-radius: 4px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.meter span { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--pine-700); }
+.meter.over span { background: var(--error); }
+.budget table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 14px; }
+.budget tbody th { width: 1%; padding: 4px 18px 4px 0; font-weight: 400; text-align: left; white-space: nowrap; }
+.budget tbody td:last-child { width: 1%; padding-left: 14px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 560; }
+.part-bar { display: block; height: 8px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--pine-700); }
+
+.dialog.wide { width: min(1080px, calc(100vw - 32px)); }
+.preview { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 28px; }
+.preview h3 { margin-bottom: 4px; }
+.preview h3 + .hint { margin-bottom: 14px; }
+.rendered { margin-bottom: 18px; }
+.rendered pre { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: #f8faf9; font: 13.5px/1.6 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }
+.preview mark { padding: 1px 3px; border-radius: 3px; background: #fbedc0; color: #5c4300; }
+.preview mark.is-default { background: #dcebe6; color: #14453a; }
+.preview mark.is-missing, .preview mark.is-undeclared { background: #fbe0db; color: #8f1c15; }
+.preview mark.is-redacted { background: var(--pine-900); color: #fff; }
+.preview-key { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; font-size: 13.5px; }
+@media (max-width: 800px) {
+  .preview { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}

@@ -1,0 +1,275 @@
+import time
+
+import pytest
+
+from tests.conftest import SignUp
+from tyrantera.harness.domain.budget import estimate
+from tyrantera.harness.domain.config import Behaviour, HarnessConfig, Provider
+from tyrantera.harness.domain.prompt import (
+    Section,
+    behaviour_instructions,
+    render,
+    value_problems,
+)
+from tyrantera.harness.domain.registry import MODELS, find_model
+from tyrantera.harness.domain.template import placeholders, split
+from tyrantera.harness.domain.validation import validate
+
+
+def config(model: str = "claude-opus-5-6", provider: str = "anthropic", **modules) -> HarnessConfig:
+    parameters = modules.pop("parameters", {})
+    binding = {"id": "main", "provider": provider, "model": model, "parameters": parameters}
+    return HarnessConfig.model_validate(
+        {"instructions": {"system": "Help."}, "models": {"bindings": [binding]}, **modules}
+    )
+
+
+def codes(c: HarnessConfig) -> set[tuple[str, str]]:
+    return {(i.path, i.code) for i in validate(c)}
+
+
+def text(section: Section) -> str:
+    return "".join(s.text for s in section.segments)
+
+
+def by_key(sections: list[Section]) -> dict[str, str]:
+    return {s.key.value: text(s) for s in sections}
+
+
+# Registry
+
+
+def test_registry_is_consistent():
+    names = [(m.provider, n) for m in MODELS for n in (m.id, *m.aliases)]
+    assert len(names) == len(set(names))
+    for m in MODELS:
+        assert m.max_output_tokens < m.context_window
+        assert [p.above_input_tokens for p in m.prices] == sorted(
+            {p.above_input_tokens for p in m.prices}
+        )
+        assert m.prices[0].above_input_tokens == 0
+        assert ("reasoning_effort" in m.parameters) == bool(m.efforts)
+        assert m.default_effort is None or m.default_effort in m.efforts
+
+
+def test_alias_and_provider_are_part_of_the_lookup():
+    dated = find_model(Provider.anthropic, "claude-haiku-4-5-20251001")
+    assert dated is not None and dated.id == "claude-haiku-4-5"
+    assert find_model(Provider.azure, "claude-opus-5-6") is None
+
+
+def test_long_prompt_price_starts_above_the_threshold():
+    haiku = find_model(Provider.anthropic, "claude-haiku-5-5")
+    assert haiku is not None
+    assert haiku.price_for(100_000).input == 0.10
+    assert haiku.price_for(100_001).input == 0.50
+
+
+@pytest.mark.parametrize(
+    ("candidate", "expected"),
+    [
+        (config(), set()),
+        (config("claude-opus-9"), {("models.bindings[0].model", "model_unknown")}),
+        # An unlisted provider's models cannot be judged, so nothing is claimed about them.
+        (config("my-llm", "self_hosted", parameters={"temperature": 1}), set()),
+        (
+            config(parameters={"temperature": 0.0, "seed": 1, "stop": ["END"]}),
+            {
+                ("models.bindings[0].parameters.temperature", "parameter_unsupported"),
+                ("models.bindings[0].parameters.seed", "parameter_unsupported"),
+            },
+        ),
+        (config(parameters={"reasoning_effort": "max"}), set()),
+        (
+            config("claude-sonnet-4-6", parameters={"reasoning_effort": "xhigh"}),
+            {("models.bindings[0].parameters.reasoning_effort", "effort_unsupported")},
+        ),
+        (
+            config("claude-haiku-4-5", parameters={"reasoning_effort": "low"}),
+            {("models.bindings[0].parameters.reasoning_effort", "parameter_unsupported")},
+        ),
+        (config("claude-opus-4-5"), {("models.bindings[0].model", "model_deprecated")}),
+        (config("claude-sonnet-4-5"), {("models.bindings[0].model", "model_retired")}),
+        (config("claude-mythos-5-2"), {("models.bindings[0].model", "model_limited")}),
+        (
+            config(limits={"max_output_tokens": 128_001}),
+            {("limits.max_output_tokens", "over_model_output")},
+        ),
+        (
+            config(
+                parameters={"max_output_tokens": 128_001}, limits={"max_output_tokens": 200_000}
+            ),
+            {("models.bindings[0].parameters.max_output_tokens", "over_model_output")},
+        ),
+        (
+            config("claude-haiku-4-5", limits={"max_input_tokens": 200_000}),
+            {("limits.max_input_tokens", "over_context_window")},
+        ),
+    ],
+)
+def test_bindings_are_checked_against_the_registry(candidate, expected):
+    assert codes(candidate) == expected
+
+
+# Prompts
+
+
+def test_split_keeps_every_character():
+    text = "a {{ x }} {{Bad Name}} b{{y}}"
+    parts = list(split(text))
+    assert "".join(raw for raw, _ in parts) == text
+    assert [name for _, name in parts if name] == ["x", "y"]
+
+
+def test_unclosed_braces_do_not_stall_the_parser():
+    started = time.monotonic()
+    placeholders("{{" * 50_000)
+    assert time.monotonic() - started < 2
+
+
+def test_render_resolves_values_in_order_of_precedence():
+    c = config(
+        instructions={
+            "system": "{{given}} {{fallback}} {{absent}} {{typo}} {{key}}",
+            "task": "Q: {{user_message}}",
+            "variables": [
+                {"name": "given"},
+                {"name": "fallback", "required": False, "default": {"a": 1}},
+                {"name": "absent"},
+                {"name": "key", "sensitive": True},
+            ],
+        }
+    )
+    sections = render(c, {"given": "yes", "key": "hunter2", "user_message": "Hi {{given}}"})
+    assert [s.key.value for s in sections] == ["system", "behaviour", "task"]
+    system = sections[0]
+    assert text(system) == 'yes {"a": 1} {{absent}} {{typo}} [redacted]'
+    states = {s.variable: s.state.value for s in system.segments if s.variable and s.state}
+    assert states == {
+        "given": "given",
+        "fallback": "default",
+        "absent": "missing",
+        "typo": "undeclared",
+        "key": "redacted",
+    }
+    # A value is never treated as a template.
+    assert by_key(sections)["task"] == "Q: Hi {{given}}"
+
+
+def test_without_a_task_template_the_message_is_sent_as_is():
+    assert by_key(render(config(), {"user_message": "Hello"}))["task"] == "Hello"
+
+
+def test_every_behaviour_choice_has_an_instruction_or_is_neutral():
+    silent = {("tone", "neutral"), ("verbosity", "balanced"), ("citations", "off")}
+    base = {"uncertainty": "decline", "refusal": "brief"}
+    schema = Behaviour.model_json_schema()["properties"]
+    for field in ("tone", "verbosity", "uncertainty", "refusal", "citations"):
+        texts = {
+            v: behaviour_instructions(Behaviour.model_validate({**base, field: v}))
+            for v in schema[field]["enum"]
+        }
+        assert len(set(texts.values())) == len(texts), field
+        for value, lines in texts.items():
+            assert lines.count("\n") == (1 if (field, value) in silent or field in base else 2)
+
+
+def test_repeated_long_defaults_are_measured_without_being_built():
+    variable = {"name": "v", "required": False, "default": "x" * 500_000}
+    c = config(instructions={"system": "{{v}}" * 20_000, "variables": [variable]})
+    assert ("context.sources", "fixed_over_limit") in codes(c)
+
+
+def test_value_problems_never_quote_the_value():
+    c = config(instructions={"system": "x", "variables": [{"name": "n", "type": "number"}]})
+    problems = value_problems(c, {"n": "s3cret", "other": 1, "user_message": 5})
+    assert set(problems) == {"n", "other", "user_message"}
+    assert "s3cret" not in str(problems)
+    assert set(value_problems(c, {})) == {"n"}
+
+
+# Budget
+
+
+def test_budget_adds_up_and_prices_a_full_call():
+    c = config(
+        tools={"items": [{"name": "a"}, {"name": "b", "enabled": False}]},
+        output={"format": "json", "json_schema": {"type": "object"}},
+        limits={"max_input_tokens": 100_000, "max_output_tokens": 10_000},
+    )
+    b = estimate(c, render(c, {"user_message": "x" * 25}))
+    parts = {p.key.value: p.estimated_tokens for p in b.parts}
+    assert parts["task"] == 10
+    assert set(parts) == {"system", "behaviour", "task", "tools", "output_schema"}
+    assert b.estimated_tokens == sum(parts.values())
+    assert b.remaining == 100_000 - b.estimated_tokens
+    assert b.max_call_cost_usd == pytest.approx(0.4 + 0.2)
+
+
+def test_budget_input_limit_leaves_room_for_output():
+    c = config("claude-haiku-4-5", limits={"max_input_tokens": 200_000, "max_output_tokens": 4_000})
+    assert estimate(c, []).input_limit == 196_000
+
+
+def test_budget_for_an_unlisted_model_claims_no_window_or_price():
+    b = estimate(config("my-llm", "self_hosted"), [])
+    assert b.context_window is None and b.max_call_cost_usd is None
+
+
+def test_instructions_over_the_input_limit_are_reported():
+    c = config(instructions={"system": "x" * 1_000}, limits={"max_input_tokens": 100})
+    assert ("context.sources", "fixed_over_limit") in codes(c)
+
+
+# API
+
+
+async def test_preview_and_registry_endpoints(sign_up: SignUp):
+    ada = await sign_up("Ada")
+    listed = (await ada.http.get("/v1/models")).json()
+    assert listed["checked_on"] and "claude-opus-5-6" in {m["id"] for m in listed["models"]}
+
+    body = {
+        "config": {
+            "instructions": {
+                "system": "Key {{key}}",
+                "variables": [{"name": "key", "sensitive": True}],
+            }
+        },
+        "values": {"key": "hunter2", "user_message": "Hi"},
+    }
+    response = await ada.http.post("/v1/harness-config/preview", json=body)
+    assert response.status_code == 200
+    assert "hunter2" not in response.text
+    assert response.json()["sections"][0]["segments"][1]["state"] == "redacted"
+
+    body["config"]["instructions"]["system"] = "{{user_message}}" * 2_000
+    body["values"] = {"user_message": "x" * 10_000}
+    response = await ada.http.post("/v1/harness-config/preview", json=body)
+    assert (response.status_code, response.json()["error"]["code"]) == (422, "preview_too_large")
+
+
+@pytest.mark.parametrize(
+    "value", ['"\\ud800"', "[" * 5_000 + "]" * 5_000, '"a\\u0000b"', "1e999", "NaN"]
+)
+async def test_odd_test_values_never_crash_the_preview(sign_up: SignUp, value: str):
+    ada = await sign_up("Ada")
+    config_json = (
+        '{"instructions": {"system": "{{v}}", "variables": [{"name": "v", "type": "array"}]}}'
+    )
+    response = await ada.http.post(
+        "/v1/harness-config/preview",
+        content=f'{{"config": {config_json}, "values": {{"v": {value}}}}}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code in (200, 422)
+
+
+async def test_unencodable_json_in_a_config_is_a_client_error(sign_up: SignUp):
+    ada = await sign_up("Ada")
+    response = await ada.http.post(
+        "/v1/harness-config/validate",
+        content='{"instructions": {"variables": [{"name": "v", "default": "\\ud800"}]}}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
