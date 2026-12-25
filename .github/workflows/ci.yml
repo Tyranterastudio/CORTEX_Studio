@@ -30,6 +30,33 @@ jobs:
       - name: Committed OpenAPI document is current
         run: uv run python -m tyrantera.openapi | diff - ../frontend/openapi.json
 
+  # Uses the Postgres that comes with the runner image, since service containers need Linux.
+  backend-windows:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: backend, shell: pwsh } }
+    env:
+      PGPASSWORD: root
+      TYR_DATABASE_URL: postgresql+psycopg://tyrantera:tyrantera@localhost:5432/tyrantera
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Start Postgres
+        run: |
+          $service = Get-Service "postgresql*"
+          Set-Service $service.Name -StartupType Manual
+          Start-Service $service.Name
+          & "$env:PGBIN\psql" -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE tyrantera LOGIN PASSWORD 'tyrantera'"
+          & "$env:PGBIN\createdb" -U postgres -O tyrantera tyrantera
+          & "$env:PGBIN\createdb" -U postgres -O tyrantera tyrantera_test
+      - run: uv sync --frozen
+      - run: uv run alembic upgrade head
+      - name: The documented server command reaches the database
+        run: |
+          $arguments = "run uvicorn tyrantera.app:create_app --factory --reload --loop tyrantera.core.loop:new_event_loop"
+          Start-Process uv -ArgumentList $arguments -NoNewWindow
+          curl.exe --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/readyz
+      - run: uv run pytest -q
+
   frontend:
     runs-on: ubuntu-latest
     services: *services

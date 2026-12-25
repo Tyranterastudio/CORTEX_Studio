@@ -4,7 +4,7 @@ Tyrantera is an AI model engineering platform. Its first product is the **Model 
 where you engineer the control layer around a model: what it sees, how it behaves, what it may do,
 what happens when it fails, and how you know it works.
 
-**Status: Phase 1 of 8.** You can create, configure, validate, version and compare harnesses, with
+**Status: Phase 2 of 8, in progress.** You can create, configure, validate, version and compare harnesses, with
 workspaces, roles and an audit log. Harnesses cannot run yet. See the [roadmap](docs/roadmap.md).
 
 ## Run it
@@ -23,12 +23,18 @@ docker compose up -d db
 cd backend
 uv sync
 uv run alembic upgrade head
-uv run uvicorn tyrantera.app:create_app --factory --reload    # API on :8000, docs at /docs
+# API on :8000, docs at /docs
+uv run uvicorn tyrantera.app:create_app --factory --reload --loop tyrantera.core.loop:new_event_loop
 
 cd frontend
 npm ci
 npm run dev                                                    # app on :5173
 ```
+
+The `--loop` option matters on Windows, where the default event loop does not work with the Postgres
+driver. The commands are the same in PowerShell, except that Windows PowerShell 5 has no `&&`: run
+each part on its own line. If the project is in OneDrive and `uv sync` fails on hard links, run
+`$env:UV_LINK_MODE = "copy"` first.
 
 ## Check it
 
@@ -52,7 +58,7 @@ The frontend's types are generated from the API, and CI fails when they drift. A
 route or the harness configuration:
 
 ```sh
-cd backend  && uv run python -m tyrantera.openapi > ../frontend/openapi.json
+cd backend  && uv run python -m tyrantera.openapi ../frontend/openapi.json
 cd frontend && npm run api:types
 ```
 

@@ -12,7 +12,7 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL, trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
   webServer: {
-    command: `uv run alembic upgrade head && uv run uvicorn tyrantera.app:create_app --factory --port ${port}`,
+    command: `uv run alembic upgrade head && uv run uvicorn tyrantera.app:create_app --factory --loop tyrantera.core.loop:new_event_loop --port ${port}`,
     cwd: "../backend",
     url: `${baseURL}/readyz`,
     reuseExistingServer: false,
