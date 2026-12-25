@@ -87,6 +87,19 @@ running it and not stored.
 Ollama cannot hold a model to a schema and offer it tools at once. With both, the model is told the
 schema, and a repair attempt then holds it to the schema without tools.
 
+## How an API key is kept
+
+An owner or admin stores a key with a name and the one server it is for. Tools refer to the name, so
+no key is ever in a configuration, a revision or an export.
+
+- `core/vault.py` encrypts it with AES-256-GCM. The workspace, server and header are part of what is
+  authenticated, so a row changed in the database stops opening instead of sending the key elsewhere.
+- No route returns a key. Listing shows its name, its server and which harnesses use it.
+- `harness/credentials.py` decrypts it for each call, after the address is checked, and refuses if the
+  tool goes to any other server. Keys are only sent over https, except to an allowed private host.
+- If the answer repeats the key, it is removed before the model, the page or the history gets it.
+- Storing, replacing and removing are in the audit log, without the key.
+
 ## How a trace is made
 
 A run stores its steps, not its spans. `runtime/trace.py` derives nested spans from the steps when a
@@ -139,8 +152,10 @@ Every failure has the same body. `code` is stable; `message` is for people.
 ## Known limits
 
 - **Only Ollama models run.**
-- **Tools have no credentials**, because secrets need encrypted storage first. Only addresses that
-  need no key can be called.
+- **The key that encrypts API keys is in the server's settings**, so whoever can read both that file
+  and the database can read them. `Vault` in `core/vault.py` is the place to plug in a key service.
+- **Removing a key from a tool's answer looks for the exact text.** A server that sent it back
+  reversed or encoded would get past that, so store keys only for servers you trust.
 - **What a tool answers can try to steer the model.** Tool policies catch specific text, not
   instructions, so give approval to tools that change things.
 - **An evaluation does not resume** after a restart. It reads as interrupted, with what it had.

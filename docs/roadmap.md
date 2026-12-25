@@ -37,17 +37,17 @@ is tested, not when its screens exist.
 
 ## Phase 3, done so far
 
-Models call HTTP tools, with input checks, approvals and protection of private networks.
+Models call HTTP tools, with input checks, approvals, protection of private networks and encrypted
+API keys.
 Harnesses run on local Ollama models: routing, streaming, retries, fallback, repair of invalid
 output, enforcement of guardrails that look for specific text, time and step limits, cancellation and a history of runs without their content.
 
 ## Phase 3, next
 
-1. **Encrypted credentials**, for tools and hosted providers. Needs a decision on where the key lives.
+1. **Hosted providers**, starting with Anthropic, using the encrypted API keys.
 2. **Guardrails that need judgement** by a model or a person.
-3. **Hosted providers**, once credentials can be stored.
-4. **Cost caps**, once a provider with prices can run.
-5. **A queue** for runs that must survive a restart. Needs a decision on which one.
+3. **Cost caps**, once a provider with prices can run.
+4. **A queue** for runs that must survive a restart. Needs a decision on which one.
 
 ## Phase 5, done so far
 

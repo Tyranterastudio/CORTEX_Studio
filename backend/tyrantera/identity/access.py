@@ -25,6 +25,7 @@ class Permission(StrEnum):
     harness_run = "harness:run"
     evaluation_write = "evaluation:write"
     harness_archive = "harness:archive"
+    credentials_manage = "credentials:manage"
     workspace_manage = "workspace:manage"
     members_manage = "members:manage"
     audit_read = "audit:read"

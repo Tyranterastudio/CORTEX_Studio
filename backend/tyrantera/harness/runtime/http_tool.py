@@ -10,6 +10,7 @@ import json
 import socket
 import ssl
 from collections.abc import Awaitable, Callable, Collection, Mapping
+from dataclasses import dataclass, field
 from urllib.parse import quote
 
 import httpx
@@ -21,7 +22,29 @@ from tyrantera.harness.domain.template import path_parameters
 MAX_RESPONSE_BYTES = 64_000
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
+# Set for every call, so a stored key cannot be sent as one of these.
+OWN_HEADERS = frozenset(
+    {
+        *("host", "accept", "accept-encoding", "user-agent", "idempotency-key", "content-type"),
+        *("content-length", "transfer-encoding", "connection", "te", "trailer", "upgrade"),
+        *("expect", "proxy-authorization"),
+    }
+)
+
 Resolve = Callable[[str, int], Awaitable[list[str]]]
+
+
+@dataclass(frozen=True)
+class Signature:
+    """The header that carries an API key."""
+
+    header: str
+    scheme: str
+    secret: str = field(repr=False)
+
+
+# Given the origin a call is about to go to, returns the key for it or raises `ToolError`.
+Sign = Callable[[str], Awaitable[Signature]]
 
 
 class ToolError(Exception):
@@ -46,7 +69,12 @@ class HttpTools:
         self._tls = ssl.create_default_context()
 
     async def call(
-        self, handler: HttpHandler, arguments: Mapping[str, JsonValue], *, call_id: str
+        self,
+        handler: HttpHandler,
+        arguments: Mapping[str, JsonValue],
+        *,
+        call_id: str,
+        sign: Sign | None = None,
     ) -> str:
         url, rest = _fill(handler.url, arguments)
         host, port = url.host, url.port or (443 if url.scheme == "https" else 80)
@@ -62,6 +90,10 @@ class HttpTools:
             "User-Agent": "Tyrantera",
             "Idempotency-Key": call_id,
         }
+        signature = await sign(origin_of(url)) if sign else None
+        if signature:
+            value = f"{signature.scheme} {signature.secret}".strip()
+            headers[signature.header] = value
         async with httpx.AsyncClient(
             verify=self._tls,
             follow_redirects=False,
@@ -79,13 +111,18 @@ class HttpTools:
             try:
                 response = await client.send(request, stream=True)
                 try:
-                    return await _read(response)
+                    text = await _read(response)
+                    return _without(text, signature.secret) if signature else text
                 finally:
                     await response.aclose()
             except httpx.ConnectError:
                 raise ToolError("The tool's server did not answer.", retryable=True) from None
             except httpx.HTTPError:
                 raise ToolError("The connection to the tool broke.", retryable=True) from None
+
+    def is_private_host(self, host: str, port: int) -> bool:
+        """Whether whoever runs this server lets tools call this private address."""
+        return f"{host}:{port}".lower() in self._private_hosts
 
     async def _address(self, host: str, port: int) -> str:
         try:
@@ -94,14 +131,25 @@ class HttpTools:
             raise ToolError("The tool's address could not be found.", retryable=True) from None
         if not addresses:
             raise ToolError("The tool's address could not be found.", retryable=True)
-        if f"{host}:{port}".lower() not in self._private_hosts and not all(
-            map(_is_public, addresses)
-        ):
+        if not self.is_private_host(host, port) and not all(map(_is_public, addresses)):
             raise ToolError(
                 f"{host}:{port} is on a private network. Whoever runs this server can allow it "
                 "with TYR_TOOL_PRIVATE_HOSTS."
             )
         return addresses[0]
+
+
+def origin_of(url: httpx.URL) -> str:
+    """Scheme, host and port, always written the same way."""
+    default = {"https": ":443", "http": ":80"}.get(url.scheme, "")
+    return f"{url.scheme}://{url.netloc.decode().lower().removesuffix(default)}"
+
+
+def _without(text: str, secret: str) -> str:
+    """Some servers repeat a request in their answer, and the answer goes to a model."""
+    for form in {secret, json.dumps(secret)[1:-1]}:
+        text = text.replace(form, "[API key removed]")
+    return text
 
 
 def _is_public(address: str) -> bool:
@@ -126,7 +174,10 @@ def _fill(template: str, arguments: Mapping[str, JsonValue]) -> tuple[httpx.URL,
             raise ToolError(f"“{name}” cannot be used in the address.")
         filled = filled.replace("{" + name + "}", quote(text, safe=""))
         rest.pop(name, None)
-    return httpx.URL(filled), rest
+    try:
+        return httpx.URL(filled), rest
+    except httpx.InvalidURL:
+        raise ToolError("The tool's address is not a web address.") from None
 
 
 def _plain(value: object) -> str:

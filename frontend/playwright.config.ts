@@ -30,6 +30,8 @@ export default defineConfig({
           "postgresql+psycopg://tyrantera:tyrantera@localhost:15432/tyrantera_e2e",
         TYR_OLLAMA_URL: `http://127.0.0.1:${ollamaPort}`,
         TYR_TOOL_PRIVATE_HOSTS: JSON.stringify([`127.0.0.1:${ollamaPort}`]),
+        // Only for this throwaway database.
+        TYR_SECRET_KEY: Buffer.alloc(32, "e2e").toString("base64"),
         TYR_LOG_LEVEL: "WARNING",
         TYR_STATIC_DIR: "../frontend/dist",
         TYR_ALLOWED_ORIGINS: JSON.stringify([baseURL]),

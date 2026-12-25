@@ -225,13 +225,16 @@ class Models(Strict):
 
 
 class HttpHandler(Strict):
-    """Where a tool's calls go. It holds no credentials: they need encrypted storage first."""
+    """Where a tool's calls go. It names a stored API key and never holds one."""
 
     kind: Literal["http"] = "http"
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = "GET"
     url: ShortText = Field(
         description="`{argument}` in the path is filled in. GET and DELETE send the other "
         "arguments in the query, the rest as a JSON body."
+    )
+    credential: Slug | None = Field(
+        default=None, description="Name of an API key stored in the workspace, sent with each call."
     )
 
 

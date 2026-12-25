@@ -25,6 +25,7 @@ services:
       <<: *env
       # The Ollama on your machine, outside the container. On Linux it has to listen where containers
       # can reach it: start it with OLLAMA_HOST=172.17.0.1, not 0.0.0.0, which opens it to your network.
+      TYR_SECRET_KEY: ${TYR_SECRET_KEY:-}
       TYR_OLLAMA_URL: http://host.docker.internal:11434
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]

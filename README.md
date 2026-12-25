@@ -61,6 +61,23 @@ Playground can call it alone under **Test a tool**. Use a model that supports to
 The server refuses to call private addresses, including your own machine. To allow one, name it in
 `backend/.env` and restart: `TYR_TOOL_PRIVATE_HOSTS=["localhost:3000"]`.
 
+### Tools that need an API key
+
+Keys are stored encrypted, so the server first needs a key of its own to encrypt with. Once:
+
+1. In `backend`, run `uv run python -m tyrantera.core.vault`.
+2. Put the line it prints in `backend/.env`, and keep a copy somewhere safe. With Docker, use `.env`
+   next to `compose.yaml` instead.
+3. Restart the server.
+
+Then store the API key under **Settings** and choose it in the tool. Each key belongs to one server
+and is never sent anywhere else. If you lose the server's key, the stored API keys cannot be read and
+have to be entered again.
+
+To replace the server's key, move the old one to `TYR_OLD_SECRET_KEYS=["…"]`, set the new
+`TYR_SECRET_KEY`, restart, and run `uv run python -m tyrantera.harness.rekey` in `backend`. When it
+reports that nothing was unreadable, remove the old one. Use a different key for each environment.
+
 ## Measure a harness
 
 Under **Evaluations**, add test cases: a message and what has to be true of the result. You can also
@@ -124,6 +141,8 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is; empty turns it off |
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
 | `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools may call |
+| `TYR_SECRET_KEY` | unset | Encrypts stored API keys; without it none can be stored |
+| `TYR_OLD_SECRET_KEYS` | `[]` | JSON list of earlier keys, while you replace one |
 | `TYR_STATIC_DIR` | unset | Built frontend to serve; set in the Docker image |
 
 ## Read more

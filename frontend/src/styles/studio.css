@@ -523,3 +523,10 @@
   .tabs { gap: 14px; overflow-x: auto; max-width: 100%; }
   .tabs a { flex: none; }
 }
+
+/* API keys */
+.setup-note { margin: 12px 0; padding: 14px 18px; border-radius: var(--radius); background: #fdf3da; }
+.setup-note ol { margin: 8px 0 0; padding-left: 20px; list-style: decimal; }
+.setup-note li + li { margin-top: 4px; }
+.members time { color: var(--ink-2); font-size: 13.5px; }
+.members + .button, .settings .hint + .button { margin-top: 4px; }

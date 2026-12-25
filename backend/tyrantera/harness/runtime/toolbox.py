@@ -15,7 +15,7 @@ from pydantic import BaseModel, JsonValue
 
 from tyrantera.harness.domain.config import HarnessConfig, JsonObject, Tool
 from tyrantera.harness.runtime.guardrails import PolicyEvent, screen_tool
-from tyrantera.harness.runtime.http_tool import HttpTools, ToolError
+from tyrantera.harness.runtime.http_tool import HttpTools, Sign, ToolError
 from tyrantera.harness.runtime.output import check_value, parse
 from tyrantera.harness.runtime.provider import ToolCall, ToolSpec
 
@@ -53,6 +53,9 @@ class ToolResultEvent(BaseModel):
 
 Approve = Callable[[uuid.UUID], Awaitable[bool]]
 
+# Given the name of a stored API key, returns what adds it to a call.
+Keys = Callable[[str], Sign]
+
 
 @dataclass
 class Answer:
@@ -69,7 +72,8 @@ class Checked:
 
 
 class Toolbox:
-    def __init__(self, config: HarnessConfig, http: HttpTools) -> None:
+    def __init__(self, config: HarnessConfig, http: HttpTools, keys: Keys) -> None:
+        self._keys = keys
         self._config = config
         self._http = http
         self._tools = {t.name: t for t in config.tools.items if t.enabled and t.handler}
@@ -153,7 +157,9 @@ class Toolbox:
     async def _call(self, tool: Tool, arguments: JsonObject, call_id: uuid.UUID) -> str:
         if tool.handler is None:
             raise ToolError("This tool has no address to call.")
-        return await self._http.call(tool.handler, arguments, call_id=str(call_id))
+        name = tool.handler.credential
+        sign = self._keys(name) if name else None
+        return await self._http.call(tool.handler, arguments, call_id=str(call_id), sign=sign)
 
 
 def declined(tool: Tool) -> Answer:

@@ -1,0 +1,51 @@
+import { expect, test } from "@playwright/test";
+import { expectAccessible, localHarness, openModule, saveRevision } from "./helpers";
+
+test("a stored key is sent by a tool and never shown again", async ({ page }) => {
+  await localHarness(page);
+  await saveRevision(page, 2);
+  const harness = page.url();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Store a key" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("orders-api");
+  await dialog.getByLabel("Server").fill("http://api.example.com");
+  await dialog.getByLabel("Key", { exact: true }).fill("e2e-orders-key");
+  await dialog.getByLabel("How it is sent").selectOption("own");
+  await dialog.getByRole("button", { name: "Store key" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("only sent over https");
+  await expectAccessible(page);
+  await dialog.getByLabel("Server").fill("http://127.0.0.1:8124");
+  await dialog.getByRole("button", { name: "Store key" }).click();
+  await expect(page.getByText("Only for http://127.0.0.1:8124, as X-Api-Key")).toBeVisible();
+  await expect(page.getByText("stored the API key")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("e2e-orders-key");
+  await expectAccessible(page);
+
+  await page.goto(harness);
+  await openModule(page, "Tools");
+  await page.getByRole("button", { name: "Add tool" }).click();
+  await page.getByLabel("Name", { exact: true }).first().fill("orders");
+  await page.getByLabel("Description", { exact: true }).fill("Lists orders.");
+  await page.getByLabel("API key").selectOption("orders-api");
+  await page.getByLabel("Address").fill("https://elsewhere.example.com/orders/all");
+  await expect(page.getByText("which is not where this tool goes")).toBeVisible();
+  await page.getByLabel("Address").fill("http://127.0.0.1:8124/orders/all");
+  await expect(page.getByText("The model never sees it")).toBeVisible();
+  await expectAccessible(page);
+  await saveRevision(page, 3);
+  await page.getByRole("link", { name: "Playground" }).first().click();
+  await page.getByRole("button", { name: "Call it" }).click();
+  await expect(page.getByLabel("Tool answer")).toContainText("shipped with a key");
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByText("Used by Local helper")).toBeVisible();
+  await page.getByRole("button", { name: "Replace orders-api" }).click();
+  await dialog.getByLabel("Key", { exact: true }).fill("a-new-orders-key");
+  await dialog.getByRole("button", { name: "Replace key" }).click();
+  await expect(page.getByText("Replaced orders-api")).toBeVisible();
+  await page.getByRole("button", { name: "Remove orders-api" }).click();
+  await expect(dialog).toContainText("Local helper will not run");
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("No keys stored.")).toBeVisible();
+});
