@@ -72,7 +72,7 @@ class HarnessRevision(IdMixin, CreatedMixin, Base):
 
 
 class HarnessRun(IdMixin, Base):
-    """One finished execution of a revision. Prompts and responses are not stored."""
+    """One finished execution of a revision."""
 
     __tablename__ = "harness_runs"
     __table_args__ = (
@@ -105,6 +105,8 @@ class HarnessRun(IdMixin, Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_message: Mapped[str | None] = mapped_column(Text)
     steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # What was sent and accepted. Only for harnesses that ask for it to be stored.
+    content: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), deferred=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

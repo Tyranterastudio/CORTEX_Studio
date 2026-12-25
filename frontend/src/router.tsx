@@ -7,6 +7,7 @@ import { HarnessListPage } from "./features/harness/list/HarnessListPage";
 import { PlaygroundPage } from "./features/harness/playground/PlaygroundPage";
 import { RevisionsPage } from "./features/harness/revisions/RevisionsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { TracesPage } from "./features/harness/traces/TracesPage";
 import { HomeRedirect, RequireUser, WorkspaceRoute } from "./features/shell/AppShell";
 
 function RouteError() {
@@ -54,6 +55,7 @@ export const router = createBrowserRouter([
                   },
                   { path: "playground", element: <PlaygroundPage /> },
                   { path: "evaluations/:evaluationId?", element: <EvaluationsPage /> },
+                  { path: "traces/:runId?", element: <TracesPage /> },
                   { path: "revisions", element: <RevisionsPage /> },
                 ],
               },

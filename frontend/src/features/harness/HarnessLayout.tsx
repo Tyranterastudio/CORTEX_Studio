@@ -227,6 +227,7 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
         <NavLink to={`${base}/build`}>Builder</NavLink>
         <NavLink to={`${base}/playground`}>Playground</NavLink>
         <NavLink to={`${base}/evaluations`}>Evaluations</NavLink>
+        <NavLink to={`${base}/traces`}>Traces</NavLink>
         <NavLink to={`${base}/revisions`}>Revisions</NavLink>
       </nav>
       <details className="menu" onClick={(e) => (e.target as Element).closest("button") && e.currentTarget.removeAttribute("open")}>

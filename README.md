@@ -74,6 +74,12 @@ save a run from the Playground as one, or import a JSONL file with one case per 
 compares it with an earlier evaluation and with the release bars set in the Builder. Tools that need
 no approval are really called; calls that need one are declined.
 
+## Look back at runs
+
+**Traces** shows where the time of each run went, and what all runs add up to. Prompts and responses
+are stored only if you turn that on under **Observability** in the Builder. Runs are kept for the
+number of days set there.
+
 ## Check it
 
 Tests use a real Postgres, in databases of their own. The backend tests drop and recreate every

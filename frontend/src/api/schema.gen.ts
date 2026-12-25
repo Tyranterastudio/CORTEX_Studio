@@ -535,7 +535,7 @@ export interface paths {
         };
         /**
          * List Runs
-         * @description The latest runs. Prompts and responses are not stored.
+         * @description The latest runs, newest first.
          */
         get: operations["list_runs_v1_workspaces__workspace_id__harnesses__harness_id__runs_get"];
         put?: never;
@@ -544,6 +544,23 @@ export interface paths {
          * @description Run a saved revision and stream what happens. Closing the connection stops the run.
          */
         post: operations["run_harness_v1_workspaces__workspace_id__harnesses__harness_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Trace */
+        get: operations["get_trace_v1_workspaces__workspace_id__harnesses__harness_id__runs__run_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -581,6 +598,26 @@ export interface paths {
         put?: never;
         /** Unarchive Harness */
         post: operations["unarchive_harness_v1_workspaces__workspace_id__harnesses__harness_id__unarchive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Usage
+         * @description What the runs of the last days add up to. Evaluations are not counted.
+         */
+        get: operations["get_usage_v1_workspaces__workspace_id__harnesses__harness_id__usage_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1978,6 +2015,19 @@ export interface components {
              */
             retires_on?: string | null;
         };
+        /** ModelUsage */
+        ModelUsage: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /** Completed */
+            completed: number;
+            /** Model */
+            model: string;
+            /** Runs */
+            runs: number;
+            /** Tokens */
+            tokens: number;
+        };
         /** Models */
         "Models-Input": {
             /**
@@ -2433,6 +2483,16 @@ export interface components {
             /** Variable */
             variable: string;
         };
+        /** RunContent */
+        RunContent: {
+            /**
+             * Messages
+             * @description The first request, as the model got it.
+             */
+            messages: components["schemas"]["RunMessage"][];
+            /** Output */
+            output: string | null;
+        };
         /**
          * RunEventLine
          * @description One line of the response.
@@ -2459,6 +2519,16 @@ export interface components {
             values: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /** RunMessage */
+        RunMessage: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "system" | "user" | "assistant" | "tool";
+            /** Text */
+            text: string;
         };
         /** RunOut */
         RunOut: {
@@ -2504,6 +2574,13 @@ export interface components {
             /** Steps */
             steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
         };
+        /** RunPage */
+        RunPage: {
+            /** Items */
+            items: components["schemas"]["RunOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /**
          * RunState
          * @enum {string}
@@ -2538,6 +2615,37 @@ export interface components {
          * @enum {string}
          */
         SourceStatus: "included" | "trimmed" | "dropped" | "refused" | "empty";
+        /** Span */
+        Span: {
+            /** Detail */
+            detail: string;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "run" | "context" | "routing" | "model" | "tool" | "approval" | "call" | "check" | "policy";
+            /**
+             * Name
+             * @description The tool or policy it is about.
+             */
+            name?: string | null;
+            /**
+             * Parent
+             * @description Null only for the run itself, which comes first.
+             */
+            parent: number | null;
+            /** Start Ms */
+            start_ms: number;
+        };
         /** Stage */
         Stage: {
             /** Id */
@@ -2880,6 +2988,14 @@ export interface components {
              */
             items: components["schemas"]["Tool-Output"][];
         };
+        /** TraceOut */
+        TraceOut: {
+            /** @description Null unless the harness stores prompts and responses. */
+            content: components["schemas"]["RunContent"] | null;
+            run: components["schemas"]["RunOut"];
+            /** Spans */
+            spans: components["schemas"]["Span"][];
+        };
         /** Turn */
         "Turn-Output": {
             /**
@@ -2889,6 +3005,63 @@ export interface components {
             role: "user" | "assistant";
             /** Text */
             text: string;
+        };
+        /**
+         * Usage
+         * @description Times are of completed runs only. Tokens are those the provider counted.
+         */
+        Usage: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /**
+             * Blocked
+             * @description Runs that a guardrail stopped.
+             */
+            blocked: number;
+            /** Completed */
+            completed: number;
+            /**
+             * Days
+             * @description Every day of the period, in UTC, oldest first.
+             */
+            days: components["schemas"]["UsageDay"][];
+            /** Input Tokens */
+            input_tokens: number;
+            /**
+             * Models
+             * @description By the model that was asked last.
+             */
+            models: components["schemas"]["ModelUsage"][];
+            /** Output Tokens */
+            output_tokens: number;
+            /** P95 Duration Ms */
+            p95_duration_ms: number | null;
+            /** Runs */
+            runs: number;
+            /**
+             * With Fallback
+             * @description Runs that moved on to another model.
+             */
+            with_fallback: number;
+            /**
+             * With Retry
+             * @description Runs that tried a call again.
+             */
+            with_retry: number;
+            /** With Tools */
+            with_tools: number;
+        };
+        /** UsageDay */
+        UsageDay: {
+            /** Completed */
+            completed: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Unsuccessful */
+            unsuccessful: number;
         };
         /** ValidationOut */
         ValidationOut: {
@@ -4171,6 +4344,10 @@ export interface operations {
     list_runs_v1_workspaces__workspace_id__harnesses__harness_id__runs_get: {
         parameters: {
             query?: {
+                outcome?: ("completed" | "unsuccessful") | null;
+                revision?: number | null;
+                model?: string | null;
+                cursor?: string | null;
                 limit?: number;
             };
             header?: never;
@@ -4190,7 +4367,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunOut"][];
+                    "application/json": components["schemas"]["RunPage"];
                 };
             };
             /** @description The request was refused */
@@ -4229,6 +4406,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunEventLine"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trace_v1_workspaces__workspace_id__harnesses__harness_id__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                run_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceOut"];
                 };
             };
             /** @description The request was refused */
@@ -4302,6 +4514,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HarnessOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_usage_v1_workspaces__workspace_id__harnesses__harness_id__usage_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
                 };
             };
             /** @description The request was refused */

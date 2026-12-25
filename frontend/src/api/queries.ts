@@ -1,4 +1,5 @@
 import {
+  infiniteQueryOptions,
   QueryClient,
   queryOptions,
   useMutation,
@@ -78,6 +79,52 @@ export const runsQuery = (workspaceId: string, id: string) =>
       call(
         http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs", {
           params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
+  });
+
+export interface RunFilter {
+  outcome?: "completed" | "unsuccessful";
+  model?: string;
+}
+
+/** Pages of runs, for looking back. `runsQuery` holds only the latest few. */
+export const runPagesQuery = (workspaceId: string, id: string, filter: RunFilter) =>
+  infiniteQueryOptions({
+    queryKey: [...harnessKeys.runs(workspaceId, id), "pages", filter],
+    queryFn: ({ pageParam }) =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs", {
+          params: {
+            path: { workspace_id: workspaceId, harness_id: id },
+            query: { ...filter, limit: 50, ...(pageParam ? { cursor: pageParam } : {}) },
+          },
+        }),
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.next_cursor,
+  });
+
+export const traceQuery = (workspaceId: string, id: string, runId: string) =>
+  queryOptions({
+    queryKey: [...harnessKeys.runs(workspaceId, id), runId],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs/{run_id}", {
+          params: { path: { workspace_id: workspaceId, harness_id: id, run_id: runId } },
+        }),
+      ),
+    // A finished run does not change.
+    staleTime: Infinity,
+  });
+
+export const usageQuery = (workspaceId: string, id: string, days: number) =>
+  queryOptions({
+    queryKey: [...harnessKeys.runs(workspaceId, id), "usage", days],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/usage", {
+          params: { path: { workspace_id: workspaceId, harness_id: id }, query: { days } },
         }),
       ),
   });

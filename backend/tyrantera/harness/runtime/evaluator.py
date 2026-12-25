@@ -13,6 +13,7 @@ from enum import StrEnum
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tyrantera.core.db import storable
 from tyrantera.core.errors import Invalid
 from tyrantera.harness.domain.config import HarnessConfig
 from tyrantera.harness.domain.evaluation import CaseContent, Observed, ResultStatus, judge
@@ -196,9 +197,8 @@ class Evaluator:
                 .where(EvaluationResult.id == result_id)
                 .values(
                     status=ResultStatus.passed if passed else ResultStatus.failed,
-                    # Postgres cannot store NUL, which a model can write.
                     checks=[_storable(c.model_dump(mode="json")) for c in checks],
-                    output=out.output and out.output.replace("\0", "\N{REPLACEMENT CHARACTER}"),
+                    output=None if out.output is None else storable(out.output),
                     model=out.model,
                     input_tokens=out.input_tokens,
                     output_tokens=out.output_tokens,
@@ -210,7 +210,4 @@ class Evaluator:
 
 
 def _storable(fields: dict[str, object]) -> dict[str, object]:
-    return {
-        k: v.replace("\0", "\N{REPLACEMENT CHARACTER}") if isinstance(v, str) else v
-        for k, v in fields.items()
-    }
+    return {k: storable(v) if isinstance(v, str) else v for k, v in fields.items()}

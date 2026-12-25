@@ -4,10 +4,9 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, RootModel
-from sqlalchemy import select
 
 from tyrantera.audit import service as audit
 from tyrantera.core.db import SessionDep
@@ -15,18 +14,16 @@ from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
 from tyrantera.harness.domain.config import JsonObject, load_config
 from tyrantera.harness.domain.validation import Severity, validate
-from tyrantera.harness.models import HarnessRun
 from tyrantera.harness.runtime.guardrails import PolicyEvent, screen
 from tyrantera.harness.runtime.ollama import LocalModel, Ollama
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare, run_blockers
 from tyrantera.harness.runtime.provider import ProviderError, ToolCall
-from tyrantera.harness.runtime.runner import RunEvent, Runner, RunOut, RunRequest
+from tyrantera.harness.runtime.runner import RunEvent, Runner, RunRequest
 from tyrantera.harness.runtime.toolbox import Answer, Toolbox, ToolEvent
 from tyrantera.identity.access import Access, CurrentUser, Permission, require
 
 router = APIRouter(prefix="/v1", tags=["runs"])
 
-CanRead = Annotated[Access, Depends(require(Permission.harness_read))]
 CanRun = Annotated[Access, Depends(require(Permission.harness_run))]
 
 
@@ -200,21 +197,3 @@ async def _lines(events: AsyncGenerator[RunEvent]) -> AsyncIterator[str]:
     async with aclosing(events):
         async for event in events:
             yield event.model_dump_json() + "\n"
-
-
-@router.get("/workspaces/{workspace_id}/harnesses/{harness_id}/runs")
-async def list_runs(
-    harness_id: uuid.UUID,
-    access: CanRead,
-    session: SessionDep,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
-) -> list[RunOut]:
-    """The latest runs. Prompts and responses are not stored."""
-    harness = await service.get(session, access, harness_id)
-    runs = await session.scalars(
-        select(HarnessRun)
-        .where(HarnessRun.harness_id == harness.id)
-        .order_by(HarnessRun.started_at.desc(), HarnessRun.id)
-        .limit(limit)
-    )
-    return [RunOut.build(run) for run in runs]

@@ -473,3 +473,53 @@
   .results summary > .hint { grid-column: 3; }
   .results .moved { grid-column: 2; }
 }
+
+/* Traces */
+.run-filters { display: grid; gap: 6px; margin: 0 2px 8px; }
+.run-line { display: flex; justify-content: space-between; gap: 10px; }
+.run-line .bad { color: var(--error); }
+.side-link.active .run-line .bad { color: #ffc2b2; }
+.waterfall { margin: 0 0 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.waterfall li { --bar: var(--pine-700); display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 76px; align-items: center; gap: 18px; padding: 9px 18px; }
+.waterfall li + li { border-top: 1px solid var(--line); }
+.waterfall .span-model { --bar: #3f93bd; }
+.waterfall .span-tool, .waterfall .span-call { --bar: #c95f41; }
+.waterfall .span-approval { --bar: #9a7410; }
+.waterfall .failed { --bar: var(--error); }
+.span-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.span-name > span:not(.visually-hidden) { color: var(--ink-2); font-size: 13.5px; }
+.waterfall .failed strong { color: var(--error); }
+.span-track { position: relative; height: 12px; border-radius: 3px; background: var(--paper); }
+.span-track span { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 3px; background: var(--bar); }
+.span-time { text-align: right; color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.trace-parts { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 36px; }
+.trace-parts h3 { font-size: 17px; margin-bottom: 10px; }
+.trace-parts h4 { margin-bottom: 5px; }
+.trace-parts .rendered pre { background: var(--surface); }
+.trace-id { margin-top: 16px; overflow-wrap: anywhere; }
+.daily { margin: 24px 0 30px; max-width: 860px; }
+.daily figcaption { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 10px; }
+.daily figcaption [class^="key-"]::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--pine-700); }
+.daily figcaption .key-unsuccessful::before { background: #d9604f; }
+.daily-reading { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.daily-plot { position: relative; display: flex; gap: 2px; height: 150px; border-top: 1px dashed var(--line); border-bottom: 1px solid var(--line-strong); }
+.daily-plot > div { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; }
+.daily-plot > .is-shown { background: var(--line); }
+.daily-plot > div > span { width: 100%; max-width: 26px; min-height: 2px; background: var(--pine-700); }
+.daily-plot > div > span:first-child { border-radius: 4px 4px 0 0; }
+.daily-plot > div > .unsuccessful { background: #d9604f; }
+.daily-top { position: absolute; top: -11px; left: 0; padding-right: 6px; background: var(--paper); color: var(--ink-2); font-size: 13.5px; }
+.daily-axis { display: flex; justify-content: space-between; margin: 5px 0 12px; color: var(--ink-2); font-size: 13.5px; }
+.daily summary { cursor: pointer; }
+.usage-tables { display: flex; flex-wrap: wrap; gap: 12px 56px; align-items: flex-start; }
+.measures caption { padding-bottom: 6px; font-weight: 640; text-align: left; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+@media (max-width: 1180px) {
+  .trace-parts { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+}
+@media (max-width: 800px) {
+  .waterfall li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 9px 12px; }
+  .waterfall .span-track { grid-column: 1 / -1; grid-row: 2; }
+  .tabs { gap: 14px; overflow-x: auto; max-width: 100%; }
+  .tabs a { flex: none; }
+}

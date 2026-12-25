@@ -60,7 +60,7 @@ line. The last event is always the result.
 6. A JSON response is checked against the schema, then the output policies apply. Text streamed before
    that is marked provisional. When a policy can block or redact, nothing is streamed.
 7. The run is recorded: states, failures, policy decisions, timings and token counts as the provider reported them.
-   Prompts and responses are not stored. Runs older than the harness's retention are deleted when it
+   Prompts and responses are stored only if the harness asks for it. Runs older than the harness's retention are deleted when it
    next runs.
 
 No database connection is held while a model works. Closing the connection cancels the run and stops
@@ -86,6 +86,16 @@ running it and not stored.
 
 Ollama cannot hold a model to a schema and offer it tools at once. With both, the model is told the
 schema, and a repair attempt then holds it to the schema without tools.
+
+## How a trace is made
+
+A run stores its steps, not its spans. `runtime/trace.py` derives nested spans from the steps when a
+trace is read, so older runs gain any improvement. The time between a failed attempt and the next one
+belongs to no span, which shows retry waits as gaps.
+
+With `capture_content` on, the first request and the accepted response are stored too. Nothing is
+stored for a run that a policy blocked, and tool inputs and answers never are. Usage is counted by the
+database from the runs still kept, by UTC day. Evaluations are not part of it.
 
 ## How an evaluation works
 

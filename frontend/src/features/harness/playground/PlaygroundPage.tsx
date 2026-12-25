@@ -117,7 +117,7 @@ export function PlaygroundPage() {
               <p>
                 {reason ??
                   (ready
-                    ? `It runs revision ${harness.head_revision} on ${harness.config.models.bindings[0]?.model}. Prompts and responses stay in this tab and are not stored.`
+                    ? `It runs revision ${harness.head_revision} on ${harness.config.models.bindings[0]?.model}. ${harness.config.observability.capture_content ? "Prompts and accepted responses are stored in its traces." : "Prompts and responses stay in this tab and are not stored."}`
                     : "Fix these in the Builder, then save.")}
               </p>
               {!reason && findings.length > 0 && (
@@ -317,10 +317,10 @@ function RecentRuns() {
   return (
     <section>
       <h2>Recent runs</h2>
-      <p className="hint">Steps and measurements only, kept for {harness.config.observability.retention_days} days.</p>
+      <p className="hint">Kept for {harness.config.observability.retention_days} days. <Link to="../traces" relative="path">See all traces</Link></p>
       {runs.error && <p className="error" role="alert">{errorMessage(runs.error)}</p>}
-      {runs.data?.length === 0 && <p className="hint">None yet.</p>}
-      <ul className="recent-runs">{runs.data?.map((run) => <RecentRun key={run.id} run={run} />)}</ul>
+      {runs.data?.items.length === 0 && <p className="hint">None yet.</p>}
+      <ul className="recent-runs">{runs.data?.items.map((run) => <RecentRun key={run.id} run={run} />)}</ul>
     </section>
   );
 }

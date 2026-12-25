@@ -3108,6 +3108,46 @@
         "title": "ModelSpec",
         "type": "object"
       },
+      "ModelUsage": {
+        "properties": {
+          "average_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Duration Ms"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "runs",
+          "completed",
+          "average_duration_ms",
+          "tokens"
+        ],
+        "title": "ModelUsage",
+        "type": "object"
+      },
       "Models-Input": {
         "additionalProperties": false,
         "properties": {
@@ -4075,6 +4115,35 @@
         "title": "RoutingRule",
         "type": "object"
       },
+      "RunContent": {
+        "properties": {
+          "messages": {
+            "description": "The first request, as the model got it.",
+            "items": {
+              "$ref": "#/components/schemas/RunMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          }
+        },
+        "required": [
+          "messages",
+          "output"
+        ],
+        "title": "RunContent",
+        "type": "object"
+      },
       "RunEventLine": {
         "anyOf": [
           {
@@ -4149,6 +4218,30 @@
           }
         },
         "title": "RunIn",
+        "type": "object"
+      },
+      "RunMessage": {
+        "properties": {
+          "role": {
+            "enum": [
+              "system",
+              "user",
+              "assistant",
+              "tool"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "RunMessage",
         "type": "object"
       },
       "RunOut": {
@@ -4302,6 +4395,34 @@
         "title": "RunOut",
         "type": "object"
       },
+      "RunPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "RunPage",
+        "type": "object"
+      },
       "RunState": {
         "enum": [
           "assembling_context",
@@ -4401,6 +4522,80 @@
         ],
         "title": "SourceStatus",
         "type": "string"
+      },
+      "Span": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "failed": {
+            "default": false,
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "run",
+              "context",
+              "routing",
+              "model",
+              "tool",
+              "approval",
+              "call",
+              "check",
+              "policy"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tool or policy it is about.",
+            "title": "Name"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null only for the run itself, which comes first.",
+            "title": "Parent"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "parent",
+          "kind",
+          "start_ms",
+          "end_ms",
+          "detail"
+        ],
+        "title": "Span",
+        "type": "object"
       },
       "Stage": {
         "properties": {
@@ -5065,6 +5260,38 @@
         "title": "Tools",
         "type": "object"
       },
+      "TraceOut": {
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunContent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless the harness stores prompts and responses."
+          },
+          "run": {
+            "$ref": "#/components/schemas/RunOut"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            },
+            "title": "Spans",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run",
+          "spans",
+          "content"
+        ],
+        "title": "TraceOut",
+        "type": "object"
+      },
       "Turn-Output": {
         "additionalProperties": false,
         "properties": {
@@ -5087,6 +5314,124 @@
           "text"
         ],
         "title": "Turn",
+        "type": "object"
+      },
+      "Usage": {
+        "description": "Times are of completed runs only. Tokens are those the provider counted.",
+        "properties": {
+          "average_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Duration Ms"
+          },
+          "blocked": {
+            "description": "Runs that a guardrail stopped.",
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "days": {
+            "description": "Every day of the period, in UTC, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "models": {
+            "description": "By the model that was asked last.",
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "p95_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Duration Ms"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "with_fallback": {
+            "description": "Runs that moved on to another model.",
+            "title": "With Fallback",
+            "type": "integer"
+          },
+          "with_retry": {
+            "description": "Runs that tried a call again.",
+            "title": "With Retry",
+            "type": "integer"
+          },
+          "with_tools": {
+            "title": "With Tools",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "completed",
+          "average_duration_ms",
+          "p95_duration_ms",
+          "input_tokens",
+          "output_tokens",
+          "with_fallback",
+          "with_retry",
+          "with_tools",
+          "blocked",
+          "days",
+          "models"
+        ],
+        "title": "Usage",
+        "type": "object"
+      },
+      "UsageDay": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "unsuccessful": {
+            "title": "Unsuccessful",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "completed",
+          "unsuccessful"
+        ],
+        "title": "UsageDay",
         "type": "object"
       },
       "ValidationOut": {
@@ -7628,7 +7973,7 @@
     },
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs": {
       "get": {
-        "description": "The latest runs. Prompts and responses are not stored.",
+        "description": "The latest runs, newest first.",
         "operationId": "list_runs_v1_workspaces__workspace_id__harnesses__harness_id__runs_get",
         "parameters": [
           {
@@ -7649,6 +7994,78 @@
               "format": "uuid",
               "title": "Workspace Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "completed",
+                    "unsuccessful"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Outcome"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
             }
           },
           {
@@ -7685,11 +8102,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RunOut"
-                  },
-                  "title": "Response List Runs V1 Workspaces  Workspace Id  Harnesses  Harness Id  Runs Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/RunPage"
                 }
               }
             },
@@ -7708,7 +8121,7 @@
         },
         "summary": "List Runs",
         "tags": [
-          "runs"
+          "traces"
         ]
       },
       "post": {
@@ -7787,6 +8200,85 @@
         "summary": "Run Harness",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs/{run_id}": {
+      "get": {
+        "operationId": "get_trace_v1_workspaces__workspace_id__harnesses__harness_id__runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Get Trace",
+        "tags": [
+          "traces"
         ]
       }
     },
@@ -7945,6 +8437,88 @@
         "summary": "Unarchive Harness",
         "tags": [
           "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/usage": {
+      "get": {
+        "description": "What the runs of the last days add up to. Evaluations are not counted.",
+        "operationId": "get_usage_v1_workspaces__workspace_id__harnesses__harness_id__usage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Get Usage",
+        "tags": [
+          "traces"
         ]
       }
     },
