@@ -15,6 +15,7 @@ from tyrantera.core.errors import ErrorResponse, NotFound, install_error_handler
 from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
 from tyrantera.harness.api import router as harness_router
+from tyrantera.harness.credential_api import router as credential_router
 from tyrantera.harness.domain.config import Provider
 from tyrantera.harness.evaluation_api import router as evaluation_router
 from tyrantera.harness.run_api import router as run_router
@@ -44,12 +45,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = make_engine(settings.database_url)
         app.state.sessionmaker = make_sessionmaker(engine)
+        app.state.vault = settings.make_vault()
         async with make_client(settings.ollama_url) as client:
             app.state.ollama = Ollama(client) if settings.ollama_url else None
             app.state.runner = Runner(
                 app.state.sessionmaker,
                 {Provider.ollama: app.state.ollama} if app.state.ollama else {},
                 tools=HttpTools(settings.tool_private_hosts),
+                vault=app.state.vault,
                 max_concurrent=settings.max_concurrent_runs,
             )
             app.state.evaluator = Evaluator(app.state.sessionmaker, app.state.runner)
@@ -72,6 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run_router,
         trace_router,
         evaluation_router,
+        credential_router,
         audit_router,
     ):
         app.include_router(router, responses=_ERRORS)

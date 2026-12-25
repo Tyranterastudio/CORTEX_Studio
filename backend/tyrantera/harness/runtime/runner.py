@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tyrantera.core.db import storable
 from tyrantera.core.errors import NotFound, TooManyRequests
+from tyrantera.core.vault import Vault
+from tyrantera.harness import credentials
 from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBinding
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.models import HarnessRun
@@ -133,15 +135,22 @@ class Runner:
         providers: Mapping[ProviderName, Provider],
         *,
         tools: HttpTools,
+        vault: Vault | None,
         max_concurrent: int,
     ) -> None:
         self._sessionmaker = sessionmaker
         self.providers = providers
         self.tools = tools
+        self._vault = vault
         self._waiting: dict[uuid.UUID, _Waiting] = {}
         self._max_concurrent = max_concurrent
         self._active: Counter[uuid.UUID] = Counter()
         self._tasks: set[asyncio.Task[None]] = set()
+
+    def toolbox(self, workspace_id: uuid.UUID, config: HarnessConfig) -> Toolbox:
+        """The tools of a harness, with the API keys of its own workspace."""
+        keys = partial(credentials.signer, self._sessionmaker, self._vault, workspace_id)
+        return Toolbox(config, self.tools, keys)
 
     def start(
         self, request: RunRequest, gone: Callable[[], Awaitable[bool]]
@@ -235,7 +244,7 @@ class Runner:
             request.config,
             self.providers,
             events.put_nowait,
-            toolbox=Toolbox(request.config, self.tools),
+            toolbox=self.toolbox(request.workspace_id, request.config),
             approve=partial(self._wait_for_person, request, run_id),
         )
         try:

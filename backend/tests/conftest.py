@@ -13,6 +13,7 @@ from sqlalchemy import text
 from tyrantera.app import create_app
 from tyrantera.core.config import Settings
 from tyrantera.core.loop import new_event_loop
+from tyrantera.core.vault import new_key
 
 DATABASE_URL = os.environ.get(
     "TYR_TEST_DATABASE_URL",
@@ -28,7 +29,11 @@ def pytest_asyncio_loop_factories() -> dict[str, Callable[[], asyncio.AbstractEv
 @pytest.fixture(scope="session")
 def settings() -> Settings:
     return Settings(
-        _env_file=None, environment="test", database_url=DATABASE_URL, login_max_failures=3
+        _env_file=None,
+        environment="test",
+        database_url=DATABASE_URL,
+        login_max_failures=3,
+        secret_key=new_key(),
     )
 
 

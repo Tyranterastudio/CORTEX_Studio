@@ -22,7 +22,7 @@ from tyrantera.harness.runtime.engine import Engine, Outcome, RunState
 from tyrantera.harness.runtime.guardrails import screen
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare
 from tyrantera.harness.runtime.runner import Runner
-from tyrantera.harness.runtime.toolbox import Toolbox, ToolEvent
+from tyrantera.harness.runtime.toolbox import ToolEvent
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +53,11 @@ class Evaluator:
         self._runner = runner
         self._tasks: dict[uuid.UUID, asyncio.Task[None]] = {}
 
-    def start(self, evaluation_id: uuid.UUID, config: HarnessConfig) -> None:
+    def start(
+        self, evaluation_id: uuid.UUID, workspace_id: uuid.UUID, config: HarnessConfig
+    ) -> None:
         """Work through an evaluation that is already stored as running."""
-        task = asyncio.create_task(self._run(evaluation_id, config))
+        task = asyncio.create_task(self._run(evaluation_id, workspace_id, config))
         self._tasks[evaluation_id] = task
         task.add_done_callback(lambda _: self._tasks.pop(evaluation_id, None))
 
@@ -70,9 +72,11 @@ class Evaluator:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _run(self, evaluation_id: uuid.UUID, config: HarnessConfig) -> None:
+    async def _run(
+        self, evaluation_id: uuid.UUID, workspace_id: uuid.UUID, config: HarnessConfig
+    ) -> None:
         ended = EvaluationStatus.interrupted
-        work = asyncio.create_task(self._work(evaluation_id, config))
+        work = asyncio.create_task(self._work(evaluation_id, workspace_id, config))
         beat = asyncio.create_task(self._beat(evaluation_id))
         try:
             # The heartbeat only ends when the evaluation was stopped from elsewhere.
@@ -126,7 +130,9 @@ class Evaluator:
             # Its heartbeat goes stale instead, which reads as interrupted.
             logger.exception("evaluation could not be finished")
 
-    async def _work(self, evaluation_id: uuid.UUID, config: HarnessConfig) -> None:
+    async def _work(
+        self, evaluation_id: uuid.UUID, workspace_id: uuid.UUID, config: HarnessConfig
+    ) -> None:
         async with self._sessionmaker() as session:
             ids = list(
                 await session.scalars(
@@ -141,12 +147,14 @@ class Evaluator:
             if row is None:
                 return  # The harness was deleted meanwhile.
             case = CaseContent(name=row.case_name, **row.case_content)
-            out = await self._run_case(config, case)
+            out = await self._run_case(workspace_id, config, case)
             if out.state == RunState.cancelled:
                 raise asyncio.CancelledError
             await self._store(result_id, case, out)
 
-    async def _run_case(self, config: HarnessConfig, case: CaseContent) -> Outcome:
+    async def _run_case(
+        self, workspace_id: uuid.UUID, config: HarnessConfig, case: CaseContent
+    ) -> Outcome:
         try:
             history = [Turn(role=t.role, text=t.text) for t in case.history]
             screened = await asyncio.to_thread(screen, config, case.values, history)
@@ -161,7 +169,7 @@ class Evaluator:
             config,
             self._runner.providers,
             lambda _: None,
-            toolbox=Toolbox(config, self._runner.tools),
+            toolbox=self._runner.toolbox(workspace_id, config),
             approve=_nobody_to_ask,
         )
         try:

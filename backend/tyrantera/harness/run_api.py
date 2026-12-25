@@ -12,6 +12,7 @@ from tyrantera.audit import service as audit
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
+from tyrantera.harness.credentials import require_credentials
 from tyrantera.harness.domain.config import JsonObject, load_config
 from tyrantera.harness.domain.validation import Severity, validate
 from tyrantera.harness.runtime.guardrails import PolicyEvent, screen
@@ -19,7 +20,7 @@ from tyrantera.harness.runtime.ollama import LocalModel, Ollama
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare, run_blockers
 from tyrantera.harness.runtime.provider import ProviderError, ToolCall
 from tyrantera.harness.runtime.runner import RunEvent, Runner, RunRequest
-from tyrantera.harness.runtime.toolbox import Answer, Toolbox, ToolEvent
+from tyrantera.harness.runtime.toolbox import Answer, ToolEvent
 from tyrantera.identity.access import Access, CurrentUser, Permission, require
 
 router = APIRouter(prefix="/v1", tags=["runs"])
@@ -97,6 +98,8 @@ async def run_harness(
     if blocked := errors or run_blockers(config):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
 
+    await require_credentials(session, access.workspace.id, config)
+
     screened = await asyncio.to_thread(screen, config, body.values, body.history)
     prepared = prepare(config, screened.values, screened.history)
     bindings, reason = candidates(config, screened.values)
@@ -165,6 +168,8 @@ async def test_tool(
     if blocked:
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
 
+    await require_credentials(session, access.workspace.id, config, only=name)
+
     audit.record(
         session,
         workspace_id=access.workspace.id,
@@ -180,7 +185,7 @@ async def test_tool(
     await session.close()
 
     runner: Runner = request.app.state.runner
-    toolbox = Toolbox(config, runner.tools)
+    toolbox = runner.toolbox(access.workspace.id, config)
     checked = await toolbox.check(ToolCall(name, body.arguments))
     if isinstance(checked, Answer):
         return ToolTestOut(event=checked.event, decisions=checked.decisions, text=checked.text)

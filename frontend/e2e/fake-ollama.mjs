@@ -11,7 +11,7 @@ createServer(async (request, response) => {
   const body = text ? JSON.parse(text) : {};
   const json = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
 
-  if (request.url.startsWith("/orders/")) return json(200, { order: request.url.slice(8), state: "shipped" });
+  if (request.url.startsWith("/orders/")) return json(200, { order: request.url.slice(8), state: request.headers["x-api-key"] === "e2e-orders-key" ? "shipped with a key" : "shipped" });
   if (request.url === "/api/tags") return json(200, { models: [{ name: MODEL, size: 2_019_393_189, details }] });
   if (`${body.model}:latest` !== MODEL && body.model !== MODEL) return json(404, { error: `model '${body.model}' not found` });
   if (request.url === "/api/show") return json(200, { model_info: { "general.architecture": "llama", "llama.context_length": 131_072 } });

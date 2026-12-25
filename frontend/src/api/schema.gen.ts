@@ -277,6 +277,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Credentials
+         * @description What is stored and what uses it. The keys themselves are never returned.
+         */
+        get: operations["list_credentials_v1_workspaces__workspace_id__credentials_get"];
+        put?: never;
+        /** Add Credential */
+        post: operations["add_credential_v1_workspaces__workspace_id__credentials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/credentials/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Credential */
+        delete: operations["remove_credential_v1_workspaces__workspace_id__credentials__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/credentials/{name}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace Secret
+         * @description Swap the key and keep everything else. The next call uses the new one.
+         */
+        put: operations["replace_secret_v1_workspaces__workspace_id__credentials__name__secret_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/harnesses": {
         parameters: {
             query?: never;
@@ -1173,6 +1231,70 @@ export interface components {
          * @enum {string}
          */
         ContextSourceKind: "user_input" | "conversation_history" | "variables" | "retrieved_documents" | "tool_results" | "session_memory";
+        /** CredentialIn */
+        CredentialIn: {
+            /**
+             * Header
+             * @default Authorization
+             */
+            header: string;
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @description The only server the key is sent to, such as `https://api.example.com`.
+             */
+            origin: string;
+            /**
+             * Scheme
+             * @description Written before the key in the header.
+             * @default Bearer
+             * @enum {string}
+             */
+            scheme: "Bearer" | "Basic" | "Token" | "";
+            /**
+             * Secret
+             * Format: password
+             * @description The API key. It is encrypted and never returned.
+             */
+            secret: string;
+        };
+        /** CredentialList */
+        CredentialList: {
+            /**
+             * Can Store
+             * @description Whether this server has a key to encrypt with.
+             */
+            can_store: boolean;
+            /** Items */
+            items: components["schemas"]["CredentialOut"][];
+        };
+        /** CredentialOut */
+        CredentialOut: {
+            /** Header */
+            header: string;
+            /** Name */
+            name: string;
+            /** Origin */
+            origin: string;
+            /**
+             * Readable
+             * @description False when the server lost the key it was encrypted with.
+             */
+            readable: boolean;
+            /** Scheme */
+            scheme: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Used By
+             * @description Harnesses whose latest revision names it.
+             */
+            used_by: string[];
+        };
         /**
          * DeltaEvent
          * @description Provisional text. Only the result holds an accepted response.
@@ -1612,9 +1734,14 @@ export interface components {
         };
         /**
          * HttpHandler
-         * @description Where a tool's calls go. It holds no credentials: they need encrypted storage first.
+         * @description Where a tool's calls go. It names a stored API key and never holds one.
          */
         "HttpHandler-Input": {
+            /**
+             * Credential
+             * @description Name of an API key stored in the workspace, sent with each call.
+             */
+            credential?: string | null;
             /**
              * Kind
              * @default http
@@ -1635,9 +1762,14 @@ export interface components {
         };
         /**
          * HttpHandler
-         * @description Where a tool's calls go. It holds no credentials: they need encrypted storage first.
+         * @description Where a tool's calls go. It names a stored API key and never holds one.
          */
         "HttpHandler-Output": {
+            /**
+             * Credential
+             * @description Name of an API key stored in the workspace, sent with each call.
+             */
+            credential: string | null;
             /**
              * Kind
              * @default http
@@ -2158,7 +2290,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "harness:read" | "harness:write" | "harness:run" | "evaluation:write" | "harness:archive" | "workspace:manage" | "members:manage" | "audit:read";
+        Permission: "harness:read" | "harness:write" | "harness:run" | "evaluation:write" | "harness:archive" | "credentials:manage" | "workspace:manage" | "members:manage" | "audit:read";
         /**
          * PersonalData
          * @enum {string}
@@ -2586,6 +2718,15 @@ export interface components {
          * @enum {string}
          */
         RunState: "assembling_context" | "routing" | "running" | "tool_pending" | "waiting_for_approval" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
+        /** SecretIn */
+        SecretIn: {
+            /**
+             * Secret
+             * Format: password
+             * @description The API key. It is encrypted and never returned.
+             */
+            secret: string;
+        };
         /** Section */
         Section: {
             key: components["schemas"]["SectionKey"];
@@ -3673,6 +3814,144 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuditPage"];
                 };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_credentials_v1_workspaces__workspace_id__credentials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialList"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_credential_v1_workspaces__workspace_id__credentials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_credential_v1_workspaces__workspace_id__credentials__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replace_secret_v1_workspaces__workspace_id__credentials__name__secret_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request was refused */
             "4XX": {

@@ -1098,6 +1098,124 @@
         "title": "ContextSourceKind",
         "type": "string"
       },
+      "CredentialIn": {
+        "properties": {
+          "header": {
+            "default": "Authorization",
+            "pattern": "^[A-Za-z0-9-]{1,100}$",
+            "title": "Header",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "description": "The only server the key is sent to, such as `https://api.example.com`.",
+            "maxLength": 300,
+            "title": "Origin",
+            "type": "string"
+          },
+          "scheme": {
+            "default": "Bearer",
+            "description": "Written before the key in the header.",
+            "enum": [
+              "Bearer",
+              "Basic",
+              "Token",
+              ""
+            ],
+            "title": "Scheme",
+            "type": "string"
+          },
+          "secret": {
+            "description": "The API key. It is encrypted and never returned.",
+            "format": "password",
+            "title": "Secret",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "secret",
+          "name",
+          "origin"
+        ],
+        "title": "CredentialIn",
+        "type": "object"
+      },
+      "CredentialList": {
+        "properties": {
+          "can_store": {
+            "description": "Whether this server has a key to encrypt with.",
+            "title": "Can Store",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "can_store",
+          "items"
+        ],
+        "title": "CredentialList",
+        "type": "object"
+      },
+      "CredentialOut": {
+        "properties": {
+          "header": {
+            "title": "Header",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "readable": {
+            "description": "False when the server lost the key it was encrypted with.",
+            "title": "Readable",
+            "type": "boolean"
+          },
+          "scheme": {
+            "title": "Scheme",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "used_by": {
+            "description": "Harnesses whose latest revision names it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Used By",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "origin",
+          "header",
+          "scheme",
+          "readable",
+          "used_by",
+          "updated_at"
+        ],
+        "title": "CredentialOut",
+        "type": "object"
+      },
       "DeltaEvent": {
         "description": "Provisional text. Only the result holds an accepted response.",
         "properties": {
@@ -2134,8 +2252,21 @@
       },
       "HttpHandler-Input": {
         "additionalProperties": false,
-        "description": "Where a tool's calls go. It holds no credentials: they need encrypted storage first.",
+        "description": "Where a tool's calls go. It names a stored API key and never holds one.",
         "properties": {
+          "credential": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name of an API key stored in the workspace, sent with each call.",
+            "title": "Credential"
+          },
           "kind": {
             "const": "http",
             "default": "http",
@@ -2169,8 +2300,21 @@
       },
       "HttpHandler-Output": {
         "additionalProperties": false,
-        "description": "Where a tool's calls go. It holds no credentials: they need encrypted storage first.",
+        "description": "Where a tool's calls go. It names a stored API key and never holds one.",
         "properties": {
+          "credential": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name of an API key stored in the workspace, sent with each call.",
+            "title": "Credential"
+          },
           "kind": {
             "const": "http",
             "default": "http",
@@ -2199,7 +2343,8 @@
         "required": [
           "kind",
           "method",
-          "url"
+          "url",
+          "credential"
         ],
         "title": "HttpHandler",
         "type": "object"
@@ -3403,6 +3548,7 @@
           "harness:run",
           "evaluation:write",
           "harness:archive",
+          "credentials:manage",
           "workspace:manage",
           "members:manage",
           "audit:read"
@@ -4438,6 +4584,22 @@
         ],
         "title": "RunState",
         "type": "string"
+      },
+      "SecretIn": {
+        "properties": {
+          "secret": {
+            "description": "The API key. It is encrypted and never returned.",
+            "format": "password",
+            "title": "Secret",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "title": "SecretIn",
+        "type": "object"
       },
       "Section": {
         "properties": {
@@ -6487,6 +6649,266 @@
         "summary": "List Audit Events",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/credentials": {
+      "get": {
+        "description": "What is stored and what uses it. The keys themselves are never returned.",
+        "operationId": "list_credentials_v1_workspaces__workspace_id__credentials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Credentials",
+        "tags": [
+          "credentials"
+        ]
+      },
+      "post": {
+        "operationId": "add_credential_v1_workspaces__workspace_id__credentials_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Add Credential",
+        "tags": [
+          "credentials"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/credentials/{name}": {
+      "delete": {
+        "operationId": "remove_credential_v1_workspaces__workspace_id__credentials__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Remove Credential",
+        "tags": [
+          "credentials"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/credentials/{name}/secret": {
+      "put": {
+        "description": "Swap the key and keep everything else. The next call uses the new one.",
+        "operationId": "replace_secret_v1_workspaces__workspace_id__credentials__name__secret_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Replace Secret",
+        "tags": [
+          "credentials"
         ]
       }
     },

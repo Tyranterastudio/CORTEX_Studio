@@ -30,6 +30,7 @@ export type TestCase = Schemas["CaseOut"];
 export type CaseContent = Schemas["CaseContent"];
 export type Evaluation = Schemas["EvaluationOut"];
 export type EvaluationSummary = Schemas["EvaluationSummary"];
+export type Credential = Schemas["CredentialOut"];
 export type AuditEvent = Schemas["AuditEventOut"];
 
 export class ApiError extends Error {

@@ -5,6 +5,7 @@ import { meQuery, useMe } from "@/api/queries";
 import { ConfirmDialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useToast } from "@/components/Toast";
+import { CredentialsSection } from "./CredentialsSection";
 import { useWorkspace } from "@/features/shell/workspace";
 
 const ROLES: { value: Role; label: string }[] = [
@@ -26,6 +27,7 @@ export function SettingsPage() {
       </header>
       {can("workspace:manage") && <NameSection key={workspace.name} />}
       <MembersSection />
+      <CredentialsSection />
       {can("audit:read") && <AuditSection />}
     </main>
   );
@@ -201,10 +203,14 @@ const ACTIONS: Record<string, string> = {
   "evaluation.started": "started an evaluation of",
   "evaluation.cancelled": "stopped an evaluation of",
   "harness.unarchived": "restored from archive",
+  "credential.added": "stored the API key",
+  "credential.replaced": "replaced the API key",
+  "credential.removed": "removed the API key",
 };
 
 function detail({ details }: AuditEvent): string {
-  const { revision, modules, role, previous } = details as { revision?: number; modules?: string[]; role?: string; previous?: string };
+  const { revision, modules, role, previous, origin } = details as { revision?: number; modules?: string[]; role?: string; previous?: string; origin?: string };
+  if (origin) return `for ${origin}`;
   if (revision) return `Revision ${revision}${modules?.length ? `: ${modules.join(", ")}` : ""}`;
   if (role) return previous ? `${previous} to ${role}` : `as ${role}`;
   return previous ? `was ${previous}` : "";

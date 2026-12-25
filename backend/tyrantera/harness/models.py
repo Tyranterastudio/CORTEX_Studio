@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -190,3 +191,21 @@ class EvaluationResult(IdMixin, Base):
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+
+
+class Credential(IdMixin, CreatedMixin, Base):
+    """An API key for one server. The key itself is encrypted, and no route returns it."""
+
+    __tablename__ = "credentials"
+    __table_args__ = (UniqueConstraint("workspace_id", "name"),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(64))
+    origin: Mapped[str] = mapped_column(String(300))
+    header: Mapped[str] = mapped_column(String(100))
+    scheme: Mapped[str] = mapped_column(String(20))
+    key_id: Mapped[str] = mapped_column(String(200))
+    sealed: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

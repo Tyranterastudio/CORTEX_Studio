@@ -13,6 +13,7 @@ from tyrantera.audit import service as audit
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
+from tyrantera.harness.credentials import require_credentials
 from tyrantera.harness.domain.config import HarnessConfig, load_config
 from tyrantera.harness.domain.evaluation import (
     BarResult,
@@ -261,6 +262,7 @@ async def start_evaluation(
     errors = [i for i in validate(config) if i.severity == Severity.error]
     if blocked := errors or run_blockers(config):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
+    await require_credentials(session, harness.workspace_id, config)
     cases = await _cases(session, harness)
     if not cases:
         raise Conflict("Add a test case first.", code="no_cases")
@@ -312,7 +314,7 @@ async def start_evaluation(
     _audit(session, access, harness, "evaluation.started", revision=revision.number)
     await session.commit()
     evaluator: Evaluator = request.app.state.evaluator
-    evaluator.start(evaluation.id, config)
+    evaluator.start(evaluation.id, harness.workspace_id, config)
     return EvaluationSummary(
         id=evaluation.id,
         revision=evaluation.revision,

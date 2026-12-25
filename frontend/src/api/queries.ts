@@ -52,6 +52,15 @@ export const localModelsQuery = queryOptions({
   staleTime: 5_000,
 });
 
+/** Names and servers of stored API keys. The server never hands out the keys. */
+export const credentialsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: ["credentials", workspaceId],
+    queryFn: () => call(http.GET("/v1/workspaces/{workspace_id}/credentials", { params: { path: { workspace_id: workspaceId } } })),
+    // Saving any harness can change what uses a key.
+    staleTime: 0,
+  });
+
 export const harnessKeys = {
   list: (workspaceId: string) => ["harnesses", workspaceId] as const,
   one: (workspaceId: string, id: string) => ["harness", workspaceId, id] as const,
