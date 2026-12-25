@@ -239,7 +239,7 @@ async def test_leaving_stops_the_model_and_is_recorded(
             config(
                 guardrails={"policies": [{"id": "p", "kind": "prompt_injection", "stage": "input"}]}
             ),
-            "guardrails.policies[0].kind",
+            "guardrails.judge",
         ),
         (
             config(

@@ -14,9 +14,9 @@ from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
 from tyrantera.harness.credentials import require_credentials, require_tool_credential
-from tyrantera.harness.domain.config import JsonObject, load_config
+from tyrantera.harness.domain.config import GuardrailStage, JsonObject, load_config
 from tyrantera.harness.domain.validation import Severity, validate
-from tyrantera.harness.runtime.guardrails import PolicyEvent, screen
+from tyrantera.harness.runtime.guardrails import PolicyEvent, policies, screen
 from tyrantera.harness.runtime.ollama import LocalModel, Ollama
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare, run_blockers
 from tyrantera.harness.runtime.provider import ProviderError, ToolCall
@@ -52,6 +52,9 @@ class ToolTestIn(BaseModel):
 class ToolTestOut(BaseModel):
     event: ToolEvent
     decisions: list[PolicyEvent]
+    not_judged: list[str] = Field(
+        description="Policies that a model judges in a run. A test asks no model, so it skips them."
+    )
     text: str = Field(description="What a model would be told.")
 
 
@@ -137,7 +140,7 @@ async def run_harness(
 async def decide_tool_call(
     run_id: uuid.UUID, call_id: uuid.UUID, body: ApprovalIn, access: CanRun, request: Request
 ) -> None:
-    """Approve or decline a tool call that one of your runs is waiting on."""
+    """Approve or decline what one of your runs is waiting on: a tool call or a policy."""
     runner: Runner = request.app.state.runner
     runner.decide(
         workspace_id=access.workspace.id,
@@ -192,16 +195,27 @@ async def test_tool(
 
     runner: Runner = request.app.state.runner
     toolbox = runner.toolbox(access.workspace.id, config)
+    skipped = [p.id for p in policies(config, GuardrailStage.tool, judged=True)]
     checked = await toolbox.check(ToolCall(name, body.arguments))
     if isinstance(checked, Answer):
-        return ToolTestOut(event=checked.event, decisions=checked.decisions, text=checked.text)
+        return ToolTestOut(
+            event=checked.event,
+            decisions=checked.decisions,
+            not_judged=skipped,
+            text=checked.text,
+        )
     if blocking := [d for d in checked.decisions if d.decision == "blocked"]:
         event = ToolEvent(tool=name, status="refused", detail=blocking[0].detail)
-        return ToolTestOut(event=event, decisions=checked.decisions, text="")
+        return ToolTestOut(event=event, decisions=checked.decisions, not_judged=skipped, text="")
     answer = await toolbox.use(checked, uuid.uuid4(), approved=True)
     decisions = [*checked.decisions, *answer.decisions]
     held = any(d.decision == "blocked" for d in answer.decisions)
-    return ToolTestOut(event=answer.event, decisions=decisions, text="" if held else answer.text)
+    return ToolTestOut(
+        event=answer.event,
+        decisions=decisions,
+        not_judged=skipped,
+        text="" if held else answer.text,
+    )
 
 
 async def _lines(events: AsyncGenerator[RunEvent]) -> AsyncIterator[str]:

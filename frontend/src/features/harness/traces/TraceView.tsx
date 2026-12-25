@@ -15,6 +15,7 @@ const KIND: Record<Span["kind"], string> = {
   routing: "Choose a model",
   model: "Ask the model",
   tool: "Use a tool",
+  judge: "Have a model judge",
   approval: "Wait for a person",
   call: "Call it",
   check: "Check the response",

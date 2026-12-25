@@ -188,3 +188,30 @@ async def test_usage_adds_up_runs_of_the_period(app: FastAPI, sign_up: SignUp, o
         ("a", 2, 50),
         ("b", 1, 25),
     ]
+
+
+def test_a_judgement_inside_a_tool_call_belongs_to_the_tool():
+    steps: list[Step] = [
+        stage(0, "judging"),
+        stage(4, "assembling_context"),
+        stage(5, "running"),
+        stage(10, "tool_pending"),
+        stage(11, "judging"),
+        stage(20, "waiting_for_approval"),
+        stage(50, "tool_pending"),
+        ToolEvent(at_ms=70, tool="find", status="done", attempts=1, duration_ms=18, detail="ok"),
+        stage(70, "judging"),
+        stage(80, "running"),
+        stage(90, "completed"),
+    ]
+    assert shape(spans(steps, 90))[1:] == [
+        (0, "judge", 0, 4, False),
+        (0, "context", 4, 5, False),
+        (0, "model", 5, 10, False),
+        (0, "tool", 10, 70, False),
+        (4, "judge", 11, 20, False),
+        (4, "approval", 20, 50, False),
+        (4, "call", 52, 70, False),
+        (0, "judge", 70, 80, False),
+        (0, "model", 80, 90, False),
+    ]

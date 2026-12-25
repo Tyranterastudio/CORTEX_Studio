@@ -40,14 +40,14 @@ is tested, not when its screens exist.
 Models call HTTP tools, with input checks, approvals, protection of private networks and encrypted
 API keys.
 Harnesses run on Claude models with a stored key, and on local Ollama models: routing, streaming, retries, fallback, repair of invalid
-output, enforcement of guardrails that look for specific text, time, step and cost limits, cancellation and a history of runs without their content.
+output, guardrails decided by code, by a model that judges or by the person running it, time, step and cost limits, cancellation and a history of runs without their content.
 
 ## Phase 3, next
 
-1. **Guardrails that need judgement** by a model or a person.
-2. **Prompt caching** for Claude, which makes long conversations and tool use cheaper.
-3. **Warnings** when a run nears a limit. "Warn at" is stored but does nothing yet.
-4. **Other hosted providers**, each with its own adapter.
+1. **Prompt caching** for Claude, which makes long conversations and tool use cheaper.
+2. **Warnings** when a run nears a limit. "Warn at" is stored but does nothing yet.
+3. **Other hosted providers**, each with its own adapter.
+4. **Escalation** of what a guardrail finds to someone other than the person running it.
 5. **A queue** for runs that must survive a restart. Needs a decision on which one.
 
 ## Phase 5, done so far

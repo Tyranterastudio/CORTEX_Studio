@@ -324,8 +324,15 @@ class Guardrail(Strict):
     enabled: bool = True
 
 
+# These are about meaning, so a model has to judge them. The others are found by code.
+JUDGED_KINDS = frozenset({"prompt_injection", "domain_restriction", "unsupported_claims"})
+
+
 class Guardrails(Strict):
     policies: Annotated[list[Guardrail], Field(max_length=100)] = []
+    judge: Annotated[
+        str | None, Field(description="The model that judges, by its id under `models.bindings`.")
+    ] = None
 
 
 # Reliability, limits, evaluation, observability

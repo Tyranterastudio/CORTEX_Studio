@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from tyrantera.harness.domain.budget import Budget, estimate, output_tokens
 from tyrantera.harness.domain.config import (
+    JUDGED_KINDS,
     Condition,
     ContextSourceKind,
     HarnessConfig,
@@ -249,12 +250,13 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
         yield _warning(
             m, "models.bindings", "no_fallback", "Fallback is on, but there is no second model."
         )
-    if models.strategy == "fixed" and len(models.bindings) > 1:
+    judge = config.guardrails.judge
+    if models.strategy == "fixed" and any(b.id != judge for b in models.bindings[1:]):
         yield _warning(
             m,
             "models.bindings",
             "binding_unused",
-            "Only the first model runs with a fixed strategy.",
+            "Only the first model answers with a fixed strategy.",
         )
 
     if models.strategy != "rules":
@@ -494,6 +496,7 @@ _OUTPUT_ONLY = {
     "required_citations": "Citations can only be checked on output.",
     "unsupported_claims": "Claims can only be checked on output.",
 }
+_COMES_IN = "Only what comes in can try to steer the model, so this cannot check the response."
 _CAN_REDACT = ("personal_information", "secret_leakage", "prohibited_content")
 
 
@@ -501,10 +504,17 @@ def _guardrails(config: HarnessConfig) -> Iterator[Issue]:
     m = Module.guardrails
     policies = config.guardrails.policies
     yield from _duplicates(m, "guardrails.policies", "id", (p.id for p in policies))
+    judge = config.guardrails.judge
+    if judge is not None and all(b.id != judge for b in config.models.bindings):
+        yield _error(m, "guardrails.judge", "unknown_model", f"There is no model “{judge}”.")
+    elif judge is None and any(p.enabled and p.kind in JUDGED_KINDS for p in policies):
+        yield _error(m, "guardrails.judge", "missing", "Choose the model that judges.")
     for index, policy in enumerate(policies):
         path = f"guardrails.policies[{index}]"
         if policy.kind in _OUTPUT_ONLY and policy.stage != "output":
             yield _error(m, f"{path}.stage", "stage_mismatch", _OUTPUT_ONLY[policy.kind])
+        if policy.kind == "prompt_injection" and policy.stage == "output":
+            yield _error(m, f"{path}.stage", "stage_mismatch", _COMES_IN)
         if policy.enforcement == "redact" and policy.kind not in _CAN_REDACT:
             yield _error(
                 m,

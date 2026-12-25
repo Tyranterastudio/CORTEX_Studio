@@ -22,6 +22,7 @@ from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBind
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.models import HarnessRun
 from tyrantera.harness.runtime.engine import (
+    ApprovalEvent,
     DeltaEvent,
     Engine,
     FailureEvent,
@@ -97,6 +98,7 @@ RunEvent = (
     | ToolEvent
     | ToolCallEvent
     | ToolResultEvent
+    | ApprovalEvent
     | DeltaEvent
     | ResetEvent
     | ResultEvent
@@ -207,7 +209,7 @@ class Runner:
         user_id: uuid.UUID,
         approved: bool,
     ) -> None:
-        """Answer a waiting tool call. Only the person whose run it is has seen what it would do."""
+        """Answer for a waiting run. Only the person whose run it is has seen what it is about."""
         waiting = self._waiting.get(call_id)
         if waiting is None or (waiting.workspace_id, waiting.run_id, waiting.user_id) != (
             workspace_id,

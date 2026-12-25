@@ -6,13 +6,20 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, Field, JsonValue
 
-from tyrantera.harness.domain.config import Guardrail, GuardrailStage, HarnessConfig
+from tyrantera.harness.domain.config import (
+    JUDGED_KINDS,
+    Guardrail,
+    GuardrailStage,
+    HarnessConfig,
+)
 from tyrantera.harness.runtime.detect import Detector, citations, detectors, find, redact
 from tyrantera.harness.runtime.prepare import Turn
 
-Decision = Literal["passed", "blocked", "redacted", "warned", "logged"]
+Decision = Literal[
+    "passed", "blocked", "redacted", "warned", "logged", "held", "approved", "declined"
+]
 
 _WHERE = {
     GuardrailStage.input: "the request",
@@ -25,6 +32,12 @@ _DECISIONS: dict[str, Decision] = {
     "redact": "redacted",
     "warn": "warned",
     "log": "logged",
+    "require_approval": "held",
+}
+_JUDGED = {
+    "prompt_injection": "attempt to steer the model",
+    "domain_restriction": "off-topic subject",
+    "unsupported_claims": "unsupported claim",
 }
 
 
@@ -38,6 +51,9 @@ class PolicyEvent(BaseModel):
     stage: GuardrailStage
     severity: str
     decision: Decision
+    judged_by: str | None = Field(
+        default=None, description="The model whose judgement this is. Null when code decided."
+    )
     detail: str
 
 
@@ -48,21 +64,31 @@ class Screened:
     decisions: list[PolicyEvent] = field(default_factory=list)
 
 
-def policies(config: HarnessConfig, stage: GuardrailStage) -> list[Guardrail]:
-    return [p for p in config.guardrails.policies if p.enabled and p.stage == stage]
+def policies(
+    config: HarnessConfig, stage: GuardrailStage, *, judged: bool = False
+) -> list[Guardrail]:
+    """The policies of a stage that code decides, or those that a model has to judge."""
+    return [
+        p
+        for p in config.guardrails.policies
+        if p.enabled and p.stage == stage and (p.kind in JUDGED_KINDS) == judged
+    ]
 
 
 def withholds_output(config: HarnessConfig) -> bool:
     """Whether text must not be shown as it arrives, because a policy may still remove it."""
     return any(
-        p.enforcement in ("block", "redact") for p in policies(config, GuardrailStage.output)
+        p.enabled
+        and p.stage == "output"
+        and p.enforcement in ("block", "redact", "require_approval")
+        for p in config.guardrails.policies
     )
 
 
 def screen(
     config: HarnessConfig, values: Mapping[str, JsonValue], history: Sequence[Turn]
 ) -> Screened:
-    """Apply the input and context policies, stopping at the first that blocks."""
+    """Apply the input and context policies that code decides, up to the first that blocks."""
     out = Screened(dict(values), list(history))
     for policy in policies(config, GuardrailStage.input):
         check = _Check(policy)
@@ -162,6 +188,17 @@ def _cited(policy: Guardrail, text: str) -> PolicyEvent:
     found, needed = citations(text), policy.settings.min_citations
     detail = f"Found {found} of the {needed} citations needed."
     return _event(policy, "passed" if found >= needed else _DECISIONS[policy.enforcement], detail)
+
+
+def judged(policy: Guardrail, model: str, breaks: bool | None, problem: str = "") -> PolicyEvent:
+    """What a model's judgement means. None is no usable judgement, which counts as found."""
+    what, where = _JUDGED[policy.kind], _WHERE[policy.stage]
+    if breaks is None:
+        detail = f"{model} could not judge {where}, so this counts as found. {problem}"
+    else:
+        detail = f"{model} judged that there is {'an' if breaks else 'no'} {what} in {where}."
+    decision = "passed" if breaks is False else _DECISIONS[policy.enforcement]
+    return _event(policy, decision, detail).model_copy(update={"judged_by": model})
 
 
 def _event(policy: Guardrail, decision: Decision, detail: str) -> PolicyEvent:

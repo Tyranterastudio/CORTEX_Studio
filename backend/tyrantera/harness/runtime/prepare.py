@@ -10,8 +10,10 @@ from tyrantera.core.errors import Invalid
 from tyrantera.harness.domain.budget import estimate
 from tyrantera.harness.domain.condition import effective_value, matches
 from tyrantera.harness.domain.config import (
+    JUDGED_KINDS,
     ContextSourceKind,
     HarnessConfig,
+    JsonObject,
     ModelBinding,
     Module,
     Provider,
@@ -23,7 +25,6 @@ from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.runtime.provider import Message
 
 EXECUTABLE_PROVIDERS = frozenset({Provider.ollama, Provider.anthropic})
-_NEEDS_JUDGEMENT = ("prompt_injection", "domain_restriction", "unsupported_claims")
 MAX_PROMPT_CHARACTERS = 1_000_000
 
 
@@ -37,6 +38,9 @@ class Prepared:
     messages: list[Message]
     estimated_tokens: int
     context: AssembledContext
+    # What came with the request, after the policies found by code. This is what a model judges.
+    request: JsonObject
+    added: JsonValue
 
 
 def candidates(
@@ -58,10 +62,15 @@ def candidates(
     return [chosen], reason
 
 
-def reachable(config: HarnessConfig) -> list[ModelBinding]:
-    """The models a run could get to, which always come first in the list."""
+def reachable(config: HarnessConfig) -> list[tuple[int, ModelBinding]]:
+    """The models a run could call, with where each one is in the list."""
     single = config.models.strategy == "fixed" and config.output.on_invalid != "fallback_model"
-    return config.models.bindings[: 1 if single else None]
+    judges = any(p.enabled and p.kind in JUDGED_KINDS for p in config.guardrails.policies)
+    return [
+        (index, binding)
+        for index, binding in enumerate(config.models.bindings)
+        if index == 0 or not single or (judges and binding.id == config.guardrails.judge)
+    ]
 
 
 def run_blockers(config: HarnessConfig) -> list[Issue]:
@@ -77,7 +86,7 @@ def _blockers(config: HarnessConfig) -> Iterator[Issue]:
     def blocker(module: Module, path: str, code: str, message: str) -> Issue:
         return Issue(module=module, path=path, severity=Severity.error, code=code, message=message)
 
-    for index, binding in enumerate(reachable(config)):
+    for index, binding in reachable(config):
         if binding.provider not in EXECUTABLE_PROVIDERS:
             yield blocker(
                 Module.models,
@@ -115,21 +124,13 @@ def _blockers(config: HarnessConfig) -> Iterator[Issue]:
         if not policy.enabled:
             continue
         path = f"guardrails.policies[{index}]"
-        if policy.kind in _NEEDS_JUDGEMENT:
-            yield blocker(
-                Module.guardrails,
-                f"{path}.kind",
-                "policy_not_enforced",
-                f"“{policy.id}” needs a model to judge the text, which cannot run yet. "
-                "Turn it off to run without it.",
-            )
-        elif policy.enforcement in ("require_approval", "escalate"):
+        if policy.enforcement == "escalate":
             yield blocker(
                 Module.guardrails,
                 f"{path}.enforcement",
                 "enforcement_not_available",
-                f"“{policy.id}” hands over to a person, which cannot happen yet. "
-                "Choose another action or turn it off.",
+                f"“{policy.id}” hands over to someone else, which cannot happen yet. "
+                "“Ask a person” asks whoever started the run.",
             )
     if config.output.format == "json" and _has_pattern(config.output.json_schema):
         # Python's regular expressions cannot be interrupted, so a bad one would stall the server.
@@ -201,6 +202,15 @@ def prepare(
             f"The prompt is about {estimated:,} tokens, over the {budget.input_limit:,} allowed.",
             code="context_too_large",
         )
+    # A sensitive value never goes to a model, and a judge is one.
+    apart = {"user_message", "conversation_history", "retrieved_context"}
+    apart |= {v.name for v in config.instructions.variables if v.sensitive}
+    others = {k: v for k, v in given.items() if k not in apart}
+    request: JsonObject = {"user_message": given.get("user_message", "")}
+    if others:
+        request["values"] = others
+    if turns:
+        request["earlier_turns"] = [{"role": t.role, "text": t.text} for t in turns]
     return Prepared(
         messages=[
             Message("system", "\n\n".join(t for t in texts.values() if t.strip())),
@@ -209,6 +219,8 @@ def prepare(
         ],
         estimated_tokens=estimated,
         context=context,
+        request=request,
+        added=given.get("retrieved_context"),
     )
 
 

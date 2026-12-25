@@ -18,6 +18,16 @@ test("a retry discards provisional text but keeps the failure", () => {
   expect(done.steps).toHaveLength(1);
 });
 
+test("a policy's question goes away once it is decided", () => {
+  const question = { type: "approval", approval_id: "a", policy: "p", stage: "output", detail: "Found.", reason: "", text: "Hi" } as const;
+  const decision = { type: "policy", at_ms: 1, policy: "p", kind: "secret_leakage", stage: "output", severity: "high", judged_by: null, detail: "" } as const;
+  const asked = applyEvents(newExchange("Hi", 1), [{ ...decision, decision: "held" }, question]);
+  expect(asked.question).toEqual(question);
+  const decided = applyEvents(asked, [{ ...decision, decision: "declined" }]);
+  expect(decided.question).toBeNull();
+  expect(decided.steps).toHaveLength(2);
+});
+
 test("only accepted responses are sent as history", () => {
   const good = applyEvents(newExchange("One", 1), [result("Two")]);
   const refused = applyEvents(newExchange("Three", 1), [result(null)]);

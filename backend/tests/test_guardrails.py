@@ -192,7 +192,8 @@ async def test_warnings_let_the_response_through(sign_up: SignUp, ollama: FakeOl
 @pytest.mark.parametrize(
     ("item", "path"),
     [
-        (policy("domain_restriction", "input", topics=["a"]), "guardrails.policies[0].kind"),
+        (policy("domain_restriction", "input", topics=["a"]), None),
+        (policy("secret_leakage", then="require_approval"), None),
         (policy("secret_leakage", then="escalate"), "guardrails.policies[0].enforcement"),
         ({**policy("prompt_injection"), "enabled": False}, None),
         (policy("secret_leakage", "tool"), None),

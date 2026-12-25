@@ -10,7 +10,7 @@ from tyrantera.harness.runtime.guardrails import PolicyEvent
 from tyrantera.harness.runtime.toolbox import ToolEvent
 
 SpanKind = Literal[
-    "run", "context", "routing", "model", "tool", "approval", "call", "check", "policy"
+    "run", "context", "routing", "model", "tool", "judge", "approval", "call", "check", "policy"
 ]
 
 _KIND: dict[RunState, SpanKind] = {
@@ -78,7 +78,7 @@ def spans(steps: Sequence[Step], duration_ms: int) -> list[Span]:
                     "policy", step.at_ms, step.at_ms, step.detail, tree.stage or tree.tool
                 )
                 span.name = step.policy
-                span.failed = step.decision == "blocked"
+                span.failed = step.decision in ("blocked", "declined")
             case ToolEvent():
                 _tool(tree, step)
     return tree.spans
@@ -91,11 +91,14 @@ def _stage(tree: _Tree, step: StageEvent, duration_ms: int) -> None:
         tree.close(at, tool=False)
         if tree.tool is None:
             tree.tool = tree.add("tool", at, duration_ms, step.detail, None)
-    elif step.state == RunState.waiting_for_approval:
-        tree.stage = tree.add("approval", at, duration_ms, step.detail, tree.tool)
-    elif kind := _KIND.get(step.state):
+    elif step.state in (RunState.waiting_for_approval, RunState.judging):
+        # Both can happen inside a tool call, which goes on after them.
+        tree.close(at, tool=False)
+        kind: SpanKind = "judge" if step.state == RunState.judging else "approval"
+        tree.stage = tree.add(kind, at, duration_ms, step.detail, tree.tool)
+    elif stage := _KIND.get(step.state):
         tree.close(at, tool=True)
-        tree.stage = tree.add(kind, at, duration_ms, step.detail, None)
+        tree.stage = tree.add(stage, at, duration_ms, step.detail, None)
     else:
         tree.close(at, tool=True)
         tree.spans[0].detail = step.detail
