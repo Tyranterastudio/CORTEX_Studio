@@ -1,4 +1,4 @@
-"""The canonical harness configuration, schema version 1.
+"""The canonical harness configuration, schema version 2.
 
 This is the contract every other part of the Studio builds on: the Builder edits it, revisions
 store it, and the runtime will execute it. It is strict (unknown keys are rejected) and fully
@@ -23,7 +23,7 @@ from pydantic import (
     StringConstraints,
 )
 
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 2
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
@@ -260,6 +260,32 @@ class GuardrailStage(StrEnum):
     output = "output"
 
 
+class PersonalData(StrEnum):
+    email = "email"
+    phone = "phone"
+    payment_card = "payment_card"
+    ip_address = "ip_address"
+
+
+class GuardrailSettings(Strict):
+    """What a policy looks for. `validation.py` says which kind uses which setting."""
+
+    personal_data: Annotated[
+        list[PersonalData], Field(description="personal_information: what to find. Empty is all.")
+    ] = []
+    terms: Annotated[
+        list[Annotated[str, StringConstraints(min_length=1, max_length=200)]],
+        Field(max_length=500, description="prohibited_content: words or phrases to find."),
+    ] = []
+    topics: Annotated[
+        list[ShortText],
+        Field(max_length=50, description="domain_restriction: the subjects that are allowed."),
+    ] = []
+    min_citations: Annotated[
+        int, Field(ge=1, le=100, description="required_citations: the fewest to accept.")
+    ] = 1
+
+
 class Guardrail(Strict):
     id: Slug
     kind: Literal[
@@ -275,7 +301,7 @@ class Guardrail(Strict):
     severity: Literal["low", "medium", "high", "critical"] = "medium"
     enforcement: Literal["block", "warn", "redact", "require_approval", "escalate", "log"] = "block"
     description: ShortText = ""
-    settings: JsonObject = {}
+    settings: GuardrailSettings = Field(default_factory=GuardrailSettings)
     enabled: bool = True
 
 
@@ -327,7 +353,7 @@ class Observability(Strict):
 
 
 class HarnessConfig(Strict):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
     instructions: Instructions = Field(default_factory=Instructions)
     behaviour: Behaviour = Field(default_factory=Behaviour)
     context: Context = Field(default_factory=Context)
@@ -345,9 +371,19 @@ class HarnessConfig(Strict):
         return self.model_dump(mode="json")
 
 
+def _from_v1(stored: dict[str, Any]) -> dict[str, Any]:
+    """Version 1 let guardrail settings hold any JSON, which nothing ever read."""
+    upgraded = {**stored, "schema_version": 2}
+    guardrails = stored.get("guardrails", {})
+    policies = [{**p, "settings": {}} for p in guardrails.get("policies", [])]
+    return {**upgraded, "guardrails": {**guardrails, "policies": policies}}
+
+
 def load_config(stored: dict[str, Any]) -> HarnessConfig:
     """Read a stored configuration. Upgrades from older schema versions are applied here."""
     version = stored.get("schema_version")
+    if version == 1:
+        stored, version = _from_v1(stored), 2
     if version != CURRENT_SCHEMA_VERSION:
         raise ValueError(f"unsupported harness schema_version: {version!r}")
     return HarnessConfig.model_validate(stored)

@@ -425,18 +425,50 @@ def _output(config: HarnessConfig) -> Iterator[Issue]:
         yield _error(m, "output.on_invalid", "no_fallback", "Add a second model to fall back to.")
 
 
+# The setting each kind of policy reads. Kinds that are missing have none.
+_POLICY_SETTING = {
+    "personal_information": "personal_data",
+    "prohibited_content": "terms",
+    "domain_restriction": "topics",
+    "required_citations": "min_citations",
+}
+_NEEDS_SETTING = {
+    "terms": "List the words or phrases to look for.",
+    "topics": "List the subjects that are allowed.",
+}
+_OUTPUT_ONLY = {
+    "required_citations": "Citations can only be checked on output.",
+    "unsupported_claims": "Claims can only be checked on output.",
+}
+_CAN_REDACT = ("personal_information", "secret_leakage", "prohibited_content")
+
+
 def _guardrails(config: HarnessConfig) -> Iterator[Issue]:
     m = Module.guardrails
     policies = config.guardrails.policies
     yield from _duplicates(m, "guardrails.policies", "id", (p.id for p in policies))
     for index, policy in enumerate(policies):
-        if policy.kind == "required_citations" and policy.stage != "output":
+        path = f"guardrails.policies[{index}]"
+        if policy.kind in _OUTPUT_ONLY and policy.stage != "output":
+            yield _error(m, f"{path}.stage", "stage_mismatch", _OUTPUT_ONLY[policy.kind])
+        if policy.enforcement == "redact" and policy.kind not in _CAN_REDACT:
             yield _error(
                 m,
-                f"guardrails.policies[{index}].stage",
-                "stage_mismatch",
-                "Citations can only be checked on output.",
+                f"{path}.enforcement",
+                "nothing_to_redact",
+                "This kind of policy does not find specific text, so it cannot redact.",
             )
+        used = _POLICY_SETTING.get(policy.kind)
+        if used in _NEEDS_SETTING and not getattr(policy.settings, used):
+            yield _error(m, f"{path}.settings.{used}", "missing", _NEEDS_SETTING[used])
+        for name in sorted(policy.settings.model_dump(exclude_defaults=True)):
+            if name != used:
+                yield _warning(
+                    m,
+                    f"{path}.settings.{name}",
+                    "setting_unused",
+                    f"“{name}” has no effect on this kind of policy.",
+                )
 
 
 def _reliability(config: HarnessConfig) -> Iterator[Issue]:

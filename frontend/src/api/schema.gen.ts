@@ -830,13 +830,7 @@ export interface components {
              * @enum {string}
              */
             kind: "prompt_injection" | "personal_information" | "secret_leakage" | "prohibited_content" | "domain_restriction" | "unsupported_claims" | "required_citations";
-            /**
-             * Settings
-             * @default {}
-             */
-            settings: {
-                [key: string]: components["schemas"]["JsonValue"];
-            };
+            settings?: components["schemas"]["GuardrailSettings-Input"];
             /**
              * Severity
              * @default medium
@@ -870,13 +864,7 @@ export interface components {
              * @enum {string}
              */
             kind: "prompt_injection" | "personal_information" | "secret_leakage" | "prohibited_content" | "domain_restriction" | "unsupported_claims" | "required_citations";
-            /**
-             * Settings
-             * @default {}
-             */
-            settings: {
-                [key: string]: components["schemas"]["JsonValue"];
-            };
+            settings: components["schemas"]["GuardrailSettings-Output"];
             /**
              * Severity
              * @default medium
@@ -884,6 +872,66 @@ export interface components {
              */
             severity: "low" | "medium" | "high" | "critical";
             stage: components["schemas"]["GuardrailStage"];
+        };
+        /**
+         * GuardrailSettings
+         * @description What a policy looks for. `validation.py` says which kind uses which setting.
+         */
+        "GuardrailSettings-Input": {
+            /**
+             * Min Citations
+             * @description required_citations: the fewest to accept.
+             * @default 1
+             */
+            min_citations: number;
+            /**
+             * Personal Data
+             * @description personal_information: what to find. Empty is all.
+             * @default []
+             */
+            personal_data: components["schemas"]["PersonalData"][];
+            /**
+             * Terms
+             * @description prohibited_content: words or phrases to find.
+             * @default []
+             */
+            terms: string[];
+            /**
+             * Topics
+             * @description domain_restriction: the subjects that are allowed.
+             * @default []
+             */
+            topics: string[];
+        };
+        /**
+         * GuardrailSettings
+         * @description What a policy looks for. `validation.py` says which kind uses which setting.
+         */
+        "GuardrailSettings-Output": {
+            /**
+             * Min Citations
+             * @description required_citations: the fewest to accept.
+             * @default 1
+             */
+            min_citations: number;
+            /**
+             * Personal Data
+             * @description personal_information: what to find. Empty is all.
+             * @default []
+             */
+            personal_data: components["schemas"]["PersonalData"][];
+            /**
+             * Terms
+             * @description prohibited_content: words or phrases to find.
+             * @default []
+             */
+            terms: string[];
+            /**
+             * Topics
+             * @description domain_restriction: the subjects that are allowed.
+             * @default []
+             */
+            topics: string[];
         };
         /**
          * GuardrailStage
@@ -920,10 +968,10 @@ export interface components {
             reliability?: components["schemas"]["Reliability-Input"];
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              * @constant
              */
-            schema_version: 1;
+            schema_version: 2;
             tools?: components["schemas"]["Tools-Input"];
         };
         /** HarnessConfig */
@@ -940,10 +988,10 @@ export interface components {
             reliability: components["schemas"]["Reliability-Output"];
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              * @constant
              */
-            schema_version: 1;
+            schema_version: 2;
             tools: components["schemas"]["Tools-Output"];
         };
         /** HarnessCreate */
@@ -1501,6 +1549,11 @@ export interface components {
          * @enum {string}
          */
         Permission: "harness:read" | "harness:write" | "harness:archive" | "workspace:manage" | "members:manage" | "audit:read";
+        /**
+         * PersonalData
+         * @enum {string}
+         */
+        PersonalData: "email" | "phone" | "payment_card" | "ip_address";
         /** PreviewIn */
         PreviewIn: {
             config: components["schemas"]["HarnessConfig-Input"];
