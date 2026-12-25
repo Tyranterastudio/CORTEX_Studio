@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # Where Ollama listens, for running local models. Empty turns it off.
     ollama_url: str = "http://127.0.0.1:11434"
     max_concurrent_runs: int = Field(default=4, ge=1, description="Per workspace, per process.")
+    # `host:port` pairs on a private network that tools may call. Others there are refused.
+    tool_private_hosts: list[str] = []
     # Built frontend to serve from the same origin. Unset when Vite serves it.
     static_dir: Path | None = None
     log_level: str = "INFO"

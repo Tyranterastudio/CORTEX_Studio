@@ -11,7 +11,6 @@ from tyrantera.harness.domain.budget import estimate
 from tyrantera.harness.domain.condition import effective_value, matches
 from tyrantera.harness.domain.config import (
     ContextSourceKind,
-    GuardrailStage,
     HarnessConfig,
     ModelBinding,
     Module,
@@ -81,16 +80,27 @@ def _blockers(config: HarnessConfig) -> Iterator[Issue]:
                 "provider_not_executable",
                 f"“{binding.id}” cannot run yet. Only Ollama models can.",
             )
-    if any(t.enabled for t in config.tools.items):
-        yield blocker(
-            Module.tools,
-            "tools.items",
-            "tools_not_executable",
-            "Tools cannot run yet. Turn them off.",
-        )
+    for index, tool in enumerate(config.tools.items):
+        if not tool.enabled:
+            continue
+        path = f"tools.items[{index}]"
+        if tool.handler is None:
+            yield blocker(
+                Module.tools,
+                f"{path}.handler",
+                "tool_without_address",
+                f"“{tool.name}” has no address to call. Add one or turn it off.",
+            )
+        for name in ("input_schema", "output_schema"):
+            if _has_pattern(getattr(tool, name)):
+                yield blocker(
+                    Module.tools,
+                    f"{path}.{name}",
+                    "pattern_not_checked",
+                    f"“{tool.name}” cannot be checked against “pattern” yet. Remove it.",
+                )
     for index, policy in enumerate(config.guardrails.policies):
-        # Tools cannot be on, so a policy for them has nothing to check.
-        if not policy.enabled or policy.stage == GuardrailStage.tool:
+        if not policy.enabled:
             continue
         path = f"guardrails.policies[{index}]"
         if policy.kind in _NEEDS_JUDGEMENT:

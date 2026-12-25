@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal, Protocol
 
+from pydantic import JsonValue
+
 from tyrantera.harness.domain.config import JsonObject, ModelBinding, RetryableError
 
 
@@ -32,9 +34,28 @@ class ProviderError(Exception):
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    """What a model asked for. Nothing in it can be trusted until it has been checked."""
+
+    name: str
+    arguments: JsonValue
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    input_schema: JsonObject
+
+
+@dataclass(frozen=True)
 class Message:
-    role: Literal["system", "user", "assistant"]
+    role: Literal["system", "user", "assistant", "tool"]
     text: str
+    # Set on an assistant message that asked for tools.
+    calls: tuple[ToolCall, ...] = ()
+    # Set on a tool message: which tool this is the answer of.
+    tool: str | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +65,7 @@ class ModelRequest:
     max_output_tokens: int
     estimated_input_tokens: int
     output_schema: JsonObject | None
+    tools: tuple[ToolSpec, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,6 +84,6 @@ class Finished:
 
 
 class Provider(Protocol):
-    def stream(self, request: ModelRequest) -> AsyncGenerator[Delta | Finished]:
-        """Yield text as it arrives, then one `Finished`. Raises `ProviderError`."""
+    def stream(self, request: ModelRequest) -> AsyncGenerator[Delta | ToolCall | Finished]:
+        """Yield text and tool calls as they arrive, then one `Finished`. Raises `ProviderError`."""
         ...

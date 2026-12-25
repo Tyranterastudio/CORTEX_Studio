@@ -11,6 +11,7 @@ import { ValueField, valueHint } from "../builder/PreviewDialog";
 import { moduleInfo } from "../lib/modules";
 import { parseTestValues } from "../lib/testValues";
 import { duration, RunFacts, RunTimeline, statusLabel } from "./RunTimeline";
+import { ToolCall, ToolTest } from "./Tools";
 import { applyEvents, historyOf, newExchange, type Exchange, type SessionState } from "./session";
 
 /** Runs the saved harness against a real model and shows each thing it did. */
@@ -102,6 +103,7 @@ export function PlaygroundPage() {
           ))}
           {!variables.length && <p className="hint">This harness has no variables to fill in.</p>}
         </section>
+        {harness.config.tools.items.some((t) => t.enabled) && !reason && <ToolTest key={harness.head_revision} />}
         <RecentRuns />
       </aside>
 
@@ -257,6 +259,9 @@ function ExchangeView({ exchange, json, selected, onSelect }: { exchange: Exchan
             <p>{exchange.thinking}</p>
           </details>
         )}
+        {exchange.calls.map((call) => (
+          <ToolCall key={call.call_id} call={call} runId={exchange.runId} running={running} />
+        ))}
         {text && (json ? <pre tabIndex={0} aria-label="Response">{pretty(text)}</pre> : <p className="answer-text">{text}</p>)}
         {warnings.map((s, index) => (
           <p key={index} className="warning">Warning from {s.type === "policy" && <code>{s.policy}</code>}: {s.detail}</p>
@@ -269,7 +274,7 @@ function ExchangeView({ exchange, json, selected, onSelect }: { exchange: Exchan
         )}
         <div className="answer-foot">
           <span className={`verdict${accepted !== null ? " ok" : problem ? " bad" : ""}`}>
-            {running ? (text ? "Not accepted yet" : "Waiting for the model") : accepted !== null ? (json ? "Accepted, matches the schema" : "Accepted") : text ? "Not accepted" : "No response"}
+            {running ? (text ? "Not accepted yet" : exchange.calls.some((c) => c.result === null) ? "Using a tool" : "Waiting for the model") : accepted !== null ? (json ? "Accepted, matches the schema" : "Accepted") : text ? "Not accepted" : "No response"}
           </span>
           {result && <span>{duration(result.run.duration_ms)}</span>}
           {result?.run.cut_off && <span className="warning">Cut off at the output limit</span>}

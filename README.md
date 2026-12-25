@@ -7,7 +7,7 @@ what happens when it fails, and how you know it works.
 **Status: Phases 2 to 4 of 8, in progress.** You can create, configure, validate, version and compare
 harnesses, with workspaces, roles and an audit log, and run them in the Playground on models
 installed in [Ollama](https://ollama.com). Guardrails that look for
-specific text are enforced. Other providers and tools do not run yet. See the [roadmap](docs/roadmap.md).
+specific text are enforced, and models can call HTTP tools. Other providers do not run yet. See the [roadmap](docs/roadmap.md).
 
 ## Run it
 
@@ -52,6 +52,15 @@ The server finds Ollama at `http://127.0.0.1:11434`. Large models can take longe
 limits: raise the attempt timeout (60 s) under Reliability and the run time (120 s) under Execution
 limits.
 
+## Let a model use a tool
+
+Under **Tools**, give a tool a name, a description, its inputs and an HTTP address, then save. The
+Playground can call it alone under **Test a tool**. Use a model that supports tools, such as
+`qwen3`. Tools marked "Every call" wait for you to approve each call in the Playground.
+
+The server refuses to call private addresses, including your own machine. To allow one, name it in
+`backend/.env` and restart: `TYR_TOOL_PRIVATE_HOSTS=["localhost:3000"]`.
+
 ## Check it
 
 Tests use a real Postgres, in databases of their own. The backend tests drop and recreate every
@@ -95,6 +104,7 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_MAX_REQUEST_BYTES` | `1000000` | Largest request accepted |
 | `TYR_OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is; empty turns it off |
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
+| `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools may call |
 | `TYR_STATIC_DIR` | unset | Built frontend to serve; set in the Docker image |
 
 ## Read more

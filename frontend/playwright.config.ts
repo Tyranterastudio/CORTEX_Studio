@@ -29,6 +29,7 @@ export default defineConfig({
           process.env.TYR_E2E_DATABASE_URL ??
           "postgresql+psycopg://tyrantera:tyrantera@localhost:15432/tyrantera_e2e",
         TYR_OLLAMA_URL: `http://127.0.0.1:${ollamaPort}`,
+        TYR_TOOL_PRIVATE_HOSTS: JSON.stringify([`127.0.0.1:${ollamaPort}`]),
         TYR_LOG_LEVEL: "WARNING",
         TYR_STATIC_DIR: "../frontend/dist",
         TYR_ALLOWED_ORIGINS: JSON.stringify([baseURL]),

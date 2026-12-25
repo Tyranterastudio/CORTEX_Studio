@@ -49,22 +49,43 @@ are saved and reported, because a draft has to be allowed to be unfinished.
 line. The last event is always the result.
 
 1. The server checks the role and the revision. It refuses a harness with errors, or one that asks
-   for something it cannot do yet (tools, other providers, some guardrails), instead of leaving it out.
+   for something it cannot do yet (other providers, some guardrails), instead of leaving it out.
 2. `runtime/guardrails.py` applies the input and context policies to every value and earlier turn.
    If one blocks, no model is called.
 3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
 4. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
    retries only the kinds of failure the harness allows, then falls back if configured. It moves
    through fixed states and refuses any other transition.
-5. A JSON response is checked against the schema, then the output policies apply. Text streamed before
+5. When the model asks for a tool, `runtime/toolbox.py` decides. See below.
+6. A JSON response is checked against the schema, then the output policies apply. Text streamed before
    that is marked provisional. When a policy can block or redact, nothing is streamed.
-6. The run is recorded: states, failures, policy decisions, timings and token counts as the provider reported them.
+7. The run is recorded: states, failures, policy decisions, timings and token counts as the provider reported them.
    Prompts and responses are not stored. Runs older than the harness's retention are deleted when it
    next runs.
 
 No database connection is held while a model works. Closing the connection cancels the run and stops
 the model. The Ollama address is a server setting, never part of a harness, so a harness cannot make
 the server call another address.
+
+## How a tool call works
+
+A model can only ask. For each call, the server:
+
+1. Refuses a name that is not a tool of this harness, or input that does not match its schema. The
+   model is told why and can try again. Every request counts towards the tool call limit.
+2. Applies the tool policies to the input.
+3. Waits for approval if the tool needs it. Only the person whose run it is can answer, because only
+   they are shown the input. After 10 minutes the call is declined. Waiting does not use run time.
+4. Looks up the host, refuses it if any address is private, and connects to the address it checked,
+   so a name cannot change in between. Redirects are not followed, and answers over 64 KB are refused.
+5. Checks the answer against the output schema and the tool policies, then gives it to the model.
+
+Retries send the same `Idempotency-Key`. If a fallback model takes over, it is given the calls
+already made, so they are not repeated blindly. A tool's input and answer are streamed to the person
+running it and not stored.
+
+Ollama cannot hold a model to a schema and offer it tools at once. With both, the model is told the
+schema, and a repair attempt then holds it to the schema without tools.
 
 ## Data
 
@@ -90,7 +111,12 @@ Every failure has the same body. `code` is stable; `message` is for people.
 
 ## Known limits
 
-- **Only Ollama models run.** Harnesses with tools turned on are refused.
+- **Only Ollama models run.**
+- **Tools have no credentials**, because secrets need encrypted storage first. Only addresses that
+  need no key can be called.
+- **What a tool answers can try to steer the model.** Tool policies catch specific text, not
+  instructions, so give approval to tools that change things.
+- **Approvals wait in the server process**, so a restart loses them along with their run.
 - **Guardrails find text by its shape or spelling.** They cover personal information, secrets,
   prohibited phrases and a count of citations, and can be got past by rewording. Policies that need
   a model to judge (prompt injection, off-topic requests, unsupported claims) or a person to decide

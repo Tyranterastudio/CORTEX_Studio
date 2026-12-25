@@ -5,14 +5,16 @@ import logging
 import uuid
 from collections import Counter
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tyrantera.core.errors import TooManyRequests
+from tyrantera.core.errors import NotFound, TooManyRequests
 from tyrantera.harness.domain.config import HarnessConfig, ModelBinding
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.models import HarnessRun
@@ -26,8 +28,10 @@ from tyrantera.harness.runtime.engine import (
     Step,
 )
 from tyrantera.harness.runtime.guardrails import PolicyEvent
+from tyrantera.harness.runtime.http_tool import HttpTools
 from tyrantera.harness.runtime.prepare import Prepared
 from tyrantera.harness.runtime.provider import Provider
+from tyrantera.harness.runtime.toolbox import Toolbox, ToolCallEvent, ToolEvent, ToolResultEvent
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +58,13 @@ class RunOut(BaseModel):
         return cls.model_validate(run, from_attributes=True)
 
 
+class StartedEvent(BaseModel):
+    """Always the first event."""
+
+    type: Literal["started"] = "started"
+    run_id: uuid.UUID
+
+
 class ResultEvent(BaseModel):
     """Always the last event."""
 
@@ -64,7 +75,27 @@ class ResultEvent(BaseModel):
     failure_message: str = Field(description="What the harness says to its user on failure.")
 
 
-RunEvent = StageEvent | FailureEvent | PolicyEvent | DeltaEvent | ResetEvent | ResultEvent
+RunEvent = (
+    StartedEvent
+    | StageEvent
+    | FailureEvent
+    | PolicyEvent
+    | ToolEvent
+    | ToolCallEvent
+    | ToolResultEvent
+    | DeltaEvent
+    | ResetEvent
+    | ResultEvent
+)
+APPROVAL_SECONDS = 600
+
+
+@dataclass(frozen=True)
+class _Waiting:
+    workspace_id: uuid.UUID
+    run_id: uuid.UUID
+    user_id: uuid.UUID
+    decided: asyncio.Future[bool]
 
 
 class RunRequest(BaseModel):
@@ -87,10 +118,13 @@ class Runner:
         sessionmaker: async_sessionmaker[AsyncSession],
         providers: Mapping[ProviderName, Provider],
         *,
+        tools: HttpTools,
         max_concurrent: int,
     ) -> None:
         self._sessionmaker = sessionmaker
         self.providers = providers
+        self.tools = tools
+        self._waiting: dict[uuid.UUID, _Waiting] = {}
         self._max_concurrent = max_concurrent
         self._active: Counter[uuid.UUID] = Counter()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -118,6 +152,40 @@ class Runner:
 
         task.add_done_callback(finished)
         return self._events(task, events, gone)
+
+    def decide(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        run_id: uuid.UUID,
+        call_id: uuid.UUID,
+        user_id: uuid.UUID,
+        approved: bool,
+    ) -> None:
+        """Answer a waiting tool call. Only the person whose run it is has seen what it would do."""
+        waiting = self._waiting.get(call_id)
+        if waiting is None or (waiting.workspace_id, waiting.run_id, waiting.user_id) != (
+            workspace_id,
+            run_id,
+            user_id,
+        ):
+            raise NotFound("Nothing is waiting for this approval.")
+        # Taken out at once, so a second answer cannot change the first.
+        del self._waiting[call_id]
+        if not waiting.decided.done():
+            waiting.decided.set_result(approved)
+
+    async def _wait_for_person(
+        self, request: RunRequest, run_id: uuid.UUID, call_id: uuid.UUID
+    ) -> bool:
+        decided: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+        self._waiting[call_id] = _Waiting(request.workspace_id, run_id, request.user_id, decided)
+        try:
+            return await asyncio.wait_for(decided, timeout=APPROVAL_SECONDS)
+        except TimeoutError:
+            return False
+        finally:
+            self._waiting.pop(call_id, None)
 
     async def stop(self) -> None:
         for task in self._tasks:
@@ -147,7 +215,15 @@ class Runner:
 
     async def _run(self, request: RunRequest, events: asyncio.Queue[RunEvent | None]) -> None:
         started = datetime.now(UTC)
-        engine = Engine(request.config, self.providers, events.put_nowait)
+        run_id = uuid.uuid4()
+        events.put_nowait(StartedEvent(run_id=run_id))
+        engine = Engine(
+            request.config,
+            self.providers,
+            events.put_nowait,
+            toolbox=Toolbox(request.config, self.tools),
+            approve=partial(self._wait_for_person, request, run_id),
+        )
         try:
             out = await engine.run(
                 request.prepared, request.candidates, request.reason, request.decisions
@@ -158,7 +234,7 @@ class Runner:
             out.state, out.output = RunState.failed, None
             out.error_code, out.error_message = "internal_error", "Something failed on the server."
         run = HarnessRun(
-            id=uuid.uuid4(),
+            id=run_id,
             workspace_id=request.workspace_id,
             harness_id=request.harness_id,
             user_id=request.user_id,

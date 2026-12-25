@@ -445,6 +445,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/tools/{name}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Tool
+         * @description Make one real call to a tool of the latest revision. Asking for it counts as approval.
+         */
+        post: operations["test_tool_v1_workspaces__workspace_id__harnesses__harness_id__tools__name__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/unarchive": {
         parameters: {
             query?: never;
@@ -498,10 +518,35 @@ export interface paths {
         patch: operations["change_role_v1_workspaces__workspace_id__members__user_id__patch"];
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/runs/{run_id}/approvals/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Tool Call
+         * @description Approve or decline a tool call that one of your runs is waiting on.
+         */
+        post: operations["decide_tool_call_v1_workspaces__workspace_id__runs__run_id__approvals__call_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApprovalIn */
+        ApprovalIn: {
+            /** Approved */
+            approved: boolean;
+        };
         /** AssembledContext */
         AssembledContext: {
             /**
@@ -1245,6 +1290,52 @@ export interface components {
             updated_at: string;
             /** Warning Count */
             warning_count: number;
+        };
+        /**
+         * HttpHandler
+         * @description Where a tool's calls go. It holds no credentials: they need encrypted storage first.
+         */
+        "HttpHandler-Input": {
+            /**
+             * Kind
+             * @default http
+             * @constant
+             */
+            kind: "http";
+            /**
+             * Method
+             * @default GET
+             * @enum {string}
+             */
+            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+            /**
+             * Url
+             * @description `{argument}` in the path is filled in. GET and DELETE send the other arguments in the query, the rest as a JSON body.
+             */
+            url: string;
+        };
+        /**
+         * HttpHandler
+         * @description Where a tool's calls go. It holds no credentials: they need encrypted storage first.
+         */
+        "HttpHandler-Output": {
+            /**
+             * Kind
+             * @default http
+             * @constant
+             */
+            kind: "http";
+            /**
+             * Method
+             * @default GET
+             * @enum {string}
+             */
+            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+            /**
+             * Url
+             * @description `{argument}` in the path is filled in. GET and DELETE send the other arguments in the query, the rest as a JSON body.
+             */
+            url: string;
         };
         /** Instructions */
         "Instructions-Input": {
@@ -2017,7 +2108,7 @@ export interface components {
          * RunEventLine
          * @description One line of the response.
          */
-        RunEventLine: components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
+        RunEventLine: components["schemas"]["StartedEvent"] | components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
         /** RunIn */
         RunIn: {
             /**
@@ -2082,13 +2173,13 @@ export interface components {
             started_at: string;
             status: components["schemas"]["RunState"];
             /** Steps */
-            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"])[];
+            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
         };
         /**
          * RunState
          * @enum {string}
          */
-        RunState: "assembling_context" | "routing" | "running" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
+        RunState: "assembling_context" | "routing" | "running" | "tool_pending" | "waiting_for_approval" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
         /** Section */
         Section: {
             key: components["schemas"]["SectionKey"];
@@ -2151,6 +2242,23 @@ export interface components {
          * @enum {string}
          */
         StageMode: "always" | "conditional" | "off";
+        /**
+         * StartedEvent
+         * @description Always the first event.
+         */
+        StartedEvent: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Type
+             * @default started
+             * @constant
+             */
+            type: "started";
+        };
         /** Tool */
         "Tool-Input": {
             /**
@@ -2175,6 +2283,7 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            handler?: components["schemas"]["HttpHandler-Input"] | null;
             /**
              * Idempotent
              * @default false
@@ -2231,6 +2340,7 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            handler: components["schemas"]["HttpHandler-Output"] | null;
             /**
              * Idempotent
              * @default false
@@ -2262,6 +2372,109 @@ export interface components {
              * @default 15
              */
             timeout_seconds: number;
+        };
+        /**
+         * ToolCallEvent
+         * @description Shown to whoever runs the harness and not stored.
+         */
+        ToolCallEvent: {
+            /** Arguments */
+            arguments: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Call Id
+             * Format: uuid
+             */
+            call_id: string;
+            /** Needs Approval */
+            needs_approval: boolean;
+            /** Tool */
+            tool: string;
+            /**
+             * Type
+             * @default tool_call
+             * @constant
+             */
+            type: "tool_call";
+        };
+        /**
+         * ToolEvent
+         * @description How a call ended. Stored, so it names the tool and never quotes what was sent or returned.
+         */
+        ToolEvent: {
+            /** Approved */
+            approved?: boolean | null;
+            /**
+             * At Ms
+             * @default 0
+             */
+            at_ms: number;
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /** Detail */
+            detail: string;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "failed" | "refused" | "declined";
+            /** Tool */
+            tool: string | null;
+            /**
+             * Type
+             * @default tool
+             * @constant
+             */
+            type: "tool";
+        };
+        /**
+         * ToolResultEvent
+         * @description What the model is told. Shown and not stored.
+         */
+        ToolResultEvent: {
+            /**
+             * Call Id
+             * Format: uuid
+             */
+            call_id: string;
+            /** Text */
+            text: string;
+            /**
+             * Type
+             * @default tool_result
+             * @constant
+             */
+            type: "tool_result";
+        };
+        /** ToolTestIn */
+        ToolTestIn: {
+            /**
+             * Arguments
+             * @default {}
+             */
+            arguments: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** ToolTestOut */
+        ToolTestOut: {
+            /** Decisions */
+            decisions: components["schemas"]["PolicyEvent"][];
+            event: components["schemas"]["ToolEvent"];
+            /**
+             * Text
+             * @description What a model would be told.
+             */
+            text: string;
         };
         /** Tools */
         "Tools-Input": {
@@ -3309,6 +3522,45 @@ export interface operations {
             };
         };
     };
+    test_tool_v1_workspaces__workspace_id__harnesses__harness_id__tools__name__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolTestOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     unarchive_harness_v1_workspaces__workspace_id__harnesses__harness_id__unarchive_post: {
         parameters: {
             query?: never;
@@ -3471,6 +3723,43 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MemberOut"];
                 };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_tool_call_v1_workspaces__workspace_id__runs__run_id__approvals__call_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                call_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request was refused */
             "4XX": {

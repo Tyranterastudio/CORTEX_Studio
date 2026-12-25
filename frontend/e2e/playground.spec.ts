@@ -90,3 +90,40 @@ test("a model that is not installed is named, and running it explains the failur
   await expect(conversation(page)).toContainText("model 'qwen3' not found");
   await expect(steps(page)).toContainText("Failed");
 });
+
+test("a tool is tested alone, then used by a model once a person approves", async ({ page }) => {
+  await localHarness(page);
+  await openModule(page, "Tools");
+  await page.getByRole("button", { name: "Add tool" }).click();
+  await page.getByLabel("Name", { exact: true }).first().fill("find_order");
+  await page.getByLabel("Description", { exact: true }).fill("Finds an order.");
+  await page.getByLabel("Address").fill("http://127.0.0.1:8124/orders/{order_id}");
+  await expect(page.getByText("Make “order_id” a required input").first()).toBeVisible();
+  await page.getByRole("button", { name: "Add field" }).click();
+  await page.getByLabel("Field name").fill("order_id");
+  await page.getByLabel("Required").check();
+  await expect(page.getByText("Make “order_id” a required input")).toHaveCount(0);
+  await page.getByLabel("A person approves").selectOption("always");
+  await expectAccessible(page);
+  await save(page, 2);
+
+  await openPlayground(page);
+  await page.getByLabel("Input, as JSON").fill('{"order_id": "B2"}');
+  await page.getByRole("button", { name: "Call it" }).click();
+  await expect(page.getByLabel("Tool answer")).toContainText('"order":"B2"');
+
+  await message(page).fill("Where is my order?");
+  await message(page).press("Enter");
+  await expect(page.getByRole("heading", { name: "Let the model use find_order?" })).toBeVisible();
+  await expect(conversation(page)).toContainText('"order_id": "A7"');
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(conversation(page)).toContainText('You said: {"order":"A7","state":"shipped"}');
+  await expect(steps(page)).toContainText("find_order answered");
+
+  await message(page).fill("And again?");
+  await message(page).press("Enter");
+  await page.getByRole("button", { name: "Decline" }).click();
+  await expect(conversation(page)).toContainText("A person declined this call.");
+  await expect(steps(page)).toContainText("find_order was declined");
+});

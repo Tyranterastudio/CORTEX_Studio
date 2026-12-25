@@ -195,7 +195,7 @@ async def test_warnings_let_the_response_through(sign_up: SignUp, ollama: FakeOl
         (policy("domain_restriction", "input", topics=["a"]), "guardrails.policies[0].kind"),
         (policy("secret_leakage", then="escalate"), "guardrails.policies[0].enforcement"),
         ({**policy("prompt_injection"), "enabled": False}, None),
-        (policy("prompt_injection", "tool"), None),
+        (policy("secret_leakage", "tool"), None),
     ],
 )
 def test_policies_that_cannot_be_enforced_stop_the_run(item: dict, path: str | None):

@@ -16,8 +16,10 @@ from tyrantera.harness.runtime.provider import (
     Delta,
     FailureKind,
     Finished,
+    Message,
     ModelRequest,
     ProviderError,
+    ToolCall,
 )
 
 _SMALLEST_CONTEXT = 4_096
@@ -59,7 +61,7 @@ class Ollama:
                 for m in found
             ]
 
-    async def stream(self, request: ModelRequest) -> AsyncGenerator[Delta | Finished]:
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[Delta | ToolCall | Finished]:
         async with self._errors():
             body = _body(request, await self._context_size(request))
             async with self._client.stream("POST", "/api/chat", json=body) as response:
@@ -79,6 +81,9 @@ class Ollama:
                         yield Delta(message["thinking"], thinking=True)
                     if message.get("content"):
                         yield Delta(message["content"])
+                    for call in message.get("tool_calls") or []:
+                        function = call["function"]
+                        yield ToolCall(str(function["name"]), function.get("arguments") or {})
                     if part.get("done"):
                         yield Finished(
                             input_tokens=part.get("prompt_eval_count"),
@@ -151,15 +156,38 @@ def _body(request: ModelRequest, context_size: int) -> dict[str, Any]:
     }
     body: dict[str, Any] = {
         "model": request.binding.model,
-        "messages": [{"role": m.role, "content": m.text} for m in request.messages],
+        "messages": [_message(m) for m in request.messages],
         "stream": True,
         "options": {name: value for name, value in options.items() if value is not None},
     }
+    if request.tools:
+        body["tools"] = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.input_schema,
+                },
+            }
+            for t in request.tools
+        ]
     if request.output_schema is not None:
         body["format"] = request.output_schema
     if p.reasoning_effort is not None:
         body["think"] = p.reasoning_effort
     return body
+
+
+def _message(message: Message) -> dict[str, Any]:
+    out: dict[str, Any] = {"role": message.role, "content": message.text}
+    if message.calls:
+        out["tool_calls"] = [
+            {"function": {"name": c.name, "arguments": c.arguments}} for c in message.calls
+        ]
+    if message.tool is not None:
+        out["tool_name"] = message.tool
+    return out
 
 
 def _said(message: str) -> str:

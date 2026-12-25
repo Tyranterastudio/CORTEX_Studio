@@ -194,6 +194,7 @@ const ACTIONS: Record<string, string> = {
   "harness.config_changed": "changed",
   "harness.revision_restored": "restored a revision of",
   "harness.archived": "archived",
+  "tool.tested": "tested a tool of",
   "harness.unarchived": "restored from archive",
 };
 

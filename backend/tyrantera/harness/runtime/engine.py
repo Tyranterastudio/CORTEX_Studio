@@ -5,18 +5,21 @@ The engine knows nothing about HTTP or the database. It reports through `emit` a
 """
 
 import asyncio
+import json
+import math
 import random
 import time
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import aclosing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel
 
 from tyrantera.harness.domain.budget import characters_per_token, output_tokens
-from tyrantera.harness.domain.config import HarnessConfig, ModelBinding
+from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBinding
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.runtime.guardrails import PolicyEvent, review, withholds_output
 from tyrantera.harness.runtime.output import check
@@ -29,6 +32,17 @@ from tyrantera.harness.runtime.provider import (
     ModelRequest,
     Provider,
     ProviderError,
+    ToolCall,
+    ToolSpec,
+)
+from tyrantera.harness.runtime.toolbox import (
+    Answer,
+    Approve,
+    Toolbox,
+    ToolCallEvent,
+    ToolEvent,
+    ToolResultEvent,
+    declined,
 )
 
 
@@ -36,6 +50,8 @@ class RunState(StrEnum):
     assembling_context = "assembling_context"
     routing = "routing"
     running = "running"
+    tool_pending = "tool_pending"
+    waiting_for_approval = "waiting_for_approval"
     validating_output = "validating_output"
     completed = "completed"
     failed = "failed"
@@ -48,7 +64,20 @@ _NEXT: dict[RunState | None, set[RunState]] = {
     None: {RunState.assembling_context, *_STOPPED},
     RunState.assembling_context: {RunState.routing, *_STOPPED},
     RunState.routing: {RunState.running, *_STOPPED},
-    RunState.running: {RunState.running, RunState.validating_output, RunState.completed, *_STOPPED},
+    RunState.running: {
+        RunState.running,
+        RunState.tool_pending,
+        RunState.validating_output,
+        RunState.completed,
+        *_STOPPED,
+    },
+    RunState.tool_pending: {
+        RunState.tool_pending,
+        RunState.waiting_for_approval,
+        RunState.running,
+        *_STOPPED,
+    },
+    RunState.waiting_for_approval: {RunState.tool_pending, *_STOPPED},
     RunState.validating_output: {RunState.running, RunState.completed, *_STOPPED},
 }
 
@@ -87,8 +116,8 @@ class ResetEvent(BaseModel):
     type: Literal["reset"] = "reset"
 
 
-Step = StageEvent | FailureEvent | PolicyEvent
-Emit = Callable[[Step | DeltaEvent | ResetEvent], None]
+Step = StageEvent | FailureEvent | PolicyEvent | ToolEvent
+Emit = Callable[[Step | DeltaEvent | ResetEvent | ToolCallEvent | ToolResultEvent], None]
 
 
 @dataclass
@@ -102,6 +131,7 @@ class Outcome:
     first_token_ms: int | None = None
     duration_ms: int = 0
     model_calls: int = 0
+    tool_calls: int = 0
     cut_off: bool = False
     error_code: str | None = None
     error_message: str | None = None
@@ -116,12 +146,22 @@ class _Stop(Exception):
 
 class Engine:
     def __init__(
-        self, config: HarnessConfig, providers: Mapping[ProviderName, Provider], emit: Emit
+        self,
+        config: HarnessConfig,
+        providers: Mapping[ProviderName, Provider],
+        emit: Emit,
+        *,
+        toolbox: Toolbox,
+        approve: Approve,
     ) -> None:
         self._config = config
         self._providers = providers
         self._emit = emit
+        self._toolbox = toolbox
+        self._approve = approve
+        self._deadline = asyncio.timeout(config.limits.max_wall_clock_seconds)
         self._withhold = withholds_output(config)
+        self._per_token = characters_per_token(config)
         self._started = time.monotonic()
         self._state: RunState | None = None
         self.outcome = Outcome()
@@ -137,7 +177,7 @@ class Engine:
         limits = self._config.limits
         out = self.outcome
         try:
-            async with asyncio.timeout(limits.max_wall_clock_seconds):
+            async with self._deadline:
                 self._decided(decisions)
                 self._enter(RunState.assembling_context, _context_summary(prepared))
                 self._enter(RunState.routing, f"{candidates[0].model}: {reason}.")
@@ -201,11 +241,12 @@ class Engine:
 
     async def _answer(self, prepared: Prepared, candidates: Sequence[ModelBinding]) -> str:
         """An accepted response from the first candidate that gives one."""
+        talk = _Talk(list(prepared.messages), prepared.estimated_tokens)
         for index, binding in enumerate(candidates):
             last = index == len(candidates) - 1
             falls_back = not last and self._config.models.strategy == "ordered_fallback"
             try:
-                accepted = await self._ask(binding, prepared, last=last)
+                accepted = await self._ask(binding, talk, last=last)
             except ProviderError as error:
                 self._failed(
                     binding, error.kind, error.message, "fallback" if falls_back else "stop"
@@ -232,14 +273,28 @@ class Engine:
                 )
         return kept
 
-    async def _ask(self, binding: ModelBinding, prepared: Prepared, *, last: bool) -> str | None:
+    async def _ask(self, binding: ModelBinding, shared: "_Talk", *, last: bool) -> str | None:
         """The accepted response, or None when it is invalid and the next model should try."""
         out = self._config.output
         schema = out.json_schema if out.format == "json" else None
-        messages, estimated = prepared.messages, prepared.estimated_tokens
+        tools = self._toolbox.specs()
+        talk = shared
+        if tools and schema is not None:
+            # A model held to a schema cannot ask for a tool, so it is told the schema instead.
+            talk = shared.told(_schema_instruction(schema), self._per_token)
         repairs = out.max_repair_attempts if out.on_invalid == "retry_with_feedback" else 0
         while True:
-            text = await self._call(binding, messages, estimated)
+            reply = await self._call(binding, talk, tools)
+            if reply.calls:
+                self._emit(ResetEvent())
+                before = len(talk.messages)
+                await self._use_tools(reply, talk)
+                if talk is not shared:
+                    # What a tool did stays done, so the next model has to know about it.
+                    shared.messages += talk.messages[before:]
+                    shared.estimated = talk.estimated
+                continue
+            text = reply.text
             if schema is None:
                 return text
             self._enter(RunState.validating_output, "Checking the response against the schema.")
@@ -255,13 +310,11 @@ class Engine:
                     + "\n".join(problems)
                     + "\nAnswer again with only JSON that matches the schema."
                 )
-                messages = [
-                    *prepared.messages,
-                    Message("assistant", text),
-                    Message("user", feedback),
-                ]
-                added = (len(text) + len(feedback)) / characters_per_token(self._config)
-                estimated = prepared.estimated_tokens + round(added)
+                talk = shared.copy()
+                talk.add(Message("assistant", text), self._per_token)
+                talk.add(Message("user", feedback), self._per_token)
+                # The model has what it needs by now, so this time it is held to the schema.
+                tools = ()
             elif out.on_invalid == "fallback_model" and not last:
                 self._failed(binding, "output_invalid", detail, "fallback")
                 return None
@@ -269,16 +322,82 @@ class Engine:
                 self._failed(binding, "output_invalid", detail, "stop")
                 raise _Stop("output_invalid", f"The response was refused. {detail}")
 
-    async def _call(self, binding: ModelBinding, messages: list[Message], estimated: int) -> str:
+    async def _use_tools(self, reply: "_Reply", talk: "_Talk") -> None:
+        """Handle every call the model asked for, and add the answers to the conversation."""
+        talk.add(Message("assistant", reply.text, calls=tuple(reply.calls)), self._per_token)
+        limits = self._config.limits
+        for call in reply.calls:
+            if self.outcome.tool_calls >= limits.max_tool_calls:
+                raise _Stop(
+                    "tool_limit",
+                    f"The run reached its limit of {limits.max_tool_calls} tool calls.",
+                )
+            self.outcome.tool_calls += 1
+            answer = await self._use_tool(call)
+            talk.add(Message("tool", answer.text, tool=call.name), self._per_token)
+        if talk.estimated > limits.max_input_tokens:
+            raise _Stop(
+                "context_too_large",
+                f"With the tools' answers the prompt is about {talk.estimated:,} tokens, over the "
+                f"{limits.max_input_tokens:,} allowed.",
+            )
+
+    async def _use_tool(self, call: ToolCall) -> Answer:
+        checked = await self._toolbox.check(call)
+        if isinstance(checked, Answer):
+            self._decided(checked.decisions)
+            self._step(checked.event.model_copy(update={"at_ms": self._now()}))
+            return checked
+        tool = checked.tool
+        self._enter(RunState.tool_pending, f"The model asked for {tool.name}.")
+        self._decided(checked.decisions)
+        call_id = uuid.uuid4()
+        needs_approval = tool.approval == "always" or tool.effect == "consequential"
+        self._emit(
+            ToolCallEvent(
+                call_id=call_id,
+                tool=tool.name,
+                arguments=checked.arguments,
+                needs_approval=needs_approval,
+            )
+        )
+        approved = await self._ask_person(tool.name, call_id) if needs_approval else None
+        if approved is False:
+            answer = declined(tool)
+        else:
+            answer = await self._toolbox.use(checked, call_id, approved=approved)
+        self._step(answer.event.model_copy(update={"at_ms": self._now()}))
+        self._decided(answer.decisions)
+        self._emit(ToolResultEvent(call_id=call_id, text=answer.text))
+        return answer
+
+    async def _ask_person(self, name: str, call_id: uuid.UUID) -> bool:
+        self._enter(RunState.waiting_for_approval, f"{name} needs a person's approval.")
+        # Thinking it over does not use up the run's time.
+        loop = asyncio.get_running_loop()
+        ends = self._deadline.when()
+        left = None if ends is None else ends - loop.time()
+        self._deadline.reschedule(None)
+        approved = await self._approve(call_id)
+        self._deadline.reschedule(None if left is None else loop.time() + left)
+        self._enter(RunState.tool_pending, "Approved." if approved else "Not approved.")
+        return approved
+
+    async def _call(
+        self, binding: ModelBinding, talk: "_Talk", tools: tuple[ToolSpec, ...]
+    ) -> "_Reply":
         """One response, retrying the kinds of failure the harness allows."""
         rel = self._config.reliability
         request = ModelRequest(
             binding=binding,
-            messages=messages,
+            messages=list(talk.messages),
             max_output_tokens=output_tokens(self._config, binding),
-            estimated_input_tokens=estimated,
+            estimated_input_tokens=talk.estimated,
+            tools=tools,
             output_schema=(
-                self._config.output.json_schema if self._config.output.format == "json" else None
+                self._config.output.json_schema
+                if self._config.output.format == "json" and not tools
+                else None
             ),
         )
         attempt = 1
@@ -304,10 +423,11 @@ class Engine:
             await asyncio.sleep(wait)
             attempt += 1
 
-    async def _attempt(self, request: ModelRequest) -> str:
+    async def _attempt(self, request: ModelRequest) -> "_Reply":
         out = self.outcome
         out.provider, out.model = request.binding.provider, request.binding.model
         parts: list[str] = []
+        calls: list[ToolCall] = []
         limit = self._config.reliability.attempt_timeout_seconds
         try:
             async with (
@@ -322,6 +442,8 @@ class Engine:
                             parts.append(part.text)
                         if not self._withhold:
                             self._emit(DeltaEvent(text=part.text, thinking=part.thinking))
+                    elif isinstance(part, ToolCall):
+                        calls.append(part)
                     elif isinstance(part, Finished):
                         out.input_tokens = _add(out.input_tokens, part.input_tokens)
                         out.output_tokens = _add(out.output_tokens, part.output_tokens)
@@ -333,7 +455,43 @@ class Engine:
                 "can need longer, above all on its first answer. You can raise the attempt "
                 "timeout under Reliability.",
             ) from None
-        return "".join(parts)
+        # A provider may send calls that were never offered. Those are answered as unknown tools.
+        return _Reply("".join(parts), calls)
+
+
+@dataclass
+class _Reply:
+    text: str
+    calls: list[ToolCall]
+
+
+@dataclass
+class _Talk:
+    """The conversation so far, and about how many tokens it is."""
+
+    messages: list[Message]
+    estimated: int
+
+    def copy(self) -> "_Talk":
+        return _Talk(list(self.messages), self.estimated)
+
+    def add(self, message: Message, per_token: float) -> None:
+        self.messages.append(message)
+        size = len(message.text) + sum(
+            len(c.name) + len(json.dumps(c.arguments)) for c in message.calls
+        )
+        self.estimated += math.ceil(size / per_token)
+
+    def told(self, instruction: str, per_token: float) -> "_Talk":
+        """A copy whose system message also holds `instruction`."""
+        first, *others = self.messages
+        system = replace(first, text=f"{first.text}\n\n{instruction}".strip())
+        return _Talk([system, *others], self.estimated + math.ceil(len(instruction) / per_token))
+
+
+def _schema_instruction(schema: JsonObject) -> str:
+    text = json.dumps(schema, ensure_ascii=False)
+    return f"When you give your final answer, write only JSON that matches this schema:\n{text}"
 
 
 def _add(total: int | None, more: int | None) -> int | None:

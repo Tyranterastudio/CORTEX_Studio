@@ -3,10 +3,12 @@
 Errors mean the harness cannot run as written. Warnings mean it can, but probably not as intended.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from enum import StrEnum
 from typing import Any
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -17,14 +19,16 @@ from tyrantera.harness.domain.config import (
     Condition,
     ContextSourceKind,
     HarnessConfig,
+    HttpHandler,
     ModelBinding,
     Module,
     Provider,
+    Tool,
     Variable,
 )
 from tyrantera.harness.domain.prompt import matches_type, render
 from tyrantera.harness.domain.registry import LISTED_PROVIDERS, Lifecycle, find_model
-from tyrantera.harness.domain.template import BUILTIN_VARIABLES, placeholders
+from tyrantera.harness.domain.template import BUILTIN_VARIABLES, path_parameters, placeholders
 
 
 class Severity(StrEnum):
@@ -403,6 +407,8 @@ def _tools(config: HarnessConfig) -> Iterator[Issue]:
                 "unsafe_retry",
                 f"“{tool.name}” changes data. Mark it idempotent before retrying it.",
             )
+        if tool.handler is not None:
+            yield from _handler(tool, tool.handler, f"{path}.handler")
         if tool.timeout_seconds > config.limits.max_wall_clock_seconds:
             yield _warning(
                 m,
@@ -410,6 +416,46 @@ def _tools(config: HarnessConfig) -> Iterator[Issue]:
                 "over_deadline",
                 f"“{tool.name}” can outlast the whole run.",
             )
+
+
+def _handler(tool: Tool, handler: HttpHandler, path: str) -> Iterator[Issue]:
+    m = Module.tools
+
+    def bad_url(message: str) -> Issue:
+        return _error(m, f"{path}.url", "url_invalid", message)
+
+    try:
+        url = urlsplit(handler.url)
+        host, _ = url.hostname, url.port
+    except ValueError:
+        yield bad_url("This is not a web address.")
+        return
+    if url.scheme not in ("http", "https") or not host:
+        yield bad_url("Write a full address that starts with https:// or http://.")
+        return
+    if not re.fullmatch(r"[A-Za-z0-9.-]+|[0-9A-Fa-f:.]+", host):
+        yield bad_url("The host has to be a plain name, without anything to fill in.")
+    if "@" in url.netloc:
+        yield bad_url("Do not put a user name or password in the address.")
+    if "{" in url.query or url.fragment:
+        yield bad_url("Only the path can be filled in. Other arguments are sent for you.")
+    if re.search(r"[\s\\]", handler.url):
+        yield bad_url("An address cannot contain spaces or backslashes.")
+    required = tool.input_schema.get("required")
+    for name in path_parameters(url.path):
+        if not isinstance(required, list) or name not in required:
+            yield bad_url(f"Make “{name}” a required input, because the address needs it.")
+    if handler.method == "DELETE" and tool.effect == "read":
+        yield _error(
+            m, f"{path}.method", "effect_mismatch", "DELETE changes data. Change what it does."
+        )
+    elif handler.method != "GET" and tool.effect == "read":
+        yield _warning(
+            m,
+            f"{path}.method",
+            "effect_mismatch",
+            f"“{tool.name}” says it only reads data, but {handler.method} usually changes it.",
+        )
 
 
 def _output(config: HarnessConfig) -> Iterator[Issue]:

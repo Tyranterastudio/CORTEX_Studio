@@ -224,9 +224,21 @@ class Models(Strict):
 # Tools
 
 
+class HttpHandler(Strict):
+    """Where a tool's calls go. It holds no credentials: they need encrypted storage first."""
+
+    kind: Literal["http"] = "http"
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = "GET"
+    url: ShortText = Field(
+        description="`{argument}` in the path is filled in. GET and DELETE send the other "
+        "arguments in the query, the rest as a JSON body."
+    )
+
+
 class Tool(Strict):
     name: Identifier
     description: ShortText = ""
+    handler: HttpHandler | None = None
     input_schema: JsonObject = {"type": "object", "properties": {}}
     output_schema: JsonObject | None = None
     effect: Literal["read", "write", "consequential"] = "read"

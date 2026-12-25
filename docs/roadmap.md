@@ -37,13 +37,14 @@ is tested, not when its screens exist.
 
 ## Phase 3, done so far
 
+Models call HTTP tools, with input checks, approvals and protection of private networks.
 Harnesses run on local Ollama models: routing, streaming, retries, fallback, repair of invalid
 output, enforcement of guardrails that look for specific text, time and step limits, cancellation and a history of runs without their content.
 
 ## Phase 3, next
 
-1. **Tool execution** with permissions, argument checks, approvals and SSRF protection.
-2. **Guardrails that need judgement** by a model or a person, and policies on tool calls.
-3. **Hosted providers.** Needs a decision on where credentials are encrypted.
+1. **Encrypted credentials**, for tools and hosted providers. Needs a decision on where the key lives.
+2. **Guardrails that need judgement** by a model or a person.
+3. **Hosted providers**, once credentials can be stored.
 4. **Cost caps**, once a provider with prices can run, and **traces** with spans.
 5. **A queue** for runs that must survive a restart. Needs a decision on which one.

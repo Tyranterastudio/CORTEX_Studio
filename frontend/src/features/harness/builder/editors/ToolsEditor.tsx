@@ -5,6 +5,8 @@ import { AddButton, freshName, ListItem, replaceAt, useModule } from "./list";
 
 type Tool = HarnessConfig["tools"]["items"][number];
 
+const NO_ADDRESS: NonNullable<Tool["handler"]> = { kind: "http", method: "GET", url: "" };
+
 export function ToolsEditor() {
   const { value, patch } = useModule("tools");
   const { items } = value;
@@ -32,6 +34,7 @@ export function ToolsEditor() {
               {
                 name: freshName("tool", items.map((t) => t.name)),
                 description: "",
+                handler: NO_ADDRESS,
                 input_schema: { type: "object", properties: {} },
                 output_schema: null,
                 effect: "read",
@@ -54,10 +57,15 @@ export function ToolsEditor() {
 function ToolItem(props: { tool: Tool; index: number; count: number; onChange: (changes: Partial<Tool>) => void; onRemove: () => void }) {
   const { tool, onChange } = props;
   const path = `tools.items[${props.index}]`;
+  const handler = tool.handler ?? NO_ADDRESS;
   return (
     <ListItem title={tool.name || "Unnamed tool"} path={path} index={props.index} count={props.count} onRemove={props.onRemove}>
       <TextField path={`${path}.name`} label="Name" code value={tool.name} onChange={(name) => onChange({ name })} />
       <TextField path={`${path}.description`} label="Description" hint="The model reads this to decide when to call the tool." lines={2} value={tool.description} onChange={(description) => onChange({ description })} />
+      <div className="tool-address">
+        <SelectField path={`${path}.handler.method`} label="Method" value={handler.method} options={(["GET", "POST", "PUT", "PATCH", "DELETE"] as const).map((m) => [m, m] as const)} onChange={(method) => onChange({ handler: { ...handler, method } })} />
+        <TextField path={`${path}.handler.url`} label="Address" code hint={`${handler.method === "GET" || handler.method === "DELETE" ? "Inputs go in the query." : "Inputs are sent as JSON."} Write {name} in the path to put one there. Do not put keys or passwords here.`} placeholder="https://api.example.com/orders/{order_id}" value={handler.url} onChange={(url) => onChange({ handler: { ...handler, url } })} />
+      </div>
       <SchemaField path={`${path}.input_schema`} label="Input schema" value={tool.input_schema} onChange={(schema) => onChange({ input_schema: schema as Tool["input_schema"] })} />
       <div className="grid">
         <SelectField

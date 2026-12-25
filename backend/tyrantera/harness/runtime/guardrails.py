@@ -17,6 +17,7 @@ Decision = Literal["passed", "blocked", "redacted", "warned", "logged"]
 _WHERE = {
     GuardrailStage.input: "the request",
     GuardrailStage.context: "the added context",
+    GuardrailStage.tool: "the tool call",
     GuardrailStage.output: "the response",
 }
 _DECISIONS: dict[str, Decision] = {
@@ -79,6 +80,18 @@ def screen(
         if out.decisions[-1].decision == "blocked":
             return out
     return out
+
+
+def screen_tool(config: HarnessConfig, value: JsonValue) -> tuple[JsonValue, list[PolicyEvent]]:
+    """Apply the tool policies to a call's arguments, or to what the tool answered."""
+    decisions: list[PolicyEvent] = []
+    for policy in policies(config, GuardrailStage.tool):
+        check = _Check(policy)
+        value = check.apply(value)
+        decisions.append(check.decide())
+        if decisions[-1].decision == "blocked":
+            break
+    return value, decisions
 
 
 def review(config: HarnessConfig, text: str) -> tuple[str, list[PolicyEvent]]:

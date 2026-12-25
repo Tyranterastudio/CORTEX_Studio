@@ -234,7 +234,7 @@ async def test_leaving_stops_the_model_and_is_recorded(
     ("cfg", "code"),
     [
         ({"models": {}}, "models.bindings"),
-        (config(tools={"items": [{"name": "t", "description": "d"}]}), "tools.items"),
+        (config(tools={"items": [{"name": "t", "description": "d"}]}), "tools.items[0].handler"),
         (
             config(
                 guardrails={"policies": [{"id": "p", "kind": "prompt_injection", "stage": "input"}]}
