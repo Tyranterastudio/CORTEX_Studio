@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from tyrantera.harness.domain.budget import characters_per_token, output_tokens
+from tyrantera.harness.domain.budget import call_cost, characters_per_token, output_tokens
 from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBinding
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.runtime.guardrails import PolicyEvent, review, withholds_output
@@ -32,6 +32,7 @@ from tyrantera.harness.runtime.provider import (
     ModelRequest,
     Provider,
     ProviderError,
+    Replay,
     ToolCall,
     ToolSpec,
 )
@@ -128,6 +129,8 @@ class Outcome:
     model: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    # At list prices. None when nothing was counted, or a call's price or tokens are not known.
+    cost_usd: float | None = None
     first_token_ms: int | None = None
     duration_ms: int = 0
     model_calls: int = 0
@@ -164,6 +167,9 @@ class Engine:
         self._per_token = characters_per_token(config)
         self._started = time.monotonic()
         self._state: RunState | None = None
+        # The most that all calls so far can have cost, counting broken ones as if used in full.
+        self._spent_at_most = 0.0
+        self._unpriced = False
         self.outcome = Outcome()
 
     async def run(
@@ -278,13 +284,19 @@ class Engine:
         out = self._config.output
         schema = out.json_schema if out.format == "json" else None
         tools = self._toolbox.specs()
+        provider = self._providers.get(binding.provider)
+        if provider is None:
+            raise ProviderError(
+                FailureKind.request_refused,
+                f"{binding.model} cannot be called: this server has its provider turned off.",
+            )
+        held = schema is None or provider.holds_to(schema, with_tools=bool(tools))
         talk = shared
-        if tools and schema is not None:
-            # A model held to a schema cannot ask for a tool, so it is told the schema instead.
+        if schema is not None and not held:
             talk = shared.told(_schema_instruction(schema), self._per_token)
         repairs = out.max_repair_attempts if out.on_invalid == "retry_with_feedback" else 0
         while True:
-            reply = await self._call(binding, talk, tools)
+            reply = await self._call(binding, talk, tools, schema if held else None)
             if reply.calls:
                 self._emit(ResetEvent())
                 before = len(talk.messages)
@@ -310,11 +322,14 @@ class Engine:
                     + "\n".join(problems)
                     + "\nAnswer again with only JSON that matches the schema."
                 )
-                talk = shared.copy()
-                talk.add(Message("assistant", text), self._per_token)
+                if not held and tools and provider.holds_to(schema, with_tools=False):
+                    # The model has what it needs by now, so this time it is held to the schema.
+                    talk, tools, held = shared.copy(), (), True
+                else:
+                    # What was sent before stays as it was, which a replayed response relies on.
+                    talk = talk.copy()
+                talk.add(Message("assistant", text, replay=reply.replay), self._per_token)
                 talk.add(Message("user", feedback), self._per_token)
-                # The model has what it needs by now, so this time it is held to the schema.
-                tools = ()
             elif out.on_invalid == "fallback_model" and not last:
                 self._failed(binding, "output_invalid", detail, "fallback")
                 return None
@@ -324,7 +339,8 @@ class Engine:
 
     async def _use_tools(self, reply: "_Reply", talk: "_Talk") -> None:
         """Handle every call the model asked for, and add the answers to the conversation."""
-        talk.add(Message("assistant", reply.text, calls=tuple(reply.calls)), self._per_token)
+        asked = Message("assistant", reply.text, calls=tuple(reply.calls), replay=reply.replay)
+        talk.add(asked, self._per_token)
         limits = self._config.limits
         for call in reply.calls:
             if self.outcome.tool_calls >= limits.max_tool_calls:
@@ -334,7 +350,9 @@ class Engine:
                 )
             self.outcome.tool_calls += 1
             answer = await self._use_tool(call)
-            talk.add(Message("tool", answer.text, tool=call.name), self._per_token)
+            failed = answer.event.status != "done"
+            told = Message("tool", answer.text, tool=call.name, failed=failed)
+            talk.add(told, self._per_token)
         if talk.estimated > limits.max_input_tokens:
             raise _Stop(
                 "context_too_large",
@@ -384,7 +402,11 @@ class Engine:
         return approved
 
     async def _call(
-        self, binding: ModelBinding, talk: "_Talk", tools: tuple[ToolSpec, ...]
+        self,
+        binding: ModelBinding,
+        talk: "_Talk",
+        tools: tuple[ToolSpec, ...],
+        schema: JsonObject | None,
     ) -> "_Reply":
         """One response, retrying the kinds of failure the harness allows."""
         rel = self._config.reliability
@@ -394,11 +416,7 @@ class Engine:
             max_output_tokens=output_tokens(self._config, binding),
             estimated_input_tokens=talk.estimated,
             tools=tools,
-            output_schema=(
-                self._config.output.json_schema
-                if self._config.output.format == "json" and not tools
-                else None
-            ),
+            output_schema=schema,
         )
         attempt = 1
         while True:
@@ -407,6 +425,7 @@ class Engine:
                     "step_limit",
                     f"The run reached its limit of {self._config.limits.max_steps} model calls.",
                 )
+            self._afford(request)
             self.outcome.model_calls += 1
             again = f", attempt {attempt} of {rel.max_attempts}" if attempt > 1 else ""
             held = " Its text is held back until the policies pass." if self._withhold else ""
@@ -423,11 +442,37 @@ class Engine:
             await asyncio.sleep(wait)
             attempt += 1
 
+    def _afford(self, request: ModelRequest) -> None:
+        """Set aside the most this call can cost, or stop the run when the cap has no room."""
+        most = call_cost(request.binding, request.estimated_input_tokens, request.max_output_tokens)
+        cap = self._config.limits.max_cost_usd
+        if cap is not None and most is not None and self._spent_at_most + most > cap:
+            raise _Stop(
+                "cost_limit",
+                f"Another call to {request.binding.model} could take this run past its limit of "
+                f"${cap:g}. It can cost up to ${most:.4f}, after about ${self._spent_at_most:.4f} "
+                "so far. Raise the cost limit, or lower the output limit.",
+            )
+        self._spent_at_most += most or 0
+
+    def _count(self, request: ModelRequest, used: Finished) -> None:
+        out, binding = self.outcome, request.binding
+        out.input_tokens = _add(out.input_tokens, used.input_tokens)
+        out.output_tokens = _add(out.output_tokens, used.output_tokens)
+        cost = call_cost(binding, used.input_tokens, used.output_tokens)
+        if cost is None:
+            self._unpriced = True
+        else:
+            most = call_cost(binding, request.estimated_input_tokens, request.max_output_tokens)
+            self._spent_at_most += cost - (most or 0)
+        out.cost_usd = None if self._unpriced else (out.cost_usd or 0) + (cost or 0)
+
     async def _attempt(self, request: ModelRequest) -> "_Reply":
         out = self.outcome
         out.provider, out.model = request.binding.provider, request.binding.model
         parts: list[str] = []
         calls: list[ToolCall] = []
+        replay: Replay | None = None
         limit = self._config.reliability.attempt_timeout_seconds
         try:
             async with (
@@ -445,9 +490,9 @@ class Engine:
                     elif isinstance(part, ToolCall):
                         calls.append(part)
                     elif isinstance(part, Finished):
-                        out.input_tokens = _add(out.input_tokens, part.input_tokens)
-                        out.output_tokens = _add(out.output_tokens, part.output_tokens)
+                        self._count(request, part)
                         out.cut_off = part.cut_off
+                        replay = part.replay
         except TimeoutError:
             raise ProviderError(
                 FailureKind.provider_timeout,
@@ -455,14 +500,23 @@ class Engine:
                 "can need longer, above all on its first answer. You can raise the attempt "
                 "timeout under Reliability.",
             ) from None
+        text = "".join(parts)
+        if out.cut_off and not calls and not text.strip():
+            raise ProviderError(
+                FailureKind.output_limit,
+                f"{request.binding.model} used all of its {request.max_output_tokens:,} output "
+                "tokens before it wrote an answer. Thinking counts too. Raise the output limit or "
+                "lower the reasoning effort.",
+            )
         # A provider may send calls that were never offered. Those are answered as unknown tools.
-        return _Reply("".join(parts), calls)
+        return _Reply(text, calls, replay)
 
 
 @dataclass
 class _Reply:
     text: str
     calls: list[ToolCall]
+    replay: Replay | None
 
 
 @dataclass

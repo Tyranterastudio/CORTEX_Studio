@@ -35,7 +35,13 @@ from tyrantera.harness.runtime.guardrails import PolicyEvent
 from tyrantera.harness.runtime.http_tool import HttpTools
 from tyrantera.harness.runtime.prepare import Prepared
 from tyrantera.harness.runtime.provider import Provider
-from tyrantera.harness.runtime.toolbox import Toolbox, ToolCallEvent, ToolEvent, ToolResultEvent
+from tyrantera.harness.runtime.toolbox import (
+    Keys,
+    Toolbox,
+    ToolCallEvent,
+    ToolEvent,
+    ToolResultEvent,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +55,10 @@ class RunOut(BaseModel):
     model_calls: int
     input_tokens: int | None = Field(description="As the provider counted, over all calls.")
     output_tokens: int | None
+    cost_usd: float | None = Field(
+        description="Estimated from the tokens and list prices, not what was billed. A call that "
+        "broke off is not in it. Null when a price or a count is not known."
+    )
     first_token_ms: int | None
     duration_ms: int
     cut_off: bool = Field(description="The model reached the output limit.")
@@ -104,6 +114,7 @@ class RunContent(BaseModel):
 
 
 APPROVAL_SECONDS = 600
+Claude = Callable[[Keys], Provider]
 
 
 @dataclass(frozen=True)
@@ -137,9 +148,12 @@ class Runner:
         tools: HttpTools,
         vault: Vault | None,
         max_concurrent: int,
+        claude: Claude | None = None,
     ) -> None:
+        """`providers` serve every workspace. `claude` makes one with a workspace's own keys."""
         self._sessionmaker = sessionmaker
         self.providers = providers
+        self.claude = claude
         self.tools = tools
         self._vault = vault
         self._waiting: dict[uuid.UUID, _Waiting] = {}
@@ -147,10 +161,18 @@ class Runner:
         self._active: Counter[uuid.UUID] = Counter()
         self._tasks: set[asyncio.Task[None]] = set()
 
+    def _keys(self, workspace_id: uuid.UUID) -> Keys:
+        return partial(credentials.signer, self._sessionmaker, self._vault, workspace_id)
+
     def toolbox(self, workspace_id: uuid.UUID, config: HarnessConfig) -> Toolbox:
         """The tools of a harness, with the API keys of its own workspace."""
-        keys = partial(credentials.signer, self._sessionmaker, self._vault, workspace_id)
-        return Toolbox(config, self.tools, keys)
+        return Toolbox(config, self.tools, self._keys(workspace_id))
+
+    def providers_for(self, workspace_id: uuid.UUID) -> Mapping[ProviderName, Provider]:
+        if self.claude is None:
+            return self.providers
+        claude = self.claude(self._keys(workspace_id))
+        return {**self.providers, ProviderName.anthropic: claude}
 
     def start(
         self, request: RunRequest, gone: Callable[[], Awaitable[bool]]
@@ -242,7 +264,7 @@ class Runner:
         events.put_nowait(StartedEvent(run_id=run_id))
         engine = Engine(
             request.config,
-            self.providers,
+            self.providers_for(request.workspace_id),
             events.put_nowait,
             toolbox=self.toolbox(request.workspace_id, request.config),
             approve=partial(self._wait_for_person, request, run_id),
@@ -268,6 +290,7 @@ class Runner:
             model_calls=out.model_calls,
             input_tokens=out.input_tokens,
             output_tokens=out.output_tokens,
+            cost_usd=out.cost_usd,
             first_token_ms=out.first_token_ms,
             duration_ms=out.duration_ms,
             cut_off=out.cut_off,

@@ -203,6 +203,9 @@ class ModelBinding(Strict):
     provider: Provider
     model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     parameters: ModelParameters = Field(default_factory=ModelParameters)
+    credential: Slug | None = Field(
+        default=None, description="The stored API key to call it with. Not for local models."
+    )
 
 
 class RoutingRule(Condition):

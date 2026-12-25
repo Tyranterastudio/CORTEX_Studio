@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from tyrantera.harness.credential_api import router as credential_router
 from tyrantera.harness.domain.config import Provider
 from tyrantera.harness.evaluation_api import router as evaluation_router
 from tyrantera.harness.run_api import router as run_router
+from tyrantera.harness.runtime import anthropic
 from tyrantera.harness.runtime.evaluator import Evaluator
 from tyrantera.harness.runtime.http_tool import HttpTools
 from tyrantera.harness.runtime.ollama import Ollama, make_client
@@ -46,7 +48,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = make_engine(settings.database_url)
         app.state.sessionmaker = make_sessionmaker(engine)
         app.state.vault = settings.make_vault()
-        async with make_client(settings.ollama_url) as client:
+        async with (
+            make_client(settings.ollama_url) as client,
+            anthropic.make_client() as claude,
+        ):
             app.state.ollama = Ollama(client) if settings.ollama_url else None
             app.state.runner = Runner(
                 app.state.sessionmaker,
@@ -54,6 +59,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 tools=HttpTools(settings.tool_private_hosts),
                 vault=app.state.vault,
                 max_concurrent=settings.max_concurrent_runs,
+                claude=partial(anthropic.Anthropic, claude, settings.anthropic_url)
+                if settings.anthropic_url
+                else None,
             )
             app.state.evaluator = Evaluator(app.state.sessionmaker, app.state.runner)
             yield

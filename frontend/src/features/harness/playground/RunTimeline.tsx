@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Run } from "@/api/client";
 import { plural } from "../lib/modules";
+import { costLabel } from "../lib/registry";
 import type { Step } from "./session";
 
 const STAGES: Record<Run["status"], string> = {
@@ -98,6 +99,8 @@ export function RunFacts({ run }: { run: Run }) {
       <dd>{run.input_tokens === null ? "Not reported" : plural(run.input_tokens, "token")}</dd>
       <dt>Output</dt>
       <dd>{run.output_tokens === null ? "Not reported" : plural(run.output_tokens, "token")}</dd>
+      <dt>Estimated cost</dt>
+      <dd>{run.model_calls === 0 ? "None" : costLabel(run.cost_usd)}</dd>
     </dl>
   );
 }

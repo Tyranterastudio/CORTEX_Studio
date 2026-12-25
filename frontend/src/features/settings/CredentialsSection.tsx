@@ -30,7 +30,7 @@ export function CredentialsSection() {
     <section>
       <h2>API keys</h2>
       <p className="hint">
-        For tools that need one. A key is encrypted, goes only to the server it is for, and cannot be read back here.
+        For Claude models, and for tools that need one. A key is encrypted, goes only to the server it is for, and cannot be read back here.
       </p>
       {keys.isPending ? (
         <Loading rows={2} />
@@ -76,7 +76,7 @@ export function CredentialsSection() {
           )}
         </>
       )}
-      {open?.kind === "add" && <AddDialog onClose={close} />}
+      {open?.kind === "add" && <AddDialog claude={keys.data?.anthropic_origin ?? null} onClose={close} />}
       {open?.kind === "replace" && <ReplaceDialog credential={open.credential} onClose={close} />}
       {open?.kind === "remove" && <RemoveDialog credential={open.credential} onClose={close} />}
     </section>
@@ -112,7 +112,7 @@ function problem(error: unknown): string {
 
 const WAYS = { Bearer: "Authorization: Bearer", Token: "Authorization: Token", Basic: "Authorization: Basic", own: "In a header of its own" } as const;
 
-function AddDialog({ onClose }: { onClose: () => void }) {
+function AddDialog({ claude, onClose }: { claude: string | null; onClose: () => void }) {
   const { workspace } = useWorkspace();
   const toast = useToast();
   const refresh = useRefresh();
@@ -121,12 +121,14 @@ function AddDialog({ onClose }: { onClose: () => void }) {
   const [secret, setSecret] = useState("");
   const [way, setWay] = useState<keyof typeof WAYS>("Bearer");
   const [header, setHeader] = useState("X-Api-Key");
+  const [forClaude, setForClaude] = useState(claude !== null);
+  const sent = way === "own" ? { header, scheme: "" as const } : { header: "Authorization", scheme: way };
   const add = useMutation({
     mutationFn: () =>
       call(
         http.POST("/v1/workspaces/{workspace_id}/credentials", {
           params: { path: { workspace_id: workspace.id } },
-          body: { name, origin, secret, ...(way === "own" ? { header, scheme: "" } : { header: "Authorization", scheme: way }) },
+          body: { name, secret, ...(forClaude && claude ? { origin: claude, header: "Authorization", scheme: "Bearer" } : { origin, ...sent }) },
         }),
       ),
     onSuccess: () => {
@@ -143,21 +145,31 @@ function AddDialog({ onClose }: { onClose: () => void }) {
           add.mutate();
         }}
       >
-        <Field label="Name" hint="Tools refer to it by this name. Lowercase letters, numbers, - and _.">
-          {(field) => <input {...field} type="text" className="code" required pattern="[a-z][a-z0-9_\-]{0,63}" title="Start with a lowercase letter, then lowercase letters, numbers, - or _" placeholder="orders-api" value={name} onChange={(e) => setName(e.target.value)} />}
+        {claude && (
+          <Field label="What it is for" hint={forClaude ? `From the Claude Console, under API keys. Only sent to ${claude}.` : undefined}>
+            {(field) => (
+              <select {...field} value={forClaude ? "claude" : "tool"} onChange={(e) => setForClaude(e.target.value === "claude")}>
+                <option value="claude">Claude models</option>
+                <option value="tool">A tool</option>
+              </select>
+            )}
+          </Field>
+        )}
+        <Field label="Name" hint="Harnesses refer to it by this name. Lowercase letters, numbers, - and _.">
+          {(field) => <input {...field} type="text" className="code" required pattern="[a-z][a-z0-9_\-]{0,63}" title="Start with a lowercase letter, then lowercase letters, numbers, - or _" placeholder={forClaude ? "anthropic" : "orders-api"} value={name} onChange={(e) => setName(e.target.value)} />}
         </Field>
-        <Field label="Server" hint="The only place it is ever sent. Write just the start of the address.">
+        {!forClaude && <Field label="Server" hint="The only place it is ever sent. Write just the start of the address.">
           {(field) => <input {...field} type="url" className="code" required placeholder="https://api.example.com" value={origin} onChange={(e) => setOrigin(e.target.value)} />}
-        </Field>
+        </Field>}
         <SecretField value={secret} onChange={setSecret} />
-        <Field label="How it is sent" hint="The service's documentation says which. Bearer is the most common.">
+        {!forClaude && <Field label="How it is sent" hint="The service's documentation says which. Bearer is the most common.">
           {(field) => (
             <select {...field} value={way} onChange={(e) => setWay(e.target.value as keyof typeof WAYS)}>
               {Object.entries(WAYS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           )}
-        </Field>
-        {way === "own" && (
+        </Field>}
+        {!forClaude && way === "own" && (
           <Field label="Header">
             {(field) => <input {...field} type="text" className="code" required pattern="[A-Za-z0-9\-]{1,100}" title="Letters, numbers and -" value={header} onChange={(e) => setHeader(e.target.value)} />}
           </Field>
@@ -222,7 +234,7 @@ function RemoveDialog({ credential, onClose }: { credential: Credential; onClose
   return (
     <ConfirmDialog
       title={`Remove ${credential.name}?`}
-      body={`${users.length ? `${users.join(", ")} will not run until its tools use another key. ` : ""}This cannot be undone. It does not cancel the key at the service it belongs to.`}
+      body={`${users.length ? `${users.join(", ")} will not run until it uses another key. ` : ""}This cannot be undone. It does not cancel the key at the service it belongs to.`}
       confirm="Remove"
       danger
       busy={remove.isPending}

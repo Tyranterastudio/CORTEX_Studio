@@ -50,6 +50,7 @@ class ModelUsage(BaseModel):
     completed: int
     average_duration_ms: int | None
     tokens: int
+    cost_usd: float | None
 
 
 class Usage(BaseModel):
@@ -61,6 +62,10 @@ class Usage(BaseModel):
     p95_duration_ms: int | None
     input_tokens: int
     output_tokens: int
+    cost_usd: float | None = Field(
+        description="Estimated from list prices. Null when no run has a known cost."
+    )
+    without_cost: int = Field(description="Runs that used tokens at a price that is not known.")
     with_fallback: int = Field(description="Runs that moved on to another model.")
     with_retry: int = Field(description="Runs that tried a call again.")
     with_tools: int
@@ -153,6 +158,7 @@ async def get_usage(
     average = func.avg(HarnessRun.duration_ms).filter(done)
     tokens_in = func.coalesce(func.sum(HarnessRun.input_tokens), 0)
     tokens_out = func.coalesce(func.sum(HarnessRun.output_tokens), 0)
+    cost = func.sum(HarnessRun.cost_usd)
 
     totals = (
         await session.execute(
@@ -166,6 +172,10 @@ async def get_usage(
                 .label("p95"),
                 tokens_in.label("input"),
                 tokens_out.label("output"),
+                cost.label("cost"),
+                func.count()
+                .filter(HarnessRun.input_tokens.is_not(None), HarnessRun.cost_usd.is_(None))
+                .label("without_cost"),
                 _has_step('@.type == "failure" && @.then == "fallback"').label("fallback"),
                 _has_step('@.type == "failure" && @.then == "retry"').label("retry"),
                 _has_step('@.type == "tool"').label("tools"),
@@ -181,7 +191,7 @@ async def get_usage(
         )
     }
     models = await session.execute(
-        select(HarnessRun.model, func.count(), completed, average, tokens_in + tokens_out)
+        select(HarnessRun.model, func.count(), completed, average, tokens_in + tokens_out, cost)
         .where(*within, HarnessRun.model.is_not(None))
         .group_by(HarnessRun.model)
         .order_by(func.count().desc(), HarnessRun.model)
@@ -195,6 +205,8 @@ async def get_usage(
         p95_duration_ms=totals.p95,
         input_tokens=totals.input,
         output_tokens=totals.output,
+        cost_usd=totals.cost,
+        without_cost=totals.without_cost,
         with_fallback=totals.fallback,
         with_retry=totals.retry,
         with_tools=totals.tools,
@@ -211,8 +223,9 @@ async def get_usage(
                 completed=ok,
                 average_duration_ms=_whole(mean),
                 tokens=tokens,
+                cost_usd=spent,
             )
-            for name, runs, ok, mean, tokens in models
+            for name, runs, ok, mean, tokens, spent in models
         ],
     )
 

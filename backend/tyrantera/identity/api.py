@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, Response
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
-from tyrantera.core.config import Settings, get_settings
+from tyrantera.core.config import Settings, SettingsDep
 from tyrantera.core.db import SessionDep
 from tyrantera.identity import service, sessions
 from tyrantera.identity.access import (
@@ -18,7 +18,6 @@ from tyrantera.identity.access import (
 from tyrantera.identity.models import Membership, Role, User, Workspace
 
 router = APIRouter(prefix="/v1")
-SettingsDep = Annotated[Settings, Depends(get_settings)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 

@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import type { HarnessConfig, LocalModels, ModelSpec } from "@/api/client";
-import { localModelsQuery, modelsQuery } from "@/api/queries";
+import { credentialsQuery, localModelsQuery, modelsQuery } from "@/api/queries";
+import { useWorkspace } from "@/features/shell/workspace";
 import { plural } from "../../lib/modules";
 import { newCondition } from "../../lib/condition";
 import { compactTokens, EFFORTS, findModel, installed, priceLabel, shownParameters } from "../../lib/registry";
 import { useDraft } from "../draft";
 import { ConditionFields } from "../ConditionFields";
+import { KeyField } from "../KeyField";
 import { LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
 import { AddButton, freshName, ListItem, moveItem, replaceAt, useModule } from "./list";
 
@@ -58,7 +60,7 @@ export function ModelsEditor() {
             patch({
               bindings: [
                 ...bindings,
-                { id: bindings.length ? freshName("model", bindings.map((b) => b.id)) : "primary", provider: "anthropic", model: "", parameters: NO_PARAMETERS },
+                { id: bindings.length ? freshName("model", bindings.map((b) => b.id)) : "primary", provider: "anthropic", model: "", parameters: NO_PARAMETERS, credential: null },
               ],
             })
           }
@@ -114,6 +116,8 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
   const models = registry.data?.models ?? [];
   const isOllama = binding.provider === "ollama";
   const local = useQuery({ ...localModelsQuery, enabled: isOllama });
+  const { workspace } = useWorkspace();
+  const keys = useQuery(credentialsQuery(workspace.id));
   const spec = findModel(models, binding.provider, binding.model);
   const shown = shownParameters(p, spec);
   const accepts = (level: (typeof EFFORTS)[number][0]) => (spec ? spec.efforts.includes(level) : !(isOllama && level === "xhigh"));
@@ -129,11 +133,20 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
           label="Provider"
           value={binding.provider}
           options={[["anthropic", "Anthropic"], ["ollama", "Ollama, on this machine"], ["openai_compatible", "OpenAI-compatible"], ["google_gemini", "Google Gemini"], ["azure", "Azure"], ["self_hosted", "Self-hosted"]]}
-          onChange={(provider) => onChange({ provider })}
+          onChange={(provider) => onChange({ provider, credential: null })}
         />
         <TextField path={`${path}.model`} label="Model ID" hint={isOllama ? "As “ollama list” shows it." : "Exactly as the provider writes it."} code suggestions={suggestions} value={binding.model} onChange={(model) => onChange({ model })} />
         <TextField path={`${path}.id`} label="Name in this harness" hint="Rules refer to this name." code value={binding.id} onChange={(id) => onChange({ id })} />
       </div>
+      {binding.provider === "anthropic" && (
+        <KeyField
+          path={`${path}.credential`}
+          value={binding.credential}
+          origin={keys.data?.anthropic_origin ?? null}
+          hint="Claude models need one to run. Owners and admins store keys in Settings."
+          onChange={(credential) => onChange({ credential })}
+        />
+      )}
       {isOllama && local.data && <LocalFacts local={local.data} model={binding.model} onPick={(model) => onChange({ model })} />}
       {!isOllama && binding.model && registry.data && <ModelFacts spec={spec} checkedOn={registry.data.checked_on} source={registry.data.source} />}
       <details className="more">

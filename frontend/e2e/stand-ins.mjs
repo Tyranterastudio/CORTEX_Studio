@@ -1,9 +1,25 @@
-// A stand-in for Ollama, and for a tool a model can call, so tests need neither. It is never used outside the e2e tests.
+// Stand-ins for Ollama, the Claude API and a tool a model can call, so tests need none of them. They are never used outside the e2e tests.
 import { createServer } from "node:http";
 import process from "node:process";
 
 const MODEL = "llama3.2:latest";
 const details = { parameter_size: "3.2B", quantization_level: "Q4_K_M" };
+
+function claude(request, body, response, json) {
+  if (request.headers.authorization !== "Bearer sk-e2e-claude-key") {
+    return json(401, { type: "error", error: { type: "authentication_error", message: "invalid key" } });
+  }
+  const send = (event) => response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+  const message = { id: "msg_1", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1_000, output_tokens: 1 } };
+  response.writeHead(200, { "content-type": "text/event-stream" });
+  send({ type: "message_start", message });
+  send({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+  for (const text of ["Claude read: ", body.messages.at(-1).content]) send({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } });
+  send({ type: "content_block_stop", index: 0 });
+  send({ type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 200 } });
+  send({ type: "message_stop" });
+  response.end();
+}
 
 createServer(async (request, response) => {
   let text = "";
@@ -12,6 +28,7 @@ createServer(async (request, response) => {
   const json = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
 
   if (request.url.startsWith("/orders/")) return json(200, { order: request.url.slice(8), state: request.headers["x-api-key"] === "e2e-orders-key" ? "shipped with a key" : "shipped" });
+  if (request.url === "/v1/messages") return claude(request, body, response, json);
   if (request.url === "/api/tags") return json(200, { models: [{ name: MODEL, size: 2_019_393_189, details }] });
   if (`${body.model}:latest` !== MODEL && body.model !== MODEL) return json(404, { error: `model '${body.model}' not found` });
   if (request.url === "/api/show") return json(200, { model_info: { "general.architecture": "llama", "llama.context_length": 131_072 } });

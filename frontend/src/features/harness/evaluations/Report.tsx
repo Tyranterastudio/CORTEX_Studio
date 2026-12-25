@@ -7,6 +7,7 @@ import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
+import { costLabel } from "../lib/registry";
 import { duration, RunTimeline } from "../playground/RunTimeline";
 
 type Result = Evaluation["results"][number];
@@ -98,6 +99,7 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
           <Measure label="Average time" now={summary.average_duration_ms} then={comparison?.summary.average_duration_ms} show={duration} />
           <Measure label={summary.total < 20 ? "Slowest" : "95% took at most"} now={summary.p95_duration_ms} then={comparison?.summary.p95_duration_ms} show={duration} />
           <Measure label="Average tokens" now={summary.average_tokens} then={comparison?.summary.average_tokens} show={(n) => n.toLocaleString("en")} />
+          <Measure label="Average cost, estimated" now={summary.average_cost_usd} then={comparison?.summary.average_cost_usd} show={costLabel} />
         </tbody>
       </table>
       {comparison && comparison.not_comparable > 0 && !running && (

@@ -55,7 +55,7 @@ export function LimitsEditor() {
         <NumberField path="limits.max_steps" label="Model steps" hint="Each reply or round of tool calls is a step." min={1} max={200} value={value.max_steps} onChange={(max_steps) => patch({ max_steps })} />
         <NumberField path="limits.max_tool_calls" label="Tool calls" min={0} max={500} value={value.max_tool_calls} onChange={(max_tool_calls) => patch({ max_tool_calls })} />
         <NumberField path="limits.max_wall_clock_seconds" label="Run time" unit="seconds" min={0} step="any" value={value.max_wall_clock_seconds} onChange={(max_wall_clock_seconds) => patch({ max_wall_clock_seconds })} />
-        <NumberField path="limits.max_cost_usd" label="Cost" unit="USD" optional placeholder="No cap" min={0} step="any" value={value.max_cost_usd} onChange={(max_cost_usd) => patch({ max_cost_usd })} />
+        <NumberField path="limits.max_cost_usd" label="Cost" hint="Estimated from list prices. A run stops before a call that could pass this." unit="USD" optional placeholder="No cap" min={0} step="any" value={value.max_cost_usd} onChange={(max_cost_usd) => patch({ max_cost_usd })} />
       </div>
       <NumberField path="limits.warn_at_percent" label="Warn at" unit="% of a limit" min={1} max={100} value={value.warn_at_percent} onChange={(warn_at_percent) => patch({ warn_at_percent })} />
     </>

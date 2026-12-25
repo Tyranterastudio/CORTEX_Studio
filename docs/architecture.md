@@ -67,6 +67,23 @@ No database connection is held while a model works. Closing the connection cance
 the model. The Ollama address is a server setting, never part of a harness, so a harness cannot make
 the server call another address.
 
+## How Claude is called
+
+`runtime/anthropic.py` uses Anthropic's SDK, with the key the model names in the configuration. The
+address is a server setting and the key only opens for it. The SDK's own retries are off, so every
+attempt goes through the engine and is recorded.
+
+- **Conversations only grow.** Newer models sign their thinking and refuse it if anything before it
+  changed. A response goes back exactly as it came, but only to the model that wrote it.
+- **Output schemas are enforced by the API** where it can, also when there are tools. A schema it would
+  change the meaning of, such as one with free-form keys, is written into the prompt instead. The
+  engine checks the full schema either way.
+- **A refusal is a failure**, and falls back only if the harness says so. Anthropic can switch to
+  another model by itself; that is left off, because it would hide a routing decision.
+- **Cost** is tokens times list price, per call, stored with the run. Calls that broke off are not
+  in it. The cost limit is stricter: before each call it sets aside the most that call could cost,
+  and it counts broken calls in full.
+
 ## How a tool call works
 
 A model can only ask. For each call, the server:
@@ -89,14 +106,14 @@ schema, and a repair attempt then holds it to the schema without tools.
 
 ## How an API key is kept
 
-An owner or admin stores a key with a name and the one server it is for. Tools refer to the name, so
+An owner or admin stores a key with a name and the one server it is for. Models and tools refer to the name, so
 no key is ever in a configuration, a revision or an export.
 
 - `core/vault.py` encrypts it with AES-256-GCM. The workspace, server and header are part of what is
   authenticated, so a row changed in the database stops opening instead of sending the key elsewhere.
 - No route returns a key. Listing shows its name, its server and which harnesses use it.
 - `harness/credentials.py` decrypts it for each call, after the address is checked, and refuses if the
-  tool goes to any other server. Keys are only sent over https, except to an allowed private host.
+  call goes to any other server. Keys are only sent over https, except to an allowed private host.
 - If the answer repeats the key, it is removed before the model, the page or the history gets it.
 - Storing, replacing and removing are in the audit log, without the key.
 
@@ -151,7 +168,10 @@ Every failure has the same body. `code` is stable; `message` is for people.
 
 ## Known limits
 
-- **Only Ollama models run.**
+- **Only Claude and Ollama models run.** The Claude adapter is tested against a stand-in that speaks the
+  API's format, not yet against the real API.
+- **The cost limit relies on estimated input tokens**, so a run can pass it slightly. It cannot stop a
+  model whose price is not in the registry.
 - **The key that encrypts API keys is in the server's settings**, so whoever can read both that file
   and the database can read them. `Vault` in `core/vault.py` is the place to plug in a key service.
 - **Removing a key from a tool's answer looks for the exact text.** A server that sent it back
@@ -167,7 +187,7 @@ Every failure has the same body. `code` is stable; `message` is for people.
   prohibited phrases and a count of citations, and can be got past by rewording. Policies that need
   a model to judge (prompt injection, off-topic requests, unsupported claims) or a person to decide
   stop the harness from running until they exist.
-- **Release bars and the cost cap** are stored but not enforced.
+- **"Warn at" is stored but does nothing yet.**
 - **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
   The limit on concurrent runs is per process.
 - **Schemas with `pattern` cannot be run**, because checking one could stall the server.

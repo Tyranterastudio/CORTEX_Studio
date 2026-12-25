@@ -8,6 +8,7 @@ test("a stored key is sent by a tool and never shown again", async ({ page }) =>
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Store a key" }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("What it is for").selectOption("tool");
   await dialog.getByLabel("Name").fill("orders-api");
   await dialog.getByLabel("Server").fill("http://api.example.com");
   await dialog.getByLabel("Key", { exact: true }).fill("e2e-orders-key");
@@ -29,7 +30,7 @@ test("a stored key is sent by a tool and never shown again", async ({ page }) =>
   await page.getByLabel("Description", { exact: true }).fill("Lists orders.");
   await page.getByLabel("API key").selectOption("orders-api");
   await page.getByLabel("Address").fill("https://elsewhere.example.com/orders/all");
-  await expect(page.getByText("which is not where this tool goes")).toBeVisible();
+  await expect(page.getByText("which is not where this goes")).toBeVisible();
   await page.getByLabel("Address").fill("http://127.0.0.1:8124/orders/all");
   await expect(page.getByText("The model never sees it")).toBeVisible();
   await expectAccessible(page);

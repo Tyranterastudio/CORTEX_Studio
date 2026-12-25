@@ -68,6 +68,9 @@ class ModelSpec(BaseModel):
     parameters: tuple[ParameterName, ...]
     efforts: tuple[Effort, ...] = ()
     default_effort: Effort | None = None
+    adaptive_thinking: bool = Field(
+        default=False, description="Whether the model decides for itself when to think."
+    )
     prices: tuple[Price, ...] = Field(description="Ordered by `above_input_tokens`.")
     characters_per_token: float
 
@@ -85,6 +88,7 @@ def _claude(
     *,
     default_effort: Effort | None = "high",
     efforts: tuple[Effort, ...] = _ALL_EFFORTS,
+    adaptive_thinking: bool = True,
     context_window: int = 1_000_000,
     max_output_tokens: int = 128_000,
     characters_per_token: float = CURRENT_TOKENIZER,
@@ -111,6 +115,7 @@ def _claude(
         parameters=(*parameters, "reasoning_effort") if efforts else parameters,
         efforts=efforts,
         default_effort=default_effort if efforts else None,
+        adaptive_thinking=adaptive_thinking,
         prices=(base, long_prompt) if long_prompt else (base,),
         characters_per_token=characters_per_token,
     )
@@ -157,6 +162,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "Claude Haiku 4.5",
         (1, 5),
         efforts=(),
+        adaptive_thinking=False,
         context_window=200_000,
         max_output_tokens=64_000,
         characters_per_token=PREVIOUS_TOKENIZER,
@@ -167,6 +173,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "Claude Opus 4.5",
         (5, 25),
         efforts=("low", "medium", "high"),
+        adaptive_thinking=False,
         context_window=200_000,
         max_output_tokens=64_000,
         characters_per_token=PREVIOUS_TOKENIZER,
@@ -179,6 +186,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "Claude Sonnet 4.5",
         (3, 15),
         efforts=(),
+        adaptive_thinking=False,
         context_window=200_000,
         max_output_tokens=64_000,
         characters_per_token=PREVIOUS_TOKENIZER,

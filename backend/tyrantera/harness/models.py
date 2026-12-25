@@ -6,6 +6,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Double,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -100,6 +101,8 @@ class HarnessRun(IdMixin, Base):
     model_calls: Mapped[int] = mapped_column(Integer)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
+    # An estimate from list prices at the time, so a later price change does not rewrite it.
+    cost_usd: Mapped[float | None] = mapped_column(Double)
     first_token_ms: Mapped[int | None] = mapped_column(Integer)
     duration_ms: Mapped[int] = mapped_column(Integer)
     cut_off: Mapped[bool] = mapped_column(Boolean)
@@ -189,6 +192,8 @@ class EvaluationResult(IdMixin, Base):
     model: Mapped[str | None] = mapped_column(String(200))
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
+    # An estimate from list prices at the time, so a later price change does not rewrite it.
+    cost_usd: Mapped[float | None] = mapped_column(Double)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
 

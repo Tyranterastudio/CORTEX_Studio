@@ -167,7 +167,7 @@ class Evaluator:
             return Outcome(state=RunState.failed, error_code=refused.code, error_message=message)
         engine = Engine(
             config,
-            self._runner.providers,
+            self._runner.providers_for(workspace_id),
             lambda _: None,
             toolbox=self._runner.toolbox(workspace_id, config),
             approve=_nobody_to_ask,
@@ -210,6 +210,7 @@ class Evaluator:
                     model=out.model,
                     input_tokens=out.input_tokens,
                     output_tokens=out.output_tokens,
+                    cost_usd=out.cost_usd,
                     duration_ms=out.duration_ms,
                     steps=[_storable(s.model_dump(mode="json")) for s in out.steps],
                 )

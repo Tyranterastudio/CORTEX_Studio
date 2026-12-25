@@ -9,10 +9,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, RootModel
 
 from tyrantera.audit import service as audit
+from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
-from tyrantera.harness.credentials import require_credentials
+from tyrantera.harness.credentials import require_credentials, require_tool_credential
 from tyrantera.harness.domain.config import JsonObject, load_config
 from tyrantera.harness.domain.validation import Severity, validate
 from tyrantera.harness.runtime.guardrails import PolicyEvent, screen
@@ -86,7 +87,12 @@ async def list_local_models(request: Request, _: CurrentUser) -> LocalModels:
     },
 )
 async def run_harness(
-    harness_id: uuid.UUID, body: RunIn, access: CanRun, session: SessionDep, request: Request
+    harness_id: uuid.UUID,
+    body: RunIn,
+    access: CanRun,
+    session: SessionDep,
+    settings: SettingsDep,
+    request: Request,
 ) -> StreamingResponse:
     """Run a saved revision and stream what happens. Closing the connection stops the run."""
     harness = await service.get(session, access, harness_id)
@@ -98,7 +104,7 @@ async def run_harness(
     if blocked := errors or run_blockers(config):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
 
-    await require_credentials(session, access.workspace.id, config)
+    await require_credentials(session, access.workspace.id, config, settings.anthropic_url)
 
     screened = await asyncio.to_thread(screen, config, body.values, body.history)
     prepared = prepare(config, screened.values, screened.history)
@@ -168,7 +174,7 @@ async def test_tool(
     if blocked:
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
 
-    await require_credentials(session, access.workspace.id, config, only=name)
+    await require_tool_credential(session, access.workspace.id, config, name)
 
     audit.record(
         session,

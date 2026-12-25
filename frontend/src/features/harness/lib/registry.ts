@@ -54,6 +54,12 @@ export function usd(amount: number): string {
   return `$${amount.toFixed(amount < 0.1 ? 4 : 2)}`;
 }
 
+/** An estimated cost. Null means a price or a token count is missing, and zero that it ran locally. */
+export function costLabel(cost: number | null): string {
+  if (cost === null) return "Not known";
+  return cost === 0 ? "Free, on your machine" : `About ${usd(cost)}`;
+}
+
 export function priceLabel(price: ModelSpec["prices"][number]): string {
   const rate = `$${price.input.toFixed(2)} in and $${price.output.toFixed(2)} out per million tokens`;
   return price.above_input_tokens ? `${rate} once the input reaches ${price.above_input_tokens.toLocaleString("en")} tokens` : rate;

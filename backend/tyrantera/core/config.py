@@ -1,7 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
+from fastapi import Depends
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -29,6 +30,8 @@ class Settings(BaseSettings):
     login_window_minutes: int = Field(default=15, ge=1)
     # Where Ollama listens, for running local models. Empty turns it off.
     ollama_url: str = "http://127.0.0.1:11434"
+    # Where Claude models are called. Empty turns them off.
+    anthropic_url: str = "https://api.anthropic.com"
     max_concurrent_runs: int = Field(default=4, ge=1, description="Per workspace, per process.")
     # `host:port` pairs on a private network that tools may call. Others there are refused.
     tool_private_hosts: list[str] = []
@@ -71,3 +74,6 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]

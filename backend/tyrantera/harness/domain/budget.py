@@ -11,7 +11,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
-from tyrantera.harness.domain.config import HarnessConfig, ModelBinding
+from tyrantera.harness.domain.config import HarnessConfig, ModelBinding, Provider
 from tyrantera.harness.domain.prompt import Section, ValueState
 from tyrantera.harness.domain.registry import CURRENT_TOKENIZER, ModelSpec, find_model
 
@@ -50,6 +50,19 @@ class Budget(BaseModel):
 def output_tokens(config: HarnessConfig, binding: ModelBinding | None) -> int:
     requested = binding.parameters.max_output_tokens if binding else None
     return config.limits.max_output_tokens if requested is None else requested
+
+
+def call_cost(
+    binding: ModelBinding, input_tokens: int | None, output_tokens: int | None
+) -> float | None:
+    """What one call costs at list price in US dollars, or None when that cannot be known."""
+    if binding.provider == Provider.ollama:
+        return 0.0  # It runs on the person's own machine.
+    spec = find_model(binding.provider, binding.model)
+    if spec is None or input_tokens is None or output_tokens is None:
+        return None
+    price = spec.price_for(input_tokens)
+    return (input_tokens * price.input + output_tokens * price.output) / 1_000_000
 
 
 def _first_model(config: HarnessConfig) -> tuple[ModelBinding | None, ModelSpec | None]:
@@ -91,10 +104,9 @@ def estimate(config: HarnessConfig, sections: Sequence[Section]) -> Budget:
     reserved = output_tokens(config, binding)
     limit = config.limits.max_input_tokens
     cost = None
-    if spec:
+    if binding and spec:
         limit = max(0, min(limit, spec.context_window - reserved))
-        price = spec.price_for(limit)
-        cost = (limit * price.input + reserved * price.output) / 1_000_000
+        cost = call_cost(binding, limit, reserved)
     total = sum(p.estimated_tokens for p in parts)
     return Budget(
         context_window=spec.context_window if spec else None,
