@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
@@ -14,6 +15,7 @@ from tyrantera.harness import service
 from tyrantera.harness.domain.config import JsonObject, load_config
 from tyrantera.harness.domain.validation import Severity, validate
 from tyrantera.harness.models import HarnessRun
+from tyrantera.harness.runtime.guardrails import screen
 from tyrantera.harness.runtime.ollama import LocalModel, Ollama
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare, run_blockers
 from tyrantera.harness.runtime.provider import ProviderError
@@ -82,8 +84,9 @@ async def run_harness(
     if blocked := errors or run_blockers(config):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
 
-    prepared = prepare(config, body.values, body.history)
-    bindings, reason = candidates(config, body.values)
+    screened = await asyncio.to_thread(screen, config, body.values, body.history)
+    prepared = prepare(config, screened.values, screened.history)
+    bindings, reason = candidates(config, screened.values)
     # Model calls are slow, so the database connection goes back before the first one.
     await session.close()
     runner: Runner = request.app.state.runner
@@ -97,6 +100,7 @@ async def run_harness(
             prepared=prepared,
             candidates=bindings,
             reason=reason,
+            decisions=screened.decisions,
         ),
         request.is_disconnected,
     )

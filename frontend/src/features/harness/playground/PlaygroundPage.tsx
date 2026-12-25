@@ -245,6 +245,7 @@ function ExchangeView({ exchange, json, selected, onSelect }: { exchange: Exchan
   const { result, running } = exchange;
   const accepted = result?.output ?? null;
   const text = accepted ?? exchange.provisional;
+  const warnings = result?.run.steps.filter((s) => s.type === "policy" && s.decision === "warned") ?? [];
   const problem = exchange.interrupted ?? result?.run.error_message;
   return (
     <article className={`exchange${selected ? " selected" : ""}`}>
@@ -257,6 +258,9 @@ function ExchangeView({ exchange, json, selected, onSelect }: { exchange: Exchan
           </details>
         )}
         {text && (json ? <pre tabIndex={0} aria-label="Response">{pretty(text)}</pre> : <p className="answer-text">{text}</p>)}
+        {warnings.map((s, index) => (
+          <p key={index} className="warning">Warning from {s.type === "policy" && <code>{s.policy}</code>}: {s.detail}</p>
+        ))}
         {problem && (
           <div className="refusal">
             <p className="error">{problem}</p>

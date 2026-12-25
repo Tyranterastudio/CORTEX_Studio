@@ -370,7 +370,8 @@
 .timeline li::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: -10px; width: 2px; background: var(--pine-700); }
 .timeline li:last-child::before { display: none; }
 .timeline li::after { content: ""; position: absolute; left: 0; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--pine-700); }
-.timeline li.is-failure::after, .timeline li.is-failed::after, .timeline li.is-timed_out::after, .timeline li.is-cancelled::after { border: 2px solid var(--error); background: var(--surface); }
+.timeline li.is-failure::after, .timeline li.is-blocked::after, .timeline li.is-failed::after, .timeline li.is-timed_out::after, .timeline li.is-cancelled::after { border: 2px solid var(--error); background: var(--surface); }
+.timeline li.is-warned::after, .timeline li.is-redacted::after { background: var(--allowed); }
 .timeline li.is-current::after { background: var(--signal); }
 .timeline strong { font-weight: 600; }
 .timeline p { grid-column: 1 / -1; color: var(--ink-2); overflow-wrap: anywhere; }
@@ -393,3 +394,4 @@
   .composer-row { flex-wrap: wrap; }
   .composer-row .hint { flex-basis: 100%; }
 }
+.policy-reach { margin: -4px 0 14px; }
