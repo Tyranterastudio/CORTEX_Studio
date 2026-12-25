@@ -9,6 +9,7 @@ from tyrantera.harness.domain.config import Module
 # entry does not show up as a change to every later one.
 _LIST_KEYS = {
     "instructions.variables": "name",
+    "instructions.conditional": "id",
     "context.sources": "kind",
     "models.bindings": "id",
     "tools.items": "name",

@@ -14,7 +14,7 @@ from tyrantera.harness.domain.budget import Budget, estimate
 from tyrantera.harness.domain.config import HarnessConfig, JsonObject, Module, load_config
 from tyrantera.harness.domain.diff import Change
 from tyrantera.harness.domain.pipeline import Stage, describe
-from tyrantera.harness.domain.prompt import Section, render, value_problems
+from tyrantera.harness.domain.prompt import Section, conditions_met, render, value_problems
 from tyrantera.harness.domain.validation import (
     Issue,
     ModuleStatus,
@@ -92,6 +92,9 @@ class PreviewIn(BaseModel):
 
 class PreviewOut(BaseModel):
     sections: list[Section] = Field(description="What a model would receive, in order.")
+    conditions_met: list[bool] = Field(
+        description="Whether each conditional instruction applied, in the order they are listed."
+    )
     problems: dict[str, str] = Field(description="Why a value would be refused, by variable.")
     budget: Budget
 
@@ -202,6 +205,7 @@ async def preview_config(body: PreviewIn, _: CurrentUser) -> PreviewOut:
         raise Invalid("The rendered prompt is too long to preview.", code="preview_too_large")
     return PreviewOut(
         sections=sections,
+        conditions_met=conditions_met(body.config, body.values),
         problems=value_problems(body.config, body.values),
         budget=estimate(body.config, sections),
     )

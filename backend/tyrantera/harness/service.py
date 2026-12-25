@@ -219,12 +219,12 @@ async def save_config(
         )
     head = await get_revision(session, harness, harness.head_revision)
     canonical = config.canonical()
-    if content_hash(canonical) == head.content_hash:
+    # Compared after loading, because fields added since the head was saved change its stored form.
+    previous = load_config(head.config).canonical()
+    if canonical == previous:
         return harness, head
 
-    changed = sorted(
-        {c.module.value for c in diff(load_config(head.config).canonical(), canonical)}
-    )
+    changed = sorted({c.module.value for c in diff(previous, canonical)})
     harness.head_revision += 1
     harness.updated_at = datetime.now(UTC)
     revision = _revision(access, harness, config, message=message, restored_from=restored_from)

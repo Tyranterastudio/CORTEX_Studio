@@ -69,6 +69,14 @@ class Module(StrEnum):
     observability = "observability"
 
 
+class Condition(Strict):
+    """A test on one variable. A variable without a value never matches; see `condition.py`."""
+
+    variable: Identifier
+    operator: Literal["equals", "not_equals", "in", "greater_than", "less_than"]
+    value: Json
+
+
 # Instructions
 
 
@@ -90,9 +98,19 @@ class Variable(Strict):
     )
 
 
+class ConditionalInstruction(Strict):
+    id: Slug
+    when: Condition
+    text: Text = ""
+
+
 class Instructions(Strict):
     system: Text = ""
     developer: Text = ""
+    conditional: Annotated[
+        list[ConditionalInstruction],
+        Field(max_length=50, description="Sent after the developer instructions, when they match."),
+    ] = []
     task: Text = ""
     variables: Annotated[list[Variable], Field(max_length=100)] = []
 
@@ -186,10 +204,7 @@ class ModelBinding(Strict):
     parameters: ModelParameters = Field(default_factory=ModelParameters)
 
 
-class RoutingRule(Strict):
-    variable: Identifier
-    operator: Literal["equals", "not_equals", "in", "greater_than", "less_than"]
-    value: Json
+class RoutingRule(Condition):
     use: Slug
 
 

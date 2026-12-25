@@ -20,14 +20,18 @@ is tested, not when its screens exist.
 - **Model registry** (`harness/domain/registry.py`): context windows, output limits, accepted
   parameters, lifecycle and list prices, with the date they were checked. Anthropic models only.
 - **Prompt preview** with test values. Sensitive values are redacted on the server.
+- **Conditional instructions**, added when a variable matches. Routing rules use the same conditions
+  (`harness/domain/condition.py`).
+- **Schema builder**: tool inputs and the response schema as a list of fields, or as JSON. Keywords
+  the fields view does not cover are kept and named.
 - **Token budget and cost of one full call**, both labelled as estimates.
 
 ## Phase 2, next
 
-1. **Conditional instructions and reusable fragments.**
-2. **Visual schema builder** beside the JSON editor.
-3. **Settings for each guardrail kind**, as typed models instead of open JSON.
-4. **Context preview**: which sources are included, cut or dropped for given test content.
+1. **Settings for each guardrail kind**, as typed models instead of open JSON.
+2. **Context preview**: which sources are included, cut or dropped for given test content.
+3. **Checking an example response** against the output schema.
+4. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
 5. **Registry entries for other providers**, each checked against that provider's documentation.
 
 ## Phase 3

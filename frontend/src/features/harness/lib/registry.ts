@@ -15,6 +15,7 @@ export const BUDGET_LABELS: Record<Budget["parts"][number]["key"], string> = {
   system: "System instructions",
   behaviour: "Behaviour settings",
   developer: "Developer instructions",
+  conditional: "Conditional instructions",
   task: "Task and user message",
   tools: "Tool definitions",
   output_schema: "Output schema",

@@ -4,7 +4,7 @@ Errors mean the harness cannot run as written. Warnings mean it can, but probabl
 """
 
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from enum import StrEnum
 from typing import Any
 
@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from tyrantera.harness.domain.budget import Budget, estimate, output_tokens
 from tyrantera.harness.domain.config import (
+    Condition,
     ContextSourceKind,
     HarnessConfig,
     ModelBinding,
@@ -46,8 +47,8 @@ class ModuleStatus(StrEnum):
 
 
 def draft_budget(config: HarnessConfig) -> Budget:
-    """The budget before any values are known."""
-    return estimate(config, render(config, {}))
+    """The budget before any values are known, so it allows for every conditional instruction."""
+    return estimate(config, render(config, {}, every_condition=True))
 
 
 def validate(config: HarnessConfig) -> list[Issue]:
@@ -97,6 +98,39 @@ def _duplicates(module: Module, path: str, field: str, values: Iterable[str]) ->
             )
 
 
+def _condition(
+    module: Module, path: str, condition: Condition, declared: Mapping[str, Variable]
+) -> Iterator[Issue]:
+    variable = declared.get(condition.variable)
+    if variable is None:
+        yield _error(
+            module,
+            f"{path}.variable",
+            "unknown_variable",
+            f"“{condition.variable}” is not declared.",
+        )
+    ordered = condition.operator in ("greater_than", "less_than")
+    if condition.operator == "in" and not isinstance(condition.value, list):
+        yield _error(module, f"{path}.value", "value_type", "“in” needs a list of values.")
+    elif ordered and not matches_type(condition.value, "number"):
+        yield _error(module, f"{path}.value", "value_type", "This comparison needs a number.")
+    elif variable is None:
+        return
+    elif ordered and variable.type != "number":
+        yield _error(
+            module, f"{path}.variable", "value_type", f"“{variable.name}” is not a number."
+        )
+    elif not ordered:
+        expected = condition.value if condition.operator == "in" else [condition.value]
+        if isinstance(expected, list) and not all(matches_type(v, variable.type) for v in expected):
+            yield _error(
+                module,
+                f"{path}.value",
+                "value_type",
+                f"“{variable.name}” is a {variable.type}, so it can never equal this.",
+            )
+
+
 def _instructions(config: HarnessConfig) -> Iterator[Issue]:
     m = Module.instructions
     ins = config.instructions
@@ -105,10 +139,19 @@ def _instructions(config: HarnessConfig) -> Iterator[Issue]:
 
     declared: dict[str, Variable] = {v.name: v for v in ins.variables}
     used: set[str] = set()
-    for field in ("system", "developer", "task"):
-        names, malformed = placeholders(getattr(ins, field))
+    templates = [(f"instructions.{f}", getattr(ins, f)) for f in ("system", "developer", "task")]
+    for index, item in enumerate(ins.conditional):
+        path = f"instructions.conditional[{index}]"
+        templates.append((f"{path}.text", item.text))
+        used.add(item.when.variable)
+        yield from _condition(m, f"{path}.when", item.when, declared)
+        if not item.text.strip():
+            yield _error(m, f"{path}.text", "missing", f"Write what “{item.id}” tells the model.")
+    yield from _duplicates(m, "instructions.conditional", "id", (c.id for c in ins.conditional))
+
+    for path, template in templates:
+        names, malformed = placeholders(template)
         used |= names
-        path = f"instructions.{field}"
         for raw in malformed:
             yield _error(
                 m,
@@ -174,8 +217,8 @@ def _context(config: HarnessConfig) -> Iterator[Issue]:
             m,
             "context.sources",
             "fixed_over_limit",
-            f"Instructions and definitions alone are about {budget.estimated_tokens:,} tokens, "
-            f"over the {budget.input_limit:,} available for input.",
+            f"Instructions and definitions alone can reach about {budget.estimated_tokens:,} "
+            f"tokens, over the {budget.input_limit:,} available for input.",
         )
 
 
@@ -218,21 +261,12 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
     if not models.rules:
         yield _error(m, "models.rules", "missing", "Add at least one routing rule.")
     ids = {b.id for b in models.bindings}
-    variables = {v.name for v in config.instructions.variables}
+    declared = {v.name: v for v in config.instructions.variables}
     for index, rule in enumerate(models.rules):
         path = f"models.rules[{index}]"
         if rule.use not in ids:
             yield _error(m, f"{path}.use", "unknown_model", f"There is no model “{rule.use}”.")
-        if rule.variable not in variables:
-            yield _error(
-                m, f"{path}.variable", "unknown_variable", f"“{rule.variable}” is not declared."
-            )
-        if rule.operator == "in" and not isinstance(rule.value, list):
-            yield _error(m, f"{path}.value", "value_type", "“in” needs a list of values.")
-        if rule.operator in ("greater_than", "less_than") and not matches_type(
-            rule.value, "number"
-        ):
-            yield _error(m, f"{path}.value", "value_type", "This comparison needs a number.")
+        yield from _condition(m, path, rule, declared)
 
 
 def _registry(config: HarnessConfig, path: str, binding: ModelBinding) -> Iterator[Issue]:

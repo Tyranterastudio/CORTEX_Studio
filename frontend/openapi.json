@@ -335,6 +335,7 @@
           "system",
           "behaviour",
           "developer",
+          "conditional",
           "task",
           "tools",
           "output_schema"
@@ -420,6 +421,89 @@
           "changes"
         ],
         "title": "Comparison",
+        "type": "object"
+      },
+      "Condition": {
+        "additionalProperties": false,
+        "description": "A test on one variable. A variable without a value never matches; see `condition.py`.",
+        "properties": {
+          "operator": {
+            "enum": [
+              "equals",
+              "not_equals",
+              "in",
+              "greater_than",
+              "less_than"
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "variable": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variable",
+          "operator",
+          "value"
+        ],
+        "title": "Condition",
+        "type": "object"
+      },
+      "ConditionalInstruction-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Text",
+            "type": "string"
+          },
+          "when": {
+            "$ref": "#/components/schemas/Condition"
+          }
+        },
+        "required": [
+          "id",
+          "when"
+        ],
+        "title": "ConditionalInstruction",
+        "type": "object"
+      },
+      "ConditionalInstruction-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Text",
+            "type": "string"
+          },
+          "when": {
+            "$ref": "#/components/schemas/Condition"
+          }
+        },
+        "required": [
+          "id",
+          "when",
+          "text"
+        ],
+        "title": "ConditionalInstruction",
         "type": "object"
       },
       "ConfigReport": {
@@ -1312,6 +1396,16 @@
       "Instructions-Input": {
         "additionalProperties": false,
         "properties": {
+          "conditional": {
+            "default": [],
+            "description": "Sent after the developer instructions, when they match.",
+            "items": {
+              "$ref": "#/components/schemas/ConditionalInstruction-Input"
+            },
+            "maxItems": 50,
+            "title": "Conditional",
+            "type": "array"
+          },
           "developer": {
             "default": "",
             "maxLength": 100000,
@@ -1346,6 +1440,16 @@
       "Instructions-Output": {
         "additionalProperties": false,
         "properties": {
+          "conditional": {
+            "default": [],
+            "description": "Sent after the developer instructions, when they match.",
+            "items": {
+              "$ref": "#/components/schemas/ConditionalInstruction-Output"
+            },
+            "maxItems": 50,
+            "title": "Conditional",
+            "type": "array"
+          },
           "developer": {
             "default": "",
             "maxLength": 100000,
@@ -1377,6 +1481,7 @@
         "required": [
           "system",
           "developer",
+          "conditional",
           "task",
           "variables"
         ],
@@ -2399,6 +2504,14 @@
           "budget": {
             "$ref": "#/components/schemas/Budget"
           },
+          "conditions_met": {
+            "description": "Whether each conditional instruction applied, in the order they are listed.",
+            "items": {
+              "type": "boolean"
+            },
+            "title": "Conditions Met",
+            "type": "array"
+          },
           "problems": {
             "additionalProperties": {
               "type": "string"
@@ -2418,6 +2531,7 @@
         },
         "required": [
           "sections",
+          "conditions_met",
           "problems",
           "budget"
         ],
@@ -2831,6 +2945,7 @@
           "system",
           "behaviour",
           "developer",
+          "conditional",
           "task"
         ],
         "title": "SectionKey",

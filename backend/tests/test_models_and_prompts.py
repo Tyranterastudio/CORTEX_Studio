@@ -1,19 +1,24 @@
 import time
 
 import pytest
+from fastapi import FastAPI
+from sqlalchemy import text as sql
 
 from tests.conftest import SignUp
 from tyrantera.harness.domain.budget import estimate
-from tyrantera.harness.domain.config import Behaviour, HarnessConfig, Provider
+from tyrantera.harness.domain.condition import matches
+from tyrantera.harness.domain.config import Behaviour, Condition, HarnessConfig, Provider
 from tyrantera.harness.domain.prompt import (
     Section,
+    SectionKey,
     behaviour_instructions,
+    conditions_met,
     render,
     value_problems,
 )
 from tyrantera.harness.domain.registry import MODELS, find_model
 from tyrantera.harness.domain.template import placeholders, split
-from tyrantera.harness.domain.validation import validate
+from tyrantera.harness.domain.validation import draft_budget, validate
 
 
 def config(model: str = "claude-opus-5-6", provider: str = "anthropic", **modules) -> HarnessConfig:
@@ -262,7 +267,8 @@ async def test_odd_test_values_never_crash_the_preview(sign_up: SignUp, value: s
         content=f'{{"config": {config_json}, "values": {{"v": {value}}}}}',
         headers={"Content-Type": "application/json"},
     )
-    assert response.status_code in (200, 422)
+    # Deep nesting is refused by the JSON parser on Windows (400) and by our own checks elsewhere.
+    assert response.status_code in (200, 400, 422)
 
 
 async def test_unencodable_json_in_a_config_is_a_client_error(sign_up: SignUp):
@@ -273,3 +279,83 @@ async def test_unencodable_json_in_a_config_is_a_client_error(sign_up: SignUp):
         headers={"Content-Type": "application/json"},
     )
     assert response.status_code == 422
+
+
+def conditional(when: dict, text: str = "Offer a call back.") -> dict:
+    return {
+        "system": "Help.",
+        "variables": [
+            {"name": "tier", "required": False, "default": "free"},
+            {"name": "orders", "type": "number", "required": False},
+        ],
+        "conditional": [{"id": "vip", "when": when, "text": text}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("operator", "expected", "value", "met"),
+    [
+        ("equals", "gold", "gold", True),
+        ("equals", 1, True, False),
+        ("not_equals", "gold", "free", True),
+        ("not_equals", "gold", None, False),
+        ("in", ["gold", "silver"], "silver", True),
+        ("in", [1], True, False),
+        ("greater_than", 3, 4, True),
+        ("greater_than", 3, 3, False),
+        ("greater_than", 0, True, False),
+        ("less_than", 3, 2.5, True),
+        ("less_than", 3, "2", False),
+    ],
+)
+def test_conditions(operator: str, expected: object, value: object, met: bool):
+    condition = Condition.model_validate({"variable": "x", "operator": operator, "value": expected})
+    assert matches(condition, value) is met
+
+
+def test_conditional_instructions_apply_from_values_and_defaults():
+    when = {"variable": "tier", "operator": "equals", "value": "gold"}
+    c = config(instructions=conditional(when, "Tier {{tier}} gets a call back."))
+    assert SectionKey.conditional not in by_key(render(c, {}))
+    assert by_key(render(c, {"tier": "gold"}))["conditional"] == "Tier gold gets a call back."
+    # The budget allows for the longest case.
+    assert "conditional" in {p.key for p in draft_budget(c).parts}
+
+    on_default = config(instructions=conditional({**when, "value": "free"}))
+    assert conditions_met(on_default, {}) == [True]
+
+
+@pytest.mark.parametrize(
+    ("when", "path"),
+    [
+        ({"variable": "gone", "operator": "equals", "value": 1}, "variable"),
+        ({"variable": "tier", "operator": "equals", "value": 1}, "value"),
+        ({"variable": "tier", "operator": "in", "value": "gold"}, "value"),
+        ({"variable": "tier", "operator": "in", "value": ["gold", 2]}, "value"),
+        ({"variable": "tier", "operator": "greater_than", "value": 1}, "variable"),
+        ({"variable": "orders", "operator": "less_than", "value": "1"}, "value"),
+    ],
+)
+def test_conditions_that_cannot_work_are_errors(when: dict, path: str):
+    errors = {
+        i.path for i in validate(config(instructions=conditional(when))) if i.severity == "error"
+    }
+    assert errors == {f"instructions.conditional[0].when.{path}"}
+
+
+async def test_revisions_saved_before_a_field_existed_still_load(sign_up: SignUp, app: FastAPI):
+    ada = await sign_up("Ada")
+    harness = await ada.create_harness()
+    async with app.state.sessionmaker() as session:
+        for statement in (
+            "ALTER TABLE harness_revisions DISABLE TRIGGER USER",
+            "UPDATE harness_revisions SET config = config #- '{instructions,conditional}'",
+            "ALTER TABLE harness_revisions ENABLE TRIGGER USER",
+        ):
+            await session.execute(sql(statement))
+        await session.commit()
+
+    loaded = (await ada.http.get(f"{ada.ws}/harnesses/{harness['id']}")).json()
+    assert loaded["config"]["instructions"]["conditional"] == []
+    unchanged = await ada.save(loaded, loaded["config"])
+    assert unchanged.json()["head_revision"] == 1

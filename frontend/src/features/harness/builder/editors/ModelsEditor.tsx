@@ -2,8 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import type { HarnessConfig, ModelSpec } from "@/api/client";
 import { modelsQuery } from "@/api/queries";
 import { plural } from "../../lib/modules";
+import { newCondition } from "../../lib/condition";
 import { compactTokens, EFFORTS, findModel, priceLabel, shownParameters } from "../../lib/registry";
-import { JsonField, LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
+import { useDraft } from "../draft";
+import { ConditionFields } from "../ConditionFields";
+import { LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
 import { AddButton, freshName, ListItem, moveItem, replaceAt, useModule } from "./list";
 
 type Models = HarnessConfig["models"];
@@ -24,6 +27,7 @@ const NO_PARAMETERS: Binding["parameters"] = {
 export function ModelsEditor() {
   const { value, patch } = useModule("models");
   const { bindings, rules } = value;
+  const [variable] = useDraft().config.instructions.variables;
   return (
     <>
       <SelectField
@@ -81,9 +85,13 @@ export function ModelsEditor() {
               />
             ))}
           </ol>
-          <AddButton onClick={() => patch({ rules: [...rules, { variable: "variable", operator: "equals", value: "", use: bindings[0]?.id ?? "primary" }] })}>
-            Add rule
-          </AddButton>
+          {variable ? (
+            <AddButton onClick={() => patch({ rules: [...rules, { ...newCondition(variable), use: bindings[0]?.id ?? "primary" }] })}>
+              Add rule
+            </AddButton>
+          ) : (
+            <p className="hint">Rules test a variable. Add one under Instructions first.</p>
+          )}
         </section>
       )}
     </>
@@ -166,18 +174,8 @@ function RuleItem({ rule, bindings, onChange, ...row }: RowProps & { rule: Rule;
   const ids = [...new Set([...bindings.map((b) => b.id), rule.use])];
   return (
     <ListItem title={`Rule ${row.index + 1}`} path={path} {...row}>
-      <div className="grid">
-        <TextField path={`${path}.variable`} label="If variable" code value={rule.variable} onChange={(variable) => onChange({ variable })} />
-        <SelectField
-          path={`${path}.operator`}
-          label="Is"
-          value={rule.operator}
-          options={[["equals", "Equal to"], ["not_equals", "Not equal to"], ["in", "One of"], ["greater_than", "Greater than"], ["less_than", "Less than"]]}
-          onChange={(operator) => onChange({ operator })}
-        />
-        <SelectField path={`${path}.use`} label="Use model" value={rule.use} options={ids.map((id) => [id, id] as const)} onChange={(use) => onChange({ use })} />
-      </div>
-      <JsonField path={`${path}.value`} label="Value" hint={'As JSON: "simple", 10, or ["a", "b"] for “one of”.'} minLines={1} value={rule.value} onChange={(value) => onChange({ value })} />
+      <ConditionFields path={path} condition={rule} onChange={onChange} />
+      <SelectField path={`${path}.use`} label="Use model" value={rule.use} options={ids.map((id) => [id, id] as const)} onChange={(use) => onChange({ use })} />
     </ListItem>
   );
 }

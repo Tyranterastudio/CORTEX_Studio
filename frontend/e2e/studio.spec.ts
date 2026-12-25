@@ -118,6 +118,54 @@ test("the preview renders test values and never sensitive ones", async ({ page }
   await expect(dialog.getByLabel("store")).toHaveCount(0);
 });
 
+test("a conditional instruction applies only when its variable matches", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Conditions");
+  await openModule(page, "Instructions");
+  await writePrompt(page, "You help customers.");
+  await page.getByRole("button", { name: "Add variable" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("tier");
+  await page.getByRole("button", { name: "Add conditional instruction" }).click();
+  await page.getByLabel("Value", { exact: true }).fill("gold");
+  await page.getByRole("textbox", { name: "Then add" }).click();
+  await page.keyboard.type("Offer a call back.");
+  await expectAccessible(page);
+
+  await page.getByRole("button", { name: "Preview prompt" }).click();
+  const rendered = page.getByRole("region", { name: "Rendered prompt" });
+  await expect(rendered).toContainText("instruction_1 does not apply");
+  await expect(rendered).not.toContainText("Offer a call back.");
+  await page.getByRole("dialog").getByLabel("tier").fill("gold");
+  await expect(rendered).toContainText("Offer a call back.");
+  await expectAccessible(page);
+});
+
+test("a schema can be built as fields, and the JSON view shows the same schema", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Schema");
+  await openModule(page, "Output contract");
+  await page.getByLabel("Response format").selectOption("json");
+  await page.getByRole("button", { name: "Add field" }).click();
+  const names = page.getByLabel("Field name");
+  await names.last().fill("answer");
+  await expect(page.getByText("Another field has this name.")).toBeVisible();
+  await names.last().fill("items");
+  await page.getByLabel("Type of items").selectOption("array");
+  await page.getByLabel("Type of each item in items").selectOption("object");
+  await page.getByRole("button", { name: "Add field" }).first().click();
+  await page.getByLabel("Type of field_1").selectOption("integer");
+  await page.getByLabel("Least field_1").pressSequentially("10");
+  await expect(page.getByLabel("Least field_1")).toHaveValue("10");
+  await expectAccessible(page);
+
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Response schema" })).toContainText('"minimum": 10');
+  await page.getByRole("button", { name: "Save revision 2" }).click();
+  await expect(page.getByText("Saved revision 2")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Least field_1")).toHaveValue("10");
+});
+
 test("two people editing cannot silently overwrite each other", async ({ page, context }) => {
   await signUp(page);
   await createHarness(page, "Shared");
@@ -142,11 +190,13 @@ test("unsaved work is guarded, and unparsed JSON cannot be saved", async ({ page
   await createHarness(page, "Guarded");
   await openModule(page, "Output contract");
   await page.getByLabel("Response format").selectOption("json");
-  const schema = page.getByRole("textbox", { name: "JSON Schema" });
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  const schema = page.getByRole("textbox", { name: "Response schema" });
   await schema.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("oops");
   await expect(page.getByText(/Not valid JSON yet/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fields" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Save revision 2" })).toBeDisabled();
 
   await page.getByRole("link", { name: "Harnesses" }).click();
@@ -166,6 +216,7 @@ test("discarding also drops JSON text that never parsed", async ({ page }) => {
   await page.getByRole("button", { name: "Save revision 2" }).click();
   await expect(page.getByText("Saved revision 2")).toBeVisible();
 
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
   const schema = page.getByRole("textbox", { name: "Input schema" });
   await schema.click();
   await page.keyboard.press("ControlOrMeta+End");
@@ -175,6 +226,7 @@ test("discarding also drops JSON text that never parsed", async ({ page }) => {
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Discard" }).click();
   await page.getByRole("button", { name: "Discard changes" }).click();
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
   await expect(schema).not.toContainText("oops");
   await expect(page.getByText("Unsaved changes")).toBeHidden();
 });
@@ -210,7 +262,7 @@ test("a viewer can read a harness but not change it", async ({ page, browser }) 
   await page.getByLabel("Email of the person to add").fill(email);
   await page.getByLabel("Role for the new member").selectOption("viewer");
   await page.getByRole("button", { name: "Add member" }).click();
-  await expect(page.getByText("Added Viewer")).toBeVisible();
+  await expect(page.getByText("Added Viewer", { exact: true })).toBeVisible();
 
   await viewer.goto(url);
   await openModule(viewer, "Execution limits");

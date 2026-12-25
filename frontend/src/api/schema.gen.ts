@@ -615,7 +615,7 @@ export interface components {
          * BudgetKey
          * @enum {string}
          */
-        BudgetKey: "system" | "behaviour" | "developer" | "task" | "tools" | "output_schema";
+        BudgetKey: "system" | "behaviour" | "developer" | "conditional" | "task" | "tools" | "output_schema";
         /** BudgetPart */
         BudgetPart: {
             /** Estimated Tokens */
@@ -646,6 +646,42 @@ export interface components {
             before: number;
             /** Changes */
             changes: components["schemas"]["Change"][];
+        };
+        /**
+         * Condition
+         * @description A test on one variable. A variable without a value never matches; see `condition.py`.
+         */
+        Condition: {
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: "equals" | "not_equals" | "in" | "greater_than" | "less_than";
+            value: components["schemas"]["JsonValue"];
+            /** Variable */
+            variable: string;
+        };
+        /** ConditionalInstruction */
+        "ConditionalInstruction-Input": {
+            /** Id */
+            id: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            when: components["schemas"]["Condition"];
+        };
+        /** ConditionalInstruction */
+        "ConditionalInstruction-Output": {
+            /** Id */
+            id: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            when: components["schemas"]["Condition"];
         };
         /**
          * ConfigReport
@@ -1009,6 +1045,12 @@ export interface components {
         /** Instructions */
         "Instructions-Input": {
             /**
+             * Conditional
+             * @description Sent after the developer instructions, when they match.
+             * @default []
+             */
+            conditional: components["schemas"]["ConditionalInstruction-Input"][];
+            /**
              * Developer
              * @default
              */
@@ -1031,6 +1073,12 @@ export interface components {
         };
         /** Instructions */
         "Instructions-Output": {
+            /**
+             * Conditional
+             * @description Sent after the developer instructions, when they match.
+             * @default []
+             */
+            conditional: components["schemas"]["ConditionalInstruction-Output"][];
             /**
              * Developer
              * @default
@@ -1468,6 +1516,11 @@ export interface components {
         PreviewOut: {
             budget: components["schemas"]["Budget"];
             /**
+             * Conditions Met
+             * @description Whether each conditional instruction applied, in the order they are listed.
+             */
+            conditions_met: boolean[];
+            /**
              * Problems
              * @description Why a value would be refused, by variable.
              */
@@ -1669,7 +1722,7 @@ export interface components {
          * SectionKey
          * @enum {string}
          */
-        SectionKey: "system" | "behaviour" | "developer" | "task";
+        SectionKey: "system" | "behaviour" | "developer" | "conditional" | "task";
         /** Segment */
         Segment: {
             state?: components["schemas"]["ValueState"] | null;
