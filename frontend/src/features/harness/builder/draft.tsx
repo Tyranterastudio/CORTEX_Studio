@@ -1,5 +1,5 @@
 import { createContext, use } from "react";
-import type { Harness, HarnessConfig, Issue, Module, ModuleStatus, Stage } from "@/api/client";
+import type { Budget, Harness, HarnessConfig, Issue, Module, ModuleStatus, Stage } from "@/api/client";
 
 export interface DraftContext {
   harness: Harness;
@@ -10,6 +10,7 @@ export interface DraftContext {
   issues: Issue[];
   statuses: Record<Module, ModuleStatus>;
   pipeline: Stage[];
+  budget: Budget;
   /** Text an editor holds that is not valid JSON yet, so it is not in `config`. */
   setTextError: (path: string, message: string | null) => void;
   epoch: number;

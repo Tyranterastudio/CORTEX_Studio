@@ -55,7 +55,7 @@ test("create, configure, save, reload, compare and restore a harness", async ({ 
 
   await openModule(page, "Models and routing");
   await page.getByRole("button", { name: "Add model" }).click();
-  await page.getByLabel("Model ID").fill("example-model");
+  await page.getByLabel("Model ID").fill("claude-opus-5-6");
   await expect(inspector(page)).toContainText("Configuration is complete");
 
   await page.getByLabel("Describe this change (optional)").fill("First working setup");
@@ -63,17 +63,59 @@ test("create, configure, save, reload, compare and restore a harness", async ({ 
   await expect(page.getByText("Saved revision 2")).toBeVisible();
 
   await page.reload();
-  await expect(page.getByLabel("Model ID")).toHaveValue("example-model");
+  await expect(page.getByLabel("Model ID")).toHaveValue("claude-opus-5-6");
   await expect(page.getByText("Unsaved changes")).toBeHidden();
 
   await page.getByRole("link", { name: "Revisions" }).click();
   const comparison = page.getByRole("region", { name: "Comparison" });
   await expect(comparison).toContainText("instructions.system");
-  await expect(comparison).toContainText("example-model");
+  await expect(comparison).toContainText("claude-opus-5-6");
   await page.getByRole("button", { name: /Revision 1\b/ }).click();
   await page.getByRole("button", { name: "Restore revision 1" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click();
   await expect(page.getByText("Restored as revision 3")).toBeVisible();
+});
+
+test("only parameters the model accepts are offered, and a refused one can be cleared", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Registry");
+  await openModule(page, "Models and routing");
+  await page.getByRole("button", { name: "Add model" }).click();
+  await page.getByLabel("Provider").selectOption("self_hosted");
+  await page.getByLabel("Model ID").fill("claude-opus-5-6");
+  await page.getByText(/^Parameters/).click();
+  await page.getByLabel("Temperature").fill("0.4");
+  await expect(page.getByText("Not in the model registry", { exact: false }).first()).toBeVisible();
+
+  await page.getByLabel("Provider").selectOption("anthropic");
+  await expect(page.getByText("holds 1M tokens and returns up to 128K")).toBeVisible();
+  await expect(page.getByText("does not accept this parameter").first()).toBeVisible();
+  await expect(page.getByLabel("Top-p")).toHaveCount(0);
+  await page.getByLabel("Temperature").fill("");
+  await expect(page.getByLabel("Temperature")).toHaveCount(0);
+  await expect(inspector(page)).toContainText("1M tokens");
+});
+
+test("the preview renders test values and never sensitive ones", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Preview");
+  await openModule(page, "Instructions");
+  await writePrompt(page, "You work for {{store}}.");
+  await page.getByRole("button", { name: "Add variable" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("store");
+  await page.getByRole("button", { name: "Preview prompt" }).click();
+  const dialog = page.getByRole("dialog", { name: "Prompt preview" });
+  await expect(dialog.getByText("No value yet").first()).toBeVisible();
+  await dialog.getByLabel("store").fill("Acme");
+  await dialog.getByLabel("User message").first().fill("Where is my order?");
+  await expect(dialog.getByRole("region", { name: "Rendered prompt" })).toContainText("You work for Acme.");
+  await expect(dialog.getByRole("region", { name: "Rendered prompt" })).toContainText("Where is my order?");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByLabel("Sensitive").check();
+  await page.getByRole("button", { name: "Preview prompt" }).click();
+  await expect(dialog.getByRole("region", { name: "Rendered prompt" })).toContainText("You work for [redacted].");
+  await expect(dialog.getByLabel("store")).toHaveCount(0);
 });
 
 test("two people editing cannot silently overwrite each other", async ({ page, context }) => {

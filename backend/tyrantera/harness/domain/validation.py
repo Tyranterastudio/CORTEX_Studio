@@ -12,12 +12,16 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from pydantic import BaseModel
 
+from tyrantera.harness.domain.budget import Budget, estimate, output_tokens
 from tyrantera.harness.domain.config import (
     ContextSourceKind,
     HarnessConfig,
+    ModelBinding,
     Module,
     Variable,
 )
+from tyrantera.harness.domain.prompt import matches_type, render
+from tyrantera.harness.domain.registry import LISTED_PROVIDERS, Lifecycle, find_model
 from tyrantera.harness.domain.template import BUILTIN_VARIABLES, placeholders
 
 
@@ -39,6 +43,11 @@ class ModuleStatus(StrEnum):
     default = "default"
     needs_attention = "needs_attention"
     invalid = "invalid"
+
+
+def draft_budget(config: HarnessConfig) -> Budget:
+    """The budget before any values are known."""
+    return estimate(config, render(config, {}))
 
 
 def validate(config: HarnessConfig) -> list[Issue]:
@@ -88,20 +97,6 @@ def _duplicates(module: Module, path: str, field: str, values: Iterable[str]) ->
             )
 
 
-def _matches_type(value: Any, type_: str) -> bool:
-    match type_:
-        case "string":
-            return isinstance(value, str)
-        case "number":
-            return isinstance(value, int | float) and not isinstance(value, bool)
-        case "boolean":
-            return isinstance(value, bool)
-        case "object":
-            return isinstance(value, dict)
-        case _:
-            return isinstance(value, list)
-
-
 def _instructions(config: HarnessConfig) -> Iterator[Issue]:
     m = Module.instructions
     ins = config.instructions
@@ -143,7 +138,7 @@ def _instructions(config: HarnessConfig) -> Iterator[Issue]:
         path = f"instructions.variables[{index}]"
         if v.name in BUILTIN_VARIABLES:
             yield _error(m, f"{path}.name", "reserved", f"“{v.name}” is a built-in name.")
-        if v.default is not None and not _matches_type(v.default, v.type):
+        if v.default is not None and not matches_type(v.default, v.type):
             yield _error(
                 m,
                 f"{path}.default",
@@ -173,6 +168,16 @@ def _context(config: HarnessConfig) -> Iterator[Issue]:
             "input limit. Low-priority sources will be cut.",
         )
 
+    budget = draft_budget(config)
+    if budget.remaining < 0:
+        yield _warning(
+            m,
+            "context.sources",
+            "fixed_over_limit",
+            f"Instructions and definitions alone are about {budget.estimated_tokens:,} tokens, "
+            f"over the {budget.input_limit:,} available for input.",
+        )
+
 
 def _models(config: HarnessConfig) -> Iterator[Issue]:
     m = Module.models
@@ -190,6 +195,7 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
                 f"“{binding.id}” asks for {requested:,} output tokens, over the harness limit of "
                 f"{config.limits.max_output_tokens:,}.",
             )
+        yield from _registry(config, f"models.bindings[{index}]", binding)
 
     if models.strategy == "ordered_fallback" and len(models.bindings) == 1:
         yield _warning(
@@ -223,10 +229,74 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
             )
         if rule.operator == "in" and not isinstance(rule.value, list):
             yield _error(m, f"{path}.value", "value_type", "“in” needs a list of values.")
-        if rule.operator in ("greater_than", "less_than") and not _matches_type(
+        if rule.operator in ("greater_than", "less_than") and not matches_type(
             rule.value, "number"
         ):
             yield _error(m, f"{path}.value", "value_type", "This comparison needs a number.")
+
+
+def _registry(config: HarnessConfig, path: str, binding: ModelBinding) -> Iterator[Issue]:
+    """Compare a binding with what the registry knows about its model."""
+    m = Module.models
+    spec = find_model(binding.provider, binding.model)
+    if spec is None:
+        if binding.provider in LISTED_PROVIDERS:
+            yield _warning(
+                m,
+                f"{path}.model",
+                "model_unknown",
+                f"“{binding.model}” is not in the model registry. Check the spelling. Its limits "
+                "and parameters are not checked.",
+            )
+        return
+
+    if spec.lifecycle == Lifecycle.retired:
+        yield _error(
+            m, f"{path}.model", "model_retired", f"{spec.name} was retired on {spec.retires_on}."
+        )
+    elif spec.lifecycle == Lifecycle.deprecated:
+        when = f" and retires on {spec.retires_on}" if spec.retires_on else ""
+        yield _warning(m, f"{path}.model", "model_deprecated", f"{spec.name} is deprecated{when}.")
+    if spec.limited_access:
+        yield _warning(
+            m,
+            f"{path}.model",
+            "model_limited",
+            f"{spec.name} only answers organisations its provider has approved.",
+        )
+
+    for name, value in binding.parameters.model_dump().items():
+        if value is not None and value != [] and name not in spec.parameters:
+            yield _error(
+                m,
+                f"{path}.parameters.{name}",
+                "parameter_unsupported",
+                f"{spec.name} does not accept this parameter. Clear it.",
+            )
+    effort = binding.parameters.reasoning_effort
+    if effort is not None and spec.efforts and effort not in spec.efforts:
+        yield _error(
+            m,
+            f"{path}.parameters.reasoning_effort",
+            "effort_unsupported",
+            f"{spec.name} accepts {', '.join(spec.efforts)}.",
+        )
+
+    output = output_tokens(config, binding)
+    if output > spec.max_output_tokens:
+        message = f"{spec.name} returns at most {spec.max_output_tokens:,} tokens."
+        if binding.parameters.max_output_tokens is None:
+            yield _error(Module.limits, "limits.max_output_tokens", "over_model_output", message)
+        else:
+            yield _error(m, f"{path}.parameters.max_output_tokens", "over_model_output", message)
+    elif config.limits.max_input_tokens + output > spec.context_window:
+        yield _warning(
+            Module.limits,
+            "limits.max_input_tokens",
+            "over_context_window",
+            f"Input and output limits together pass the {spec.context_window:,} tokens "
+            f"{spec.name} can hold.",
+        )
 
 
 def _remote_refs(node: Any) -> Iterator[str]:

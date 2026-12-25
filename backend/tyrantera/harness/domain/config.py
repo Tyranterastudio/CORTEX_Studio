@@ -10,10 +10,18 @@ draft is allowed to be saved while it is still incomplete.
 Changing the shape: add a new `schema_version`, and an upgrade step in `load_config`.
 """
 
+import json
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+)
 
 CURRENT_SCHEMA_VERSION = 1
 
@@ -21,8 +29,21 @@ Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
 ShortText = Annotated[str, StringConstraints(max_length=2_000)]
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
 StopSequence = Annotated[str, StringConstraints(min_length=1, max_length=200)]
-JsonSchema = dict[str, JsonValue]
+
+
+def _encodable[T](value: T) -> T:
+    """Refuse lone surrogates, which parse as JSON but can be neither stored nor sent."""
+    try:
+        json.dumps(value, ensure_ascii=False).encode()
+    except UnicodeEncodeError:
+        raise ValueError("contains text that is not valid Unicode") from None
+    return value
+
+
+Json = Annotated[JsonValue, AfterValidator(_encodable)]
+JsonObject = Annotated[dict[str, JsonValue], AfterValidator(_encodable)]
 
 
 class Strict(BaseModel):
@@ -63,7 +84,7 @@ class Variable(Strict):
     description: ShortText = ""
     source: VariableSource = VariableSource.request
     required: bool = True
-    default: JsonValue = None
+    default: Json = None
     sensitive: bool = Field(
         default=False, description="Redacted from previews and traces, and barred from prompts."
     )
@@ -155,7 +176,7 @@ class ModelParameters(Strict):
     seed: int | None = None
     frequency_penalty: Annotated[float, Field(ge=-2, le=2)] | None = None
     presence_penalty: Annotated[float, Field(ge=-2, le=2)] | None = None
-    reasoning_effort: Literal["low", "medium", "high"] | None = None
+    reasoning_effort: Effort | None = None
 
 
 class ModelBinding(Strict):
@@ -168,7 +189,7 @@ class ModelBinding(Strict):
 class RoutingRule(Strict):
     variable: Identifier
     operator: Literal["equals", "not_equals", "in", "greater_than", "less_than"]
-    value: JsonValue
+    value: Json
     use: Slug
 
 
@@ -190,8 +211,8 @@ class Models(Strict):
 class Tool(Strict):
     name: Identifier
     description: ShortText = ""
-    input_schema: JsonSchema = {"type": "object", "properties": {}}
-    output_schema: JsonSchema | None = None
+    input_schema: JsonObject = {"type": "object", "properties": {}}
+    output_schema: JsonObject | None = None
     effect: Literal["read", "write", "consequential"] = "read"
     approval: Literal["never", "always"] = "never"
     timeout_seconds: Annotated[float, Field(gt=0, le=600)] = 15
@@ -209,7 +230,7 @@ class Tools(Strict):
 
 class Output(Strict):
     format: Literal["text", "json"] = "text"
-    json_schema: JsonSchema | None = None
+    json_schema: JsonObject | None = None
     on_invalid: Literal["retry_with_feedback", "fallback_model", "fail"] = "fail"
     max_repair_attempts: Annotated[int, Field(ge=0, le=5)] = 0
 
@@ -239,7 +260,7 @@ class Guardrail(Strict):
     severity: Literal["low", "medium", "high", "critical"] = "medium"
     enforcement: Literal["block", "warn", "redact", "require_approval", "escalate", "log"] = "block"
     description: ShortText = ""
-    settings: dict[str, JsonValue] = {}
+    settings: JsonObject = {}
     enabled: bool = True
 
 

@@ -1,5 +1,8 @@
-import type { HarnessConfig } from "@/api/client";
+import { useQuery } from "@tanstack/react-query";
+import type { HarnessConfig, ModelSpec } from "@/api/client";
+import { modelsQuery } from "@/api/queries";
 import { plural } from "../../lib/modules";
+import { compactTokens, EFFORTS, findModel, priceLabel, shownParameters } from "../../lib/registry";
 import { JsonField, LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
 import { AddButton, freshName, ListItem, moveItem, replaceAt, useModule } from "./list";
 
@@ -99,6 +102,11 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
   const p = binding.parameters;
   const parameter = (changes: Partial<Binding["parameters"]>) => onChange({ parameters: { ...p, ...changes } });
   const set = Object.values(p).filter((v) => v !== null && !(Array.isArray(v) && v.length === 0)).length;
+  const registry = useQuery(modelsQuery);
+  const models = registry.data?.models ?? [];
+  const spec = findModel(models, binding.provider, binding.model);
+  const shown = shownParameters(p, spec);
+  const efforts = EFFORTS.filter(([level]) => !spec || spec.efforts.includes(level) || level === p.reasoning_effort);
   return (
     <ListItem title={binding.id || "Unnamed model"} path={path} {...row}>
       <div className="grid">
@@ -109,30 +117,47 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
           options={[["anthropic", "Anthropic"], ["openai_compatible", "OpenAI-compatible"], ["google_gemini", "Google Gemini"], ["azure", "Azure"], ["self_hosted", "Self-hosted"]]}
           onChange={(provider) => onChange({ provider })}
         />
-        <TextField path={`${path}.model`} label="Model ID" hint="Exactly as the provider writes it." code value={binding.model} onChange={(model) => onChange({ model })} />
+        <TextField path={`${path}.model`} label="Model ID" hint="Exactly as the provider writes it." code suggestions={models.filter((m) => m.provider === binding.provider && m.lifecycle !== "retired").map((m) => [m.id, m.name] as const)} value={binding.model} onChange={(model) => onChange({ model })} />
         <TextField path={`${path}.id`} label="Name in this harness" hint="Rules refer to this name." code value={binding.id} onChange={(id) => onChange({ id })} />
       </div>
+      {binding.model && registry.data && <ModelFacts spec={spec} checkedOn={registry.data.checked_on} source={registry.data.source} />}
       <details className="more">
         <summary>Parameters ({set ? `${plural(set, "value")} set` : "none set"})</summary>
-        <p className="hint">Empty means the parameter is not sent. Models differ in what they accept, and that is not checked yet.</p>
+        <p className="hint">
+          Empty means the parameter is not sent.{" "}
+          {spec ? `Only what ${spec.name} accepts is offered.` : "This model is not in the registry, so what it accepts is not checked."}
+        </p>
         <div className="grid">
-          <NumberField optional path={`${path}.parameters.max_output_tokens`} label="Max output tokens" min={1} value={p.max_output_tokens} onChange={(max_output_tokens) => parameter({ max_output_tokens })} />
-          <NumberField optional path={`${path}.parameters.temperature`} label="Temperature" min={0} max={2} step="any" value={p.temperature} onChange={(temperature) => parameter({ temperature })} />
-          <NumberField optional path={`${path}.parameters.top_p`} label="Top-p" min={0} max={1} step="any" value={p.top_p} onChange={(top_p) => parameter({ top_p })} />
-          <NumberField optional path={`${path}.parameters.seed`} label="Seed" value={p.seed} onChange={(seed) => parameter({ seed })} />
-          <NumberField optional path={`${path}.parameters.frequency_penalty`} label="Frequency penalty" min={-2} max={2} step="any" value={p.frequency_penalty} onChange={(frequency_penalty) => parameter({ frequency_penalty })} />
-          <NumberField optional path={`${path}.parameters.presence_penalty`} label="Presence penalty" min={-2} max={2} step="any" value={p.presence_penalty} onChange={(presence_penalty) => parameter({ presence_penalty })} />
-          <SelectField
-            path={`${path}.parameters.reasoning_effort`}
-            label="Reasoning effort"
-            value={p.reasoning_effort ?? "unset"}
-            options={[["unset", "Not sent"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]}
-            onChange={(effort) => parameter({ reasoning_effort: effort === "unset" ? null : effort })}
-          />
+          {shown.has("max_output_tokens") && <NumberField optional path={`${path}.parameters.max_output_tokens`} label="Max output tokens" min={1} value={p.max_output_tokens} onChange={(max_output_tokens) => parameter({ max_output_tokens })} />}
+          {shown.has("temperature") && <NumberField optional path={`${path}.parameters.temperature`} label="Temperature" min={0} max={2} step="any" value={p.temperature} onChange={(temperature) => parameter({ temperature })} />}
+          {shown.has("top_p") && <NumberField optional path={`${path}.parameters.top_p`} label="Top-p" min={0} max={1} step="any" value={p.top_p} onChange={(top_p) => parameter({ top_p })} />}
+          {shown.has("seed") && <NumberField optional path={`${path}.parameters.seed`} label="Seed" value={p.seed} onChange={(seed) => parameter({ seed })} />}
+          {shown.has("frequency_penalty") && <NumberField optional path={`${path}.parameters.frequency_penalty`} label="Frequency penalty" min={-2} max={2} step="any" value={p.frequency_penalty} onChange={(frequency_penalty) => parameter({ frequency_penalty })} />}
+          {shown.has("presence_penalty") && <NumberField optional path={`${path}.parameters.presence_penalty`} label="Presence penalty" min={-2} max={2} step="any" value={p.presence_penalty} onChange={(presence_penalty) => parameter({ presence_penalty })} />}
+          {shown.has("reasoning_effort") && (
+            <SelectField
+              path={`${path}.parameters.reasoning_effort`}
+              label="Reasoning effort"
+              hint={spec?.default_effort ? `Not sent means ${spec.default_effort}.` : undefined}
+              value={p.reasoning_effort ?? "unset"}
+              options={[["unset", "Not sent"], ...efforts]}
+              onChange={(effort) => parameter({ reasoning_effort: effort === "unset" ? null : effort })}
+            />
+          )}
         </div>
         <LinesField path={`${path}.parameters.stop`} label="Stop sequences" hint="One per line." value={p.stop} onChange={(stop) => parameter({ stop })} />
       </details>
     </ListItem>
+  );
+}
+
+function ModelFacts({ spec, checkedOn, source }: { spec: ModelSpec | undefined; checkedOn: string; source: string }) {
+  if (!spec) return <p className="model-facts">Not in the model registry, so its limits, parameters and price are unknown here.</p>;
+  return (
+    <p className="model-facts">
+      <strong>{spec.name}</strong> holds {compactTokens(spec.context_window)} tokens and returns up to {compactTokens(spec.max_output_tokens)}. List price{" "}
+      {spec.prices.map(priceLabel).join("; ")}. <a href={source} target="_blank" rel="noreferrer">Provider’s documentation</a>, checked {checkedOn}.
+    </p>
   );
 }
 

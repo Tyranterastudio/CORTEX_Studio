@@ -1,8 +1,10 @@
-import { useMemo } from "react";
+import { Eye } from "lucide-react";
+import { useMemo, useState } from "react";
 import type { HarnessConfig } from "@/api/client";
 import { CodeEditor } from "@/components/CodeEditor";
 import { useDraft, useIssuesAt } from "../draft";
 import { CheckField, JsonField, PathIssues, SelectField, TextField } from "../fields";
+import { PreviewDialog } from "../PreviewDialog";
 import { AddButton, freshName, ListItem, replaceAt, useModule } from "./list";
 
 type Variable = HarnessConfig["instructions"]["variables"][number];
@@ -20,8 +22,16 @@ export function InstructionsEditor() {
   const names = value.variables.map((v) => v.name).join(" ");
   const known = useMemo(() => new Set([...BUILTIN, ...names.split(" ")]), [names]);
 
+  const [previewing, setPreviewing] = useState(false);
+  // Kept here so test values survive closing the preview. They are never saved.
+  const [testValues, setTestValues] = useState<Record<string, string>>({});
+
   return (
     <>
+      <button type="button" className="button preview-button" onClick={() => setPreviewing(true)}>
+        <Eye size={16} aria-hidden /> Preview prompt
+      </button>
+      {previewing && <PreviewDialog inputs={testValues} onInputs={setTestValues} onClose={() => setPreviewing(false)} />}
       {PROMPTS.map(({ key, ...prompt }) => (
         <PromptField
           key={key}

@@ -47,7 +47,7 @@ function useFieldProps(path: string, hint?: string) {
   };
 }
 
-export function TextField(props: Base & { value: string; onChange: (value: string) => void; placeholder?: string; lines?: number; code?: boolean }) {
+export function TextField(props: Base & { value: string; onChange: (value: string) => void; placeholder?: string; lines?: number; code?: boolean; suggestions?: readonly (readonly [string, string])[] }) {
   const field = useFieldProps(props.path, props.hint);
   const shared = {
     ...field,
@@ -61,7 +61,14 @@ export function TextField(props: Base & { value: string; onChange: (value: strin
       {props.lines ? (
         <textarea {...shared} rows={props.lines} onChange={(e) => props.onChange(e.target.value)} />
       ) : (
-        <input {...shared} type="text" onChange={(e) => props.onChange(e.target.value)} />
+        <input {...shared} type="text" list={props.suggestions && `${field.id}-list`} onChange={(e) => props.onChange(e.target.value)} />
+      )}
+      {props.suggestions && (
+        <datalist id={`${field.id}-list`}>
+          {props.suggestions.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </datalist>
       )}
     </Frame>
   );

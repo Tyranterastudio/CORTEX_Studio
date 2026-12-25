@@ -21,7 +21,7 @@ Browser ── React app ──► FastAPI service ──► Postgres
                           ├─ identity   accounts, sessions, workspaces, roles
                           ├─ audit      append-only event log
                           └─ harness
-                             ├─ domain  configuration, validation, diff, pipeline (no I/O)
+                             ├─ domain  configuration, validation, diff, pipeline, models, prompts, budget (no I/O)
                              ├─ service transactions and persistence
                              └─ api     HTTP only
 ```
@@ -66,7 +66,11 @@ Every failure has the same body. `code` is stable; `message` is for people.
 
 - **Nothing executes.** Tools, guardrails, retries, limits and release bars are stored and validated
   but not enforced until Phase 3 and later.
-- **Model IDs and parameters are not checked against a provider.** The capability registry is Phase 2.
+- **The model registry is a hand-checked list, not a live lookup**, and covers Anthropic only. Other
+  models are reported as unknown rather than guessed at. Update `CHECKED_ON` when you recheck it.
+- **Token counts are estimates** from average characters per token. Exact counts need the provider's
+  counting endpoint, which arrives with the Phase 3 adapters.
+- **Behaviour settings are instructions, not enforcement.** The preview shows the text they become.
 - **The sign-in pause is per email**, so someone could lock another person out for its length. Put
   per-IP rate limiting in front of `/v1/auth` before opening the service to the internet.
 - **No password reset, email verification or invitations.** A person must sign up before they can be

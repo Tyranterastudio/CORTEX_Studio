@@ -7,7 +7,7 @@ from tyrantera.harness.domain.pipeline import describe
 from tyrantera.harness.domain.template import placeholders
 from tyrantera.harness.domain.validation import module_statuses, validate
 
-MODEL = {"id": "main", "provider": "anthropic", "model": "some-model"}
+MODEL = {"id": "main", "provider": "anthropic", "model": "claude-opus-5-6"}
 READY = {"instructions": {"system": "Help."}, "models": {"bindings": [MODEL]}}
 
 
@@ -158,7 +158,7 @@ def test_module_status():
 
 def test_pipeline_only_shows_stages_that_would_run():
     stages = {s.id: s for s in describe(HarnessConfig.model_validate(READY))}
-    assert stages["model"].summary == "some-model"
+    assert stages["model"].summary == "claude-opus-5-6"
     assert stages["tools"].mode == stages["output"].mode == stages["input_policies"].mode == "off"
     with_tool = HarnessConfig.model_validate(ready(tools={"items": [{"name": "t"}]}))
     assert {s.id: s for s in describe(with_tool)}["tools"].mode == "conditional"
