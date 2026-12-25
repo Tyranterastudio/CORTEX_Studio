@@ -2,12 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleSlash, Play, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useOutletContext } from "react-router";
-import { ApiError, errorMessage, streamRun, type Run } from "@/api/client";
+import { ApiError, errorMessage, streamRun, type CaseContent, type Run } from "@/api/client";
 import { harnessKeys, runsQuery } from "@/api/queries";
 import { TimeAgo } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { ValueField, valueHint } from "../builder/PreviewDialog";
+import { CaseDialog } from "../evaluations/CaseDialog";
 import { moduleInfo } from "../lib/modules";
 import { parseTestValues } from "../lib/testValues";
 import { duration, RunFacts, RunTimeline, statusLabel } from "./RunTimeline";
@@ -22,6 +23,7 @@ export function PlaygroundPage() {
   const client = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<{ message: string; fields: Record<string, string> } | null>(null);
+  const [saving, setSaving] = useState<CaseContent | null>(null);
   const active = useRef<AbortController | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -115,7 +117,7 @@ export function PlaygroundPage() {
               <p>
                 {reason ??
                   (ready
-                    ? `It runs revision ${harness.head_revision} on ${harness.config.models.bindings[0]?.model}. Prompts and responses stay in this tab and are not stored.`
+                    ? `It runs revision ${harness.head_revision} on ${harness.config.models.bindings[0]?.model}. ${harness.config.observability.capture_content ? "Prompts and accepted responses are stored in its traces." : "Prompts and responses stay in this tab and are not stored."}`
                     : "Fix these in the Builder, then save.")}
               </p>
               {!reason && findings.length > 0 && (
@@ -134,7 +136,20 @@ export function PlaygroundPage() {
             </div>
           )}
           {exchanges.map((exchange) => (
-            <ExchangeView key={exchange.id} exchange={exchange} json={harness.config.output.format === "json"} selected={exchange === current && exchanges.length > 1} onSelect={() => setSelected(exchange.id)} />
+            <ExchangeView key={exchange.id} exchange={exchange} json={harness.config.output.format === "json"} selected={exchange === current && exchanges.length > 1} onSelect={() => setSelected(exchange.id)}
+              onSave={
+                can("evaluation:write") && !harness.archived_at
+                  ? () =>
+                      setSaving({
+                        name: exchange.message.slice(0, 80),
+                        values: { ...values, user_message: exchange.message } as CaseContent["values"],
+                        history: historyOf(exchanges.slice(0, exchanges.indexOf(exchange))),
+                        expect: exchange.result?.run.error_code === "policy_blocked" ? "blocked" : "answer",
+                        checks: [],
+                      })
+                  : undefined
+              }
+            />
           ))}
         </div>
         <Composer
@@ -169,6 +184,7 @@ export function PlaygroundPage() {
           </section>
         )}
       </aside>
+      {saving && <CaseDialog title="New test case" start={saving} onClose={() => setSaving(null)} />}
     </div>
   );
 }
@@ -243,7 +259,7 @@ function Composer(props: ComposerProps) {
   );
 }
 
-function ExchangeView({ exchange, json, selected, onSelect }: { exchange: Exchange; json: boolean; selected: boolean; onSelect: () => void }) {
+function ExchangeView({ exchange, json, selected, onSelect, onSave }: { exchange: Exchange; json: boolean; selected: boolean; onSelect: () => void; onSave: (() => void) | undefined }) {
   const { result, running } = exchange;
   const accepted = result?.output ?? null;
   const text = accepted ?? exchange.provisional;
@@ -279,6 +295,7 @@ function ExchangeView({ exchange, json, selected, onSelect }: { exchange: Exchan
           {result && <span>{duration(result.run.duration_ms)}</span>}
           {result?.run.cut_off && <span className="warning">Cut off at the output limit</span>}
           <button type="button" className="link" aria-pressed={selected} onClick={onSelect}>Show steps</button>
+          {onSave && !running && <button type="button" className="link" onClick={onSave}>Save as test case</button>}
         </div>
       </div>
     </article>
@@ -300,10 +317,10 @@ function RecentRuns() {
   return (
     <section>
       <h2>Recent runs</h2>
-      <p className="hint">Steps and measurements only, kept for {harness.config.observability.retention_days} days.</p>
+      <p className="hint">Kept for {harness.config.observability.retention_days} days. <Link to="../traces" relative="path">See all traces</Link></p>
       {runs.error && <p className="error" role="alert">{errorMessage(runs.error)}</p>}
-      {runs.data?.length === 0 && <p className="hint">None yet.</p>}
-      <ul className="recent-runs">{runs.data?.map((run) => <RecentRun key={run.id} run={run} />)}</ul>
+      {runs.data?.items.length === 0 && <p className="hint">None yet.</p>}
+      <ul className="recent-runs">{runs.data?.items.map((run) => <RecentRun key={run.id} run={run} />)}</ul>
     </section>
   );
 }

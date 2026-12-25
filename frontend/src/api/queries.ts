@@ -1,4 +1,5 @@
 import {
+  infiniteQueryOptions,
   QueryClient,
   queryOptions,
   useMutation,
@@ -56,6 +57,8 @@ export const harnessKeys = {
   one: (workspaceId: string, id: string) => ["harness", workspaceId, id] as const,
   revisions: (workspaceId: string, id: string) => ["harness", workspaceId, id, "revisions"] as const,
   runs: (workspaceId: string, id: string) => ["harness", workspaceId, id, "runs"] as const,
+  cases: (workspaceId: string, id: string) => ["harness", workspaceId, id, "cases"] as const,
+  evaluations: (workspaceId: string, id: string) => ["harness", workspaceId, id, "evaluations"] as const,
 };
 
 export const harnessQuery = (workspaceId: string, id: string) =>
@@ -78,6 +81,93 @@ export const runsQuery = (workspaceId: string, id: string) =>
           params: { path: { workspace_id: workspaceId, harness_id: id } },
         }),
       ),
+  });
+
+export interface RunFilter {
+  outcome?: "completed" | "unsuccessful";
+  model?: string;
+}
+
+/** Pages of runs, for looking back. `runsQuery` holds only the latest few. */
+export const runPagesQuery = (workspaceId: string, id: string, filter: RunFilter) =>
+  infiniteQueryOptions({
+    queryKey: [...harnessKeys.runs(workspaceId, id), "pages", filter],
+    queryFn: ({ pageParam }) =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs", {
+          params: {
+            path: { workspace_id: workspaceId, harness_id: id },
+            query: { ...filter, limit: 50, ...(pageParam ? { cursor: pageParam } : {}) },
+          },
+        }),
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.next_cursor,
+  });
+
+export const traceQuery = (workspaceId: string, id: string, runId: string) =>
+  queryOptions({
+    queryKey: [...harnessKeys.runs(workspaceId, id), runId],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs/{run_id}", {
+          params: { path: { workspace_id: workspaceId, harness_id: id, run_id: runId } },
+        }),
+      ),
+    // A finished run does not change.
+    staleTime: Infinity,
+  });
+
+export const usageQuery = (workspaceId: string, id: string, days: number) =>
+  queryOptions({
+    queryKey: [...harnessKeys.runs(workspaceId, id), "usage", days],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/usage", {
+          params: { path: { workspace_id: workspaceId, harness_id: id }, query: { days } },
+        }),
+      ),
+  });
+
+export const casesQuery = (workspaceId: string, id: string) =>
+  queryOptions({
+    queryKey: harnessKeys.cases(workspaceId, id),
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/cases", {
+          params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
+  });
+
+/** An evaluation runs on the server, so its page asks again until it ends. */
+const WHILE_RUNNING_MS = 1_500;
+
+export const evaluationsQuery = (workspaceId: string, id: string) =>
+  queryOptions({
+    queryKey: harnessKeys.evaluations(workspaceId, id),
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/evaluations", {
+          params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
+    refetchInterval: ({ state }) => (state.data?.some((e) => e.status === "running") ? WHILE_RUNNING_MS : false),
+  });
+
+export const evaluationQuery = (workspaceId: string, id: string, evaluationId: string, baseline: string | null) =>
+  queryOptions({
+    queryKey: [...harnessKeys.evaluations(workspaceId, id), evaluationId, baseline],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/evaluations/{evaluation_id}", {
+          params: {
+            path: { workspace_id: workspaceId, harness_id: id, evaluation_id: evaluationId },
+            query: baseline ? { baseline } : {},
+          },
+        }),
+      ),
+    refetchInterval: ({ state }) => (state.data?.status === "running" ? WHILE_RUNNING_MS : false),
   });
 
 /** A mutation that returns the harness, and refreshes everything that shows it. */

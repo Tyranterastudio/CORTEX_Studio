@@ -52,3 +52,8 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+
+def storable(text: str) -> str:
+    """Postgres cannot store NUL, which a model can write."""
+    return text.replace("\0", "\N{REPLACEMENT CHARACTER}")

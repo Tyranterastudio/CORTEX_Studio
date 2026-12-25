@@ -330,6 +330,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cases */
+        get: operations["list_cases_v1_workspaces__workspace_id__harnesses__harness_id__cases_get"];
+        put?: never;
+        /**
+         * Add Cases
+         * @description Add one or more test cases. Either all are added or none.
+         */
+        post: operations["add_cases_v1_workspaces__workspace_id__harnesses__harness_id__cases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Case */
+        put: operations["update_case_v1_workspaces__workspace_id__harnesses__harness_id__cases__case_id__put"];
+        post?: never;
+        /**
+         * Delete Case
+         * @description Remove a test case. Evaluations that used it keep their copy.
+         */
+        delete: operations["delete_case_v1_workspaces__workspace_id__harnesses__harness_id__cases__case_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/compare": {
         parameters: {
             query?: never;
@@ -361,6 +403,69 @@ export interface paths {
          */
         put: operations["save_config_v1_workspaces__workspace_id__harnesses__harness_id__config_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Evaluations
+         * @description The latest evaluations, newest first.
+         */
+        get: operations["list_evaluations_v1_workspaces__workspace_id__harnesses__harness_id__evaluations_get"];
+        put?: never;
+        /**
+         * Start Evaluation
+         * @description Run a saved revision against every test case, in the background.
+         *
+         *     Tools that need no approval are really called. Calls that need one are declined.
+         */
+        post: operations["start_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/evaluations/{evaluation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Evaluation */
+        get: operations["get_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations__evaluation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/evaluations/{evaluation_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Evaluation
+         * @description Stop an evaluation. The cases that already ran keep their results.
+         */
+        post: operations["cancel_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations__evaluation_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -430,7 +535,7 @@ export interface paths {
         };
         /**
          * List Runs
-         * @description The latest runs. Prompts and responses are not stored.
+         * @description The latest runs, newest first.
          */
         get: operations["list_runs_v1_workspaces__workspace_id__harnesses__harness_id__runs_get"];
         put?: never;
@@ -439,6 +544,23 @@ export interface paths {
          * @description Run a saved revision and stream what happens. Closing the connection stops the run.
          */
         post: operations["run_harness_v1_workspaces__workspace_id__harnesses__harness_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Trace */
+        get: operations["get_trace_v1_workspaces__workspace_id__harnesses__harness_id__runs__run_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -476,6 +598,26 @@ export interface paths {
         put?: never;
         /** Unarchive Harness */
         post: operations["unarchive_harness_v1_workspaces__workspace_id__harnesses__harness_id__unarchive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Usage
+         * @description What the runs of the last days add up to. Evaluations are not counted.
+         */
+        get: operations["get_usage_v1_workspaces__workspace_id__harnesses__harness_id__usage_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -617,6 +759,23 @@ export interface components {
             items: components["schemas"]["AuditEventOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** BarResult */
+        BarResult: {
+            /** Actual */
+            actual: number | null;
+            /**
+             * Bar
+             * @enum {string}
+             */
+            bar: "min_pass_rate" | "max_regressions" | "max_p95_latency_ms";
+            /** Limit */
+            limit: number;
+            /**
+             * Met
+             * @description Null when it could not be measured.
+             */
+            met: boolean | null;
         };
         /**
          * Behaviour
@@ -765,6 +924,86 @@ export interface components {
             estimated_tokens: number;
             key: components["schemas"]["BudgetKey"];
         };
+        /**
+         * CaseChange
+         * @enum {string}
+         */
+        CaseChange: "regressed" | "improved" | "same" | "not_comparable";
+        /** CaseContent */
+        CaseContent: {
+            /**
+             * Checks
+             * @default []
+             */
+            checks: (components["schemas"]["TextCheck"] | components["schemas"]["FieldCheck"] | components["schemas"]["ToolCheck"] | components["schemas"]["ModelCheck"] | components["schemas"]["TimeCheck"])[];
+            /**
+             * Expect
+             * @description `blocked` passes only when a guardrail stops the run.
+             * @default answer
+             * @enum {string}
+             */
+            expect: "answer" | "blocked";
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["Turn-Output"][];
+            /** Name */
+            name: string;
+            /**
+             * Values
+             * @description Variables, and `user_message`.
+             * @default {}
+             */
+            values: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** CaseOut */
+        CaseOut: {
+            /**
+             * Checks
+             * @default []
+             */
+            checks: (components["schemas"]["TextCheck"] | components["schemas"]["FieldCheck"] | components["schemas"]["ToolCheck"] | components["schemas"]["ModelCheck"] | components["schemas"]["TimeCheck"])[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expect
+             * @description `blocked` passes only when a guardrail stops the run.
+             * @default answer
+             * @enum {string}
+             */
+            expect: "answer" | "blocked";
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["Turn-Output"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Values
+             * @description Variables, and `user_message`.
+             * @default {}
+             */
+            values: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** CasesIn */
+        CasesIn: {
+            /** Cases */
+            cases: components["schemas"]["CaseContent"][];
+        };
         /** Change */
         Change: {
             /** After */
@@ -781,14 +1020,14 @@ export interface components {
          * @enum {string}
          */
         ChangeKind: "added" | "removed" | "changed" | "reordered";
-        /** Comparison */
-        Comparison: {
-            /** After */
-            after: number;
-            /** Before */
-            before: number;
-            /** Changes */
-            changes: components["schemas"]["Change"][];
+        /** CheckResult */
+        CheckResult: {
+            /** Detail */
+            detail: string;
+            /** Kind */
+            kind: string;
+            /** Passed */
+            passed: boolean;
         };
         /**
          * Condition
@@ -981,6 +1220,72 @@ export interface components {
             /** Min Pass Rate */
             min_pass_rate: number | null;
         };
+        /** EvaluationIn */
+        EvaluationIn: {
+            /**
+             * Revision
+             * @description Null evaluates the latest.
+             */
+            revision?: number | null;
+        };
+        /** EvaluationOut */
+        EvaluationOut: {
+            /** Bars */
+            bars: components["schemas"]["BarResult"][];
+            comparison: components["schemas"]["tyrantera__harness__evaluation_api__Comparison"] | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Recommendation
+             * @enum {string}
+             */
+            recommendation: "ready" | "not_ready" | "incomplete" | "no_bars";
+            /** Results */
+            results: components["schemas"]["ResultOut"][];
+            /** Revision */
+            revision: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["EvaluationStatus"];
+            summary: components["schemas"]["Summary"];
+        };
+        /**
+         * EvaluationStatus
+         * @enum {string}
+         */
+        EvaluationStatus: "running" | "completed" | "cancelled" | "interrupted";
+        /** EvaluationSummary */
+        EvaluationSummary: {
+            /** Failed */
+            failed: number;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Passed */
+            passed: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["EvaluationStatus"];
+            /** Total */
+            total: number;
+        };
         /**
          * FailureEvent
          * @description A call or a response was not usable. Stored even when a later attempt succeeds.
@@ -1005,6 +1310,20 @@ export interface components {
              * @constant
              */
             type: "failure";
+        };
+        /** FieldCheck */
+        FieldCheck: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "field_equals";
+            /**
+             * Path
+             * @description Keys and list positions joined by dots: `items.0.name`.
+             */
+            path: string;
+            value: components["schemas"]["JsonValue"];
         };
         /** Guardrail */
         "Guardrail-Input": {
@@ -1578,6 +1897,16 @@ export interface components {
             parameters: components["schemas"]["ModelParameters-Output"];
             provider: components["schemas"]["Provider"];
         };
+        /** ModelCheck */
+        ModelCheck: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "model_used";
+            /** Model */
+            model: string;
+        };
         /**
          * ModelParameters
          * @description None means "do not send this parameter", never "send a default".
@@ -1685,6 +2014,19 @@ export interface components {
              * @description Set once the provider has announced a date, or has passed it.
              */
             retires_on?: string | null;
+        };
+        /** ModelUsage */
+        ModelUsage: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /** Completed */
+            completed: number;
+            /** Model */
+            model: string;
+            /** Runs */
+            runs: number;
+            /** Tokens */
+            tokens: number;
         };
         /** Models */
         "Models-Input": {
@@ -1816,7 +2158,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "harness:read" | "harness:write" | "harness:run" | "harness:archive" | "workspace:manage" | "members:manage" | "audit:read";
+        Permission: "harness:read" | "harness:write" | "harness:run" | "evaluation:write" | "harness:archive" | "workspace:manage" | "members:manage" | "audit:read";
         /**
          * PersonalData
          * @enum {string}
@@ -2028,6 +2370,43 @@ export interface components {
              */
             type: "result";
         };
+        /** ResultOut */
+        ResultOut: {
+            /** @description The case as it was when the evaluation started. */
+            case: components["schemas"]["CaseContent"];
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** @description Against the baseline, when one was given. */
+            change: components["schemas"]["CaseChange"] | null;
+            /** Checks */
+            checks: components["schemas"]["CheckResult"][];
+            /** Duration Ms */
+            duration_ms: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Model */
+            model: string | null;
+            /** Output */
+            output: string | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            status: components["schemas"]["ResultStatus"];
+            /** Steps */
+            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
+        };
+        /**
+         * ResultStatus
+         * @enum {string}
+         */
+        ResultStatus: "pending" | "passed" | "failed";
         /**
          * RetryableError
          * @enum {string}
@@ -2104,6 +2483,16 @@ export interface components {
             /** Variable */
             variable: string;
         };
+        /** RunContent */
+        RunContent: {
+            /**
+             * Messages
+             * @description The first request, as the model got it.
+             */
+            messages: components["schemas"]["RunMessage"][];
+            /** Output */
+            output: string | null;
+        };
         /**
          * RunEventLine
          * @description One line of the response.
@@ -2116,7 +2505,7 @@ export interface components {
              * @description Earlier turns, oldest first.
              * @default []
              */
-            history: components["schemas"]["Turn"][];
+            history: components["schemas"]["tyrantera__harness__runtime__prepare__Turn"][];
             /**
              * Revision
              * @description Null runs the latest.
@@ -2130,6 +2519,16 @@ export interface components {
             values: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /** RunMessage */
+        RunMessage: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "system" | "user" | "assistant" | "tool";
+            /** Text */
+            text: string;
         };
         /** RunOut */
         RunOut: {
@@ -2175,6 +2574,13 @@ export interface components {
             /** Steps */
             steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
         };
+        /** RunPage */
+        RunPage: {
+            /** Items */
+            items: components["schemas"]["RunOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /**
          * RunState
          * @enum {string}
@@ -2209,6 +2615,37 @@ export interface components {
          * @enum {string}
          */
         SourceStatus: "included" | "trimmed" | "dropped" | "refused" | "empty";
+        /** Span */
+        Span: {
+            /** Detail */
+            detail: string;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "run" | "context" | "routing" | "model" | "tool" | "approval" | "call" | "check" | "policy";
+            /**
+             * Name
+             * @description The tool or policy it is about.
+             */
+            name?: string | null;
+            /**
+             * Parent
+             * @description Null only for the run itself, which comes first.
+             */
+            parent: number | null;
+            /** Start Ms */
+            start_ms: number;
+        };
         /** Stage */
         Stage: {
             /** Id */
@@ -2258,6 +2695,55 @@ export interface components {
              * @constant
              */
             type: "started";
+        };
+        /** Summary */
+        Summary: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /**
+             * Average Tokens
+             * @description Input and output, where the provider counted.
+             */
+            average_tokens: number | null;
+            /** Failed */
+            failed: number;
+            /**
+             * P95 Duration Ms
+             * @description At least 95% of cases took this long or less. Under 20 cases, the slowest.
+             */
+            p95_duration_ms: number | null;
+            /**
+             * Pass Rate
+             * @description Of the cases that ran. Null when none did.
+             */
+            pass_rate: number | null;
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+        };
+        /** TextCheck */
+        TextCheck: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "contains" | "equals" | "not_contains";
+            /**
+             * Text
+             * @description Upper and lower case count as the same, except in `equals`.
+             */
+            text: string;
+        };
+        /** TimeCheck */
+        TimeCheck: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "max_duration";
+            /** Ms */
+            ms: number;
         };
         /** Tool */
         "Tool-Input": {
@@ -2398,6 +2884,16 @@ export interface components {
              */
             type: "tool_call";
         };
+        /** ToolCheck */
+        ToolCheck: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tool_not_used" | "tool_used";
+            /** Tool */
+            tool: string;
+        };
         /**
          * ToolEvent
          * @description How a call ended. Stored, so it names the tool and never quotes what was sent or returned.
@@ -2492,8 +2988,16 @@ export interface components {
              */
             items: components["schemas"]["Tool-Output"][];
         };
+        /** TraceOut */
+        TraceOut: {
+            /** @description Null unless the harness stores prompts and responses. */
+            content: components["schemas"]["RunContent"] | null;
+            run: components["schemas"]["RunOut"];
+            /** Spans */
+            spans: components["schemas"]["Span"][];
+        };
         /** Turn */
-        Turn: {
+        "Turn-Output": {
             /**
              * Role
              * @enum {string}
@@ -2501,6 +3005,63 @@ export interface components {
             role: "user" | "assistant";
             /** Text */
             text: string;
+        };
+        /**
+         * Usage
+         * @description Times are of completed runs only. Tokens are those the provider counted.
+         */
+        Usage: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /**
+             * Blocked
+             * @description Runs that a guardrail stopped.
+             */
+            blocked: number;
+            /** Completed */
+            completed: number;
+            /**
+             * Days
+             * @description Every day of the period, in UTC, oldest first.
+             */
+            days: components["schemas"]["UsageDay"][];
+            /** Input Tokens */
+            input_tokens: number;
+            /**
+             * Models
+             * @description By the model that was asked last.
+             */
+            models: components["schemas"]["ModelUsage"][];
+            /** Output Tokens */
+            output_tokens: number;
+            /** P95 Duration Ms */
+            p95_duration_ms: number | null;
+            /** Runs */
+            runs: number;
+            /**
+             * With Fallback
+             * @description Runs that moved on to another model.
+             */
+            with_fallback: number;
+            /**
+             * With Retry
+             * @description Runs that tried a call again.
+             */
+            with_retry: number;
+            /** With Tools */
+            with_tools: number;
+        };
+        /** UsageDay */
+        UsageDay: {
+            /** Completed */
+            completed: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Unsuccessful */
+            unsuccessful: number;
         };
         /** ValidationOut */
         ValidationOut: {
@@ -2595,6 +3156,49 @@ export interface components {
             /** Permissions */
             permissions: components["schemas"]["Permission"][];
             role: components["schemas"]["Role"];
+        };
+        /** Comparison */
+        tyrantera__harness__api__Comparison: {
+            /** After */
+            after: number;
+            /** Before */
+            before: number;
+            /** Changes */
+            changes: components["schemas"]["Change"][];
+        };
+        /** Turn */
+        tyrantera__harness__domain__evaluation__Turn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
+        };
+        /** Comparison */
+        tyrantera__harness__evaluation_api__Comparison: {
+            baseline: components["schemas"]["EvaluationSummary"];
+            /** Improved */
+            improved: number;
+            /**
+             * Not Comparable
+             * @description Cases that are new, were edited or did not run.
+             */
+            not_comparable: number;
+            /** Regressed */
+            regressed: number;
+            summary: components["schemas"]["Summary"];
+        };
+        /** Turn */
+        tyrantera__harness__runtime__prepare__Turn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
         };
     };
     responses: never;
@@ -3262,6 +3866,150 @@ export interface operations {
             };
         };
     };
+    list_cases_v1_workspaces__workspace_id__harnesses__harness_id__cases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_cases_v1_workspaces__workspace_id__harnesses__harness_id__cases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CasesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_case_v1_workspaces__workspace_id__harnesses__harness_id__cases__case_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                case_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseContent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_case_v1_workspaces__workspace_id__harnesses__harness_id__cases__case_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                case_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     compare_revisions_v1_workspaces__workspace_id__harnesses__harness_id__compare_get: {
         parameters: {
             query: {
@@ -3285,7 +4033,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Comparison"];
+                    "application/json": components["schemas"]["tyrantera__harness__api__Comparison"];
                 };
             };
             /** @description The request was refused */
@@ -3325,6 +4073,151 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HarnessOut"];
                 };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_evaluations_v1_workspaces__workspace_id__harnesses__harness_id__evaluations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationSummary"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationSummary"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations__evaluation_id__get: {
+        parameters: {
+            query?: {
+                /** @description Another evaluation of this harness to compare with. */
+                baseline?: string | null;
+            };
+            header?: never;
+            path: {
+                harness_id: string;
+                evaluation_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations__evaluation_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                evaluation_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request was refused */
             "4XX": {
@@ -3451,6 +4344,10 @@ export interface operations {
     list_runs_v1_workspaces__workspace_id__harnesses__harness_id__runs_get: {
         parameters: {
             query?: {
+                outcome?: ("completed" | "unsuccessful") | null;
+                revision?: number | null;
+                model?: string | null;
+                cursor?: string | null;
                 limit?: number;
             };
             header?: never;
@@ -3470,7 +4367,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunOut"][];
+                    "application/json": components["schemas"]["RunPage"];
                 };
             };
             /** @description The request was refused */
@@ -3509,6 +4406,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunEventLine"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_trace_v1_workspaces__workspace_id__harnesses__harness_id__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                run_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceOut"];
                 };
             };
             /** @description The request was refused */
@@ -3582,6 +4514,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HarnessOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_usage_v1_workspaces__workspace_id__harnesses__harness_id__usage_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
                 };
             };
             /** @description The request was refused */

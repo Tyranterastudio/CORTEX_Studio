@@ -22,8 +22,14 @@ export type Role = Schemas["Role"];
 export type Member = Schemas["MemberOut"];
 export type LocalModels = Schemas["LocalModels"];
 export type Run = Schemas["RunOut"];
+export type Trace = Schemas["TraceOut"];
+export type Usage = Schemas["Usage"];
 export type RunInput = Schemas["RunIn"];
 export type RunEvent = Schemas["RunEventLine"];
+export type TestCase = Schemas["CaseOut"];
+export type CaseContent = Schemas["CaseContent"];
+export type Evaluation = Schemas["EvaluationOut"];
+export type EvaluationSummary = Schemas["EvaluationSummary"];
 export type AuditEvent = Schemas["AuditEventOut"];
 
 export class ApiError extends Error {

@@ -92,7 +92,7 @@ async def run(ada: Api, cfg: dict, **body) -> tuple[list[dict], dict]:
     assert response.status_code == 200, response.text
     events = [json.loads(line) for line in response.text.splitlines()]
     assert events[-1]["type"] == "result"
-    listed = (await ada.http.get(f"{ada.ws}/harnesses/{harness['id']}/runs")).json()
+    listed = (await ada.http.get(f"{ada.ws}/harnesses/{harness['id']}/runs")).json()["items"]
     assert listed == [events[-1]["run"]]
     return events, events[-1]
 
@@ -222,7 +222,7 @@ async def test_leaving_stops_the_model_and_is_recorded(
     request.cancel()
     await asyncio.gather(request, return_exceptions=True)
     for _ in range(300):
-        runs = (await ada.http.get(url)).json()
+        runs = (await ada.http.get(url)).json()["items"]
         if runs:
             break
         await asyncio.sleep(0.01)
@@ -399,4 +399,4 @@ async def test_runs_past_their_retention_are_deleted(
         )
         await session.commit()
     await ada.http.post(url, json=body)
-    assert len((await ada.http.get(url)).json()) == 1
+    assert len((await ada.http.get(url)).json()["items"]) == 1

@@ -1,0 +1,221 @@
+"""Reading what runs did: one at a time as a trace, or added up as usage."""
+
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import ColumnElement, Date, cast, func, select, tuple_
+from sqlalchemy.dialects.postgresql import JSONPATH
+from sqlalchemy.orm import undefer
+
+from tyrantera.core.db import SessionDep
+from tyrantera.core.errors import NotFound
+from tyrantera.core.pagination import decode_cursor, encode_cursor
+from tyrantera.harness import service
+from tyrantera.harness.models import HarnessRun
+from tyrantera.harness.runtime.engine import RunState
+from tyrantera.harness.runtime.runner import RunContent, RunOut
+from tyrantera.harness.runtime.trace import Span, spans
+from tyrantera.identity.access import Access, Permission, require
+
+router = APIRouter(prefix="/v1/workspaces/{workspace_id}/harnesses/{harness_id}", tags=["traces"])
+
+CanRead = Annotated[Access, Depends(require(Permission.harness_read))]
+
+
+class RunPage(BaseModel):
+    items: list[RunOut]
+    next_cursor: str | None
+
+
+class TraceOut(BaseModel):
+    run: RunOut
+    spans: list[Span]
+    content: RunContent | None = Field(
+        description="Null unless the harness stores prompts and responses."
+    )
+
+
+class UsageDay(BaseModel):
+    day: date
+    completed: int
+    unsuccessful: int
+
+
+class ModelUsage(BaseModel):
+    model: str
+    runs: int
+    completed: int
+    average_duration_ms: int | None
+    tokens: int
+
+
+class Usage(BaseModel):
+    """Times are of completed runs only. Tokens are those the provider counted."""
+
+    runs: int
+    completed: int
+    average_duration_ms: int | None
+    p95_duration_ms: int | None
+    input_tokens: int
+    output_tokens: int
+    with_fallback: int = Field(description="Runs that moved on to another model.")
+    with_retry: int = Field(description="Runs that tried a call again.")
+    with_tools: int
+    blocked: int = Field(description="Runs that a guardrail stopped.")
+    days: list[UsageDay] = Field(description="Every day of the period, in UTC, oldest first.")
+    models: list[ModelUsage] = Field(description="By the model that was asked last.")
+
+
+@router.get("/runs")
+async def list_runs(
+    harness_id: uuid.UUID,
+    access: CanRead,
+    session: SessionDep,
+    outcome: Literal["completed", "unsuccessful"] | None = None,
+    revision: Annotated[int | None, Query(ge=1, le=2_147_483_647)] = None,
+    model: Annotated[str | None, Query(max_length=200)] = None,
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> RunPage:
+    """The latest runs, newest first."""
+    harness = await service.get(session, access, harness_id)
+    query = (
+        select(HarnessRun)
+        .where(HarnessRun.harness_id == harness.id)
+        .order_by(HarnessRun.started_at.desc(), HarnessRun.id.desc())
+        .limit(limit + 1)
+    )
+    if outcome == "completed":
+        query = query.where(HarnessRun.status == RunState.completed)
+    elif outcome == "unsuccessful":
+        query = query.where(HarnessRun.status != RunState.completed)
+    if revision is not None:
+        query = query.where(HarnessRun.revision == revision)
+    if model is not None:
+        query = query.where(HarnessRun.model == model)
+    if cursor:
+        query = query.where(tuple_(HarnessRun.started_at, HarnessRun.id) < decode_cursor(cursor))
+    rows = list(await session.scalars(query))
+    items = [RunOut.build(run) for run in rows[:limit]]
+    more = len(rows) > limit
+    return RunPage(
+        items=items,
+        next_cursor=encode_cursor(items[-1].started_at, items[-1].id) if more else None,
+    )
+
+
+@router.get("/runs/{run_id}")
+async def get_trace(
+    harness_id: uuid.UUID, run_id: uuid.UUID, access: CanRead, session: SessionDep
+) -> TraceOut:
+    harness = await service.get(session, access, harness_id)
+    row = await session.scalar(
+        select(HarnessRun)
+        .where(HarnessRun.id == run_id, HarnessRun.harness_id == harness.id)
+        .options(undefer(HarnessRun.content))
+    )
+    if row is None:
+        raise NotFound("Run not found. Runs are removed after the harness's retention time.")
+    run = RunOut.build(row)
+    return TraceOut(
+        run=run,
+        spans=spans(run.steps, run.duration_ms),
+        content=RunContent.model_validate(row.content) if row.content else None,
+    )
+
+
+def _has_step(path: str) -> ColumnElement[int]:
+    """How many runs have a step that matches a JSON path filter."""
+    matching = cast(f"$[*] ? ({path})", JSONPATH)
+    return func.count().filter(func.jsonb_path_exists(HarnessRun.steps, matching))
+
+
+@router.get("/usage")
+async def get_usage(
+    harness_id: uuid.UUID,
+    access: CanRead,
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> Usage:
+    """What the runs of the last days add up to. Evaluations are not counted."""
+    harness = await service.get(session, access, harness_id)
+    today = datetime.now(UTC).date()
+    first = today - timedelta(days=days - 1)
+    within = (
+        HarnessRun.harness_id == harness.id,
+        HarnessRun.started_at >= datetime(first.year, first.month, first.day, tzinfo=UTC),
+    )
+    done = HarnessRun.status == RunState.completed
+    completed = func.count().filter(done)
+    average = func.avg(HarnessRun.duration_ms).filter(done)
+    tokens_in = func.coalesce(func.sum(HarnessRun.input_tokens), 0)
+    tokens_out = func.coalesce(func.sum(HarnessRun.output_tokens), 0)
+
+    totals = (
+        await session.execute(
+            select(
+                func.count().label("runs"),
+                completed.label("completed"),
+                average.label("average"),
+                func.percentile_disc(0.95)
+                .within_group(HarnessRun.duration_ms)
+                .filter(done)
+                .label("p95"),
+                tokens_in.label("input"),
+                tokens_out.label("output"),
+                _has_step('@.type == "failure" && @.then == "fallback"').label("fallback"),
+                _has_step('@.type == "failure" && @.then == "retry"').label("retry"),
+                _has_step('@.type == "tool"').label("tools"),
+                func.count().filter(HarnessRun.error_code == "policy_blocked").label("blocked"),
+            ).where(*within)
+        )
+    ).one()
+    day = cast(func.timezone("UTC", HarnessRun.started_at), Date)
+    by_day = {
+        when: (ok, total - ok)
+        for when, ok, total in await session.execute(
+            select(day, completed, func.count()).where(*within).group_by(day)
+        )
+    }
+    models = await session.execute(
+        select(HarnessRun.model, func.count(), completed, average, tokens_in + tokens_out)
+        .where(*within, HarnessRun.model.is_not(None))
+        .group_by(HarnessRun.model)
+        .order_by(func.count().desc(), HarnessRun.model)
+        .limit(20)
+    )
+    period = [first + timedelta(days=n) for n in range(days)]
+    return Usage(
+        runs=totals.runs,
+        completed=totals.completed,
+        average_duration_ms=_whole(totals.average),
+        p95_duration_ms=totals.p95,
+        input_tokens=totals.input,
+        output_tokens=totals.output,
+        with_fallback=totals.fallback,
+        with_retry=totals.retry,
+        with_tools=totals.tools,
+        blocked=totals.blocked,
+        days=[
+            UsageDay(day=when, completed=ok, unsuccessful=bad)
+            for when in period
+            for ok, bad in [by_day.get(when, (0, 0))]
+        ],
+        models=[
+            ModelUsage(
+                model=name,
+                runs=runs,
+                completed=ok,
+                average_duration_ms=_whole(mean),
+                tokens=tokens,
+            )
+            for name, runs, ok, mean, tokens in models
+        ],
+    )
+
+
+def _whole(value: object) -> int | None:
+    return None if value is None else round(float(str(value)))

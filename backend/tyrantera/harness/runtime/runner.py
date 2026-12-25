@@ -14,14 +14,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tyrantera.core.db import storable
 from tyrantera.core.errors import NotFound, TooManyRequests
-from tyrantera.harness.domain.config import HarnessConfig, ModelBinding
+from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBinding
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.models import HarnessRun
 from tyrantera.harness.runtime.engine import (
     DeltaEvent,
     Engine,
     FailureEvent,
+    Outcome,
     ResetEvent,
     RunState,
     StageEvent,
@@ -87,6 +89,18 @@ RunEvent = (
     | ResetEvent
     | ResultEvent
 )
+
+
+class RunMessage(BaseModel):
+    role: Literal["system", "user", "assistant", "tool"]
+    text: str
+
+
+class RunContent(BaseModel):
+    messages: list[RunMessage] = Field(description="The first request, as the model got it.")
+    output: str | None
+
+
 APPROVAL_SECONDS = 600
 
 
@@ -251,6 +265,7 @@ class Runner:
             error_code=out.error_code,
             error_message=out.error_message,
             steps=[s.model_dump(mode="json") for s in out.steps],
+            content=_content(request, out),
             started_at=started,
         )
         result = RunOut.build(run)
@@ -285,3 +300,16 @@ class Runner:
             logger.exception("run could not be recorded")
             return False
         return True
+
+
+def _content(request: RunRequest, out: Outcome) -> JsonObject | None:
+    """What to store, if the harness wants it. Text a policy blocked is never kept."""
+    if not request.config.observability.capture_content or out.error_code == "policy_blocked":
+        return None
+    content = RunContent(
+        messages=[
+            RunMessage(role=m.role, text=storable(m.text)) for m in request.prepared.messages
+        ],
+        output=None if out.output is None else storable(out.output),
+    )
+    return content.model_dump(mode="json")
