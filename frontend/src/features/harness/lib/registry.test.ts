@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HarnessConfig, ModelSpec } from "@/api/client";
-import { compactTokens, shownParameters, usd } from "./registry";
+import { compactTokens, costLabel, shownParameters, usd } from "./registry";
 import { parseTestValues } from "./testValues";
 
 const parameters: HarnessConfig["models"]["bindings"][number]["parameters"] = {
@@ -47,4 +47,8 @@ it("parses test values by type and drops sensitive or unknown names", () => {
   );
   expect(values).toEqual({ count: 3, user_message: "12" });
   expect(Object.keys(problems)).toEqual(["bad"]);
+});
+
+it("an unknown cost is not shown as free", () => {
+  expect([null, 0, 0.008].map(costLabel)).toEqual(["Not known", "Free, on your machine", "About $0.0080"]);
 });

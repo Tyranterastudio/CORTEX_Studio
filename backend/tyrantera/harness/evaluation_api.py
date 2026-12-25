@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tyrantera.audit import service as audit
+from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
@@ -93,6 +94,7 @@ class ResultOut(BaseModel):
     model: str | None
     input_tokens: int | None
     output_tokens: int | None
+    cost_usd: float | None
     duration_ms: int | None
     steps: list[Step]
 
@@ -250,7 +252,12 @@ async def delete_case(
 
 @router.post("/evaluations", status_code=202)
 async def start_evaluation(
-    harness_id: uuid.UUID, body: EvaluationIn, access: CanRun, session: SessionDep, request: Request
+    harness_id: uuid.UUID,
+    body: EvaluationIn,
+    access: CanRun,
+    session: SessionDep,
+    settings: SettingsDep,
+    request: Request,
 ) -> EvaluationSummary:
     """Run a saved revision against every test case, in the background.
 
@@ -262,7 +269,7 @@ async def start_evaluation(
     errors = [i for i in validate(config) if i.severity == Severity.error]
     if blocked := errors or run_blockers(config):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
-    await require_credentials(session, harness.workspace_id, config)
+    await require_credentials(session, harness.workspace_id, config, settings.anthropic_url)
     cases = await _cases(session, harness)
     if not cases:
         raise Conflict("Add a test case first.", code="no_cases")
@@ -415,6 +422,7 @@ def _scored(rows: list[EvaluationResult]) -> list[Scored]:
             duration_ms=r.duration_ms,
             input_tokens=r.input_tokens,
             output_tokens=r.output_tokens,
+            cost_usd=r.cost_usd,
         )
         for r in rows
     ]

@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
+from tyrantera.harness.domain.config import JsonObject
 from tyrantera.harness.runtime.provider import (
     Delta,
     FailureKind,
@@ -60,6 +61,10 @@ class Ollama:
                 )
                 for m in found
             ]
+
+    def holds_to(self, schema: JsonObject, *, with_tools: bool) -> bool:
+        # A model held to a schema here cannot ask for a tool.
+        return not with_tools
 
     async def stream(self, request: ModelRequest) -> AsyncGenerator[Delta | ToolCall | Finished]:
         async with self._errors():

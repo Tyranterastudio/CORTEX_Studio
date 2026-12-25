@@ -199,6 +199,7 @@ class Scored:
     duration_ms: int | None
     input_tokens: int | None
     output_tokens: int | None
+    cost_usd: float | None = None
 
 
 class Summary(BaseModel):
@@ -211,6 +212,9 @@ class Summary(BaseModel):
         description="At least 95% of cases took this long or less. Under 20 cases, the slowest."
     )
     average_tokens: int | None = Field(description="Input and output, where the provider counted.")
+    average_cost_usd: float | None = Field(
+        description="Estimated from list prices. Null unless every case that ran has a cost."
+    )
 
 
 class CaseChange(StrEnum):
@@ -239,6 +243,7 @@ def summarise(results: Sequence[Scored]) -> Summary:
         for r in ran
         if r.input_tokens is not None and r.output_tokens is not None
     ]
+    costs = [r.cost_usd for r in ran if r.cost_usd is not None]
     return Summary(
         total=len(results),
         passed=passed,
@@ -247,6 +252,7 @@ def summarise(results: Sequence[Scored]) -> Summary:
         average_duration_ms=round(sum(durations) / len(durations)) if durations else None,
         p95_duration_ms=durations[math.ceil(0.95 * len(durations)) - 1] if durations else None,
         average_tokens=round(sum(tokens) / len(tokens)) if tokens else None,
+        average_cost_usd=sum(costs) / len(costs) if costs and len(costs) == len(ran) else None,
     )
 
 

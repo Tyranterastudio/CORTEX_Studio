@@ -1,7 +1,9 @@
-"""API keys that tools send. A key is tied to one server and decrypted only to call it."""
+"""API keys for tools and models. A key is tied to one server and decrypted only to call it."""
 
 import json
 import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass
 
 import httpx
 from sqlalchemy import select
@@ -10,10 +12,11 @@ from sqlalchemy.orm import undefer
 
 from tyrantera.core.errors import Invalid
 from tyrantera.core.vault import CannotOpen, Sealed, Vault
-from tyrantera.harness.domain.config import HarnessConfig, HttpHandler, Module
+from tyrantera.harness.domain.config import HarnessConfig, Module, Provider
 from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.models import Credential
 from tyrantera.harness.runtime.http_tool import Sign, Signature, ToolError, origin_of
+from tyrantera.harness.runtime.prepare import reachable
 
 
 def _bound_to(row: Credential) -> bytes:
@@ -50,62 +53,92 @@ def signer(
                 .options(undefer(Credential.sealed))
             )
         if row is None:
-            raise ToolError("The API key for this tool is no longer stored.")
+            raise ToolError(f"The API key “{name}” is no longer stored.")
         if row.origin != origin:
-            raise ToolError("The API key for this tool belongs to another server.")
+            raise ToolError(f"The API key “{name}” belongs to another server.")
         try:
             if vault is None:
                 raise CannotOpen
             secret = await _open(vault, row)
         except CannotOpen:
-            raise ToolError("The API key for this tool cannot be read. Enter it again.") from None
+            raise ToolError(f"The API key “{name}” cannot be read. Enter it again.") from None
         return Signature(row.header, row.scheme, secret)
 
     return sign
 
 
-def _origin(handler: HttpHandler) -> str | None:
+def _origin(url: str) -> str | None:
     try:
-        return origin_of(httpx.URL(handler.url))
+        return origin_of(httpx.URL(url))
     except httpx.InvalidURL:
         return None
 
 
+@dataclass(frozen=True)
+class _Use:
+    module: Module
+    path: str
+    name: str
+    credential: str
+    origin: str | None
+
+
+def _tool_uses(config: HarnessConfig, only: str | None = None) -> Iterator[_Use]:
+    for index, tool in enumerate(config.tools.items):
+        if only is not None and tool.name != only:
+            continue
+        if tool.enabled and tool.handler and tool.handler.credential:
+            yield _Use(
+                Module.tools,
+                f"tools.items[{index}].handler.credential",
+                tool.name,
+                tool.handler.credential,
+                _origin(tool.handler.url),
+            )
+
+
+def _model_uses(config: HarnessConfig, anthropic_url: str) -> Iterator[_Use]:
+    for index, binding in enumerate(reachable(config)):
+        if binding.provider == Provider.anthropic and binding.credential:
+            path = f"models.bindings[{index}].credential"
+            origin = _origin(anthropic_url)
+            yield _Use(Module.models, path, binding.id, binding.credential, origin)
+
+
 async def require_credentials(
-    session: AsyncSession,
-    workspace_id: uuid.UUID,
-    config: HarnessConfig,
-    *,
-    only: str | None = None,
+    session: AsyncSession, workspace_id: uuid.UUID, config: HarnessConfig, anthropic_url: str
 ) -> None:
-    """Refuse to start when a tool, or the one named by `only`, cannot use the key it names."""
-    needed = [
-        (index, tool.name, tool.handler)
-        for index, tool in enumerate(config.tools.items)
-        if (only is None or tool.name == only)
-        and tool.enabled
-        and tool.handler
-        and tool.handler.credential
-    ]
-    if not needed:
+    """Refuse to start when a model or a tool cannot use the key it names."""
+    uses = [*_model_uses(config, anthropic_url), *_tool_uses(config)]
+    await _require(session, workspace_id, uses)
+
+
+async def require_tool_credential(
+    session: AsyncSession, workspace_id: uuid.UUID, config: HarnessConfig, tool: str
+) -> None:
+    await _require(session, workspace_id, list(_tool_uses(config, tool)))
+
+
+async def _require(session: AsyncSession, workspace_id: uuid.UUID, uses: list[_Use]) -> None:
+    if not uses:
         return
     rows = await session.execute(
         select(Credential.name, Credential.origin).where(Credential.workspace_id == workspace_id)
     )
     origins = {name: origin for name, origin in rows}
     problems = []
-    for index, tool_name, handler in needed:
-        key = handler.credential or ""
+    for use in uses:
+        key = use.credential
         if key not in origins:
-            message = f"“{tool_name}” uses the API key “{key}”, which this workspace does not have."
-        elif origins[key] != _origin(handler):
-            message = f"“{tool_name}” cannot use “{key}”, which is only for {origins[key]}."
+            message = f"“{use.name}” uses the API key “{key}”, which this workspace does not have."
+        elif origins[key] != use.origin:
+            message = f"“{use.name}” cannot use “{key}”, which is only for {origins[key]}."
         else:
             continue
         problems.append(
             Issue(
-                module=Module.tools,
-                path=f"tools.items[{index}].handler.credential",
+                module=use.module,
+                path=use.path,
                 severity=Severity.error,
                 code="credential_not_usable",
                 message=message,

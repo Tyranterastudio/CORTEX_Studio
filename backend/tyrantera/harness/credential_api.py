@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tyrantera.audit import service as audit
+from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.core.vault import Vault
@@ -70,6 +71,9 @@ class CredentialOut(BaseModel):
 
 class CredentialList(BaseModel):
     can_store: bool = Field(description="Whether this server has a key to encrypt with.")
+    anthropic_origin: str | None = Field(
+        description="The server a key for Claude models is for. Null when they are turned off."
+    )
     items: list[CredentialOut]
 
 
@@ -122,11 +126,12 @@ async def _find(session: AsyncSession, access: Access, name: str) -> Credential:
 
 async def _users(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, list[str]]:
     """Harness names by the credential they use."""
-    named = func.jsonb_path_query_array(
-        HarnessRevision.config, cast("$.tools.items[*].handler.credential", JSONPATH)
-    )
+    named = [
+        func.jsonb_path_query_array(HarnessRevision.config, cast(path, JSONPATH))
+        for path in ("$.tools.items[*].handler.credential", "$.models.bindings[*].credential")
+    ]
     rows = await session.execute(
-        select(Harness.name, named)
+        select(Harness.name, *named)
         .join(
             HarnessRevision,
             (HarnessRevision.harness_id == Harness.id)
@@ -136,8 +141,8 @@ async def _users(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, li
         .order_by(Harness.name)
     )
     users: dict[str, list[str]] = {}
-    for harness, credentials in rows:
-        for credential in {c for c in credentials if c is not None}:
+    for harness, by_tools, by_models in rows:
+        for credential in {c for c in [*by_tools, *by_models] if c is not None}:
             users.setdefault(credential, []).append(harness)
     return users
 
@@ -156,7 +161,7 @@ def _out(row: Credential, vault: Vault | None, used_by: list[str]) -> Credential
 
 @router.get("")
 async def list_credentials(
-    access: CanRead, session: SessionDep, request: Request
+    access: CanRead, session: SessionDep, settings: SettingsDep, request: Request
 ) -> CredentialList:
     """What is stored and what uses it. The keys themselves are never returned."""
     vault: Vault | None = request.app.state.vault
@@ -168,6 +173,9 @@ async def list_credentials(
     users = await _users(session, access.workspace.id)
     return CredentialList(
         can_store=vault is not None,
+        anthropic_origin=(
+            origin_of(httpx.URL(settings.anthropic_url)) if settings.anthropic_url else None
+        ),
         items=[_out(row, vault, users.get(row.name, [])) for row in rows],
     )
 

@@ -1262,6 +1262,11 @@ export interface components {
         /** CredentialList */
         CredentialList: {
             /**
+             * Anthropic Origin
+             * @description The server a key for Claude models is for. Null when they are turned off.
+             */
+            anthropic_origin: string | null;
+            /**
              * Can Store
              * @description Whether this server has a key to encrypt with.
              */
@@ -2008,6 +2013,11 @@ export interface components {
         /** ModelBinding */
         "ModelBinding-Input": {
             /**
+             * Credential
+             * @description The stored API key to call it with. Not for local models.
+             */
+            credential?: string | null;
+            /**
              * Id
              * @description Local name that routes and fallbacks refer to.
              */
@@ -2019,6 +2029,11 @@ export interface components {
         };
         /** ModelBinding */
         "ModelBinding-Output": {
+            /**
+             * Credential
+             * @description The stored API key to call it with. Not for local models.
+             */
+            credential: string | null;
             /**
              * Id
              * @description Local name that routes and fallbacks refer to.
@@ -2105,6 +2120,12 @@ export interface components {
         /** ModelSpec */
         ModelSpec: {
             /**
+             * Adaptive Thinking
+             * @description Whether the model decides for itself when to think.
+             * @default false
+             */
+            adaptive_thinking: boolean;
+            /**
              * Aliases
              * @default []
              */
@@ -2153,6 +2174,8 @@ export interface components {
             average_duration_ms: number | null;
             /** Completed */
             completed: number;
+            /** Cost Usd */
+            cost_usd: number | null;
             /** Model */
             model: string;
             /** Runs */
@@ -2515,6 +2538,8 @@ export interface components {
             change: components["schemas"]["CaseChange"] | null;
             /** Checks */
             checks: components["schemas"]["CheckResult"][];
+            /** Cost Usd */
+            cost_usd: number | null;
             /** Duration Ms */
             duration_ms: number | null;
             /**
@@ -2664,6 +2689,11 @@ export interface components {
         };
         /** RunOut */
         RunOut: {
+            /**
+             * Cost Usd
+             * @description Estimated from the tokens and list prices, not what was billed. A call that broke off is not in it. Null when a price or a count is not known.
+             */
+            cost_usd: number | null;
             /**
              * Cut Off
              * @description The model reached the output limit.
@@ -2839,6 +2869,11 @@ export interface components {
         };
         /** Summary */
         Summary: {
+            /**
+             * Average Cost Usd
+             * @description Estimated from list prices. Null unless every case that ran has a cost.
+             */
+            average_cost_usd: number | null;
             /** Average Duration Ms */
             average_duration_ms: number | null;
             /**
@@ -3162,6 +3197,11 @@ export interface components {
             /** Completed */
             completed: number;
             /**
+             * Cost Usd
+             * @description Estimated from list prices. Null when no run has a known cost.
+             */
+            cost_usd: number | null;
+            /**
              * Days
              * @description Every day of the period, in UTC, oldest first.
              */
@@ -3191,6 +3231,11 @@ export interface components {
             with_retry: number;
             /** With Tools */
             with_tools: number;
+            /**
+             * Without Cost
+             * @description Runs that used tokens at a price that is not known.
+             */
+            without_cost: number;
         };
         /** UsageDay */
         UsageDay: {

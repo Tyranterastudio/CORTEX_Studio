@@ -19,6 +19,9 @@ class FailureKind(StrEnum):
     model_missing = "model_missing"
     request_refused = "request_refused"
     context_overflow = "context_overflow"
+    key_not_usable = "key_not_usable"
+    declined = "declined"
+    output_limit = "output_limit"
 
 
 class ProviderError(Exception):
@@ -49,6 +52,18 @@ class ToolSpec:
 
 
 @dataclass(frozen=True)
+class Replay:
+    """A response in the provider's own form, for sending back to the model that wrote it.
+
+    Some providers sign parts of a response and refuse it when it comes back changed. It is only
+    valid for the same binding, whose requests hold everything that came before it.
+    """
+
+    binding: str
+    content: object
+
+
+@dataclass(frozen=True)
 class Message:
     role: Literal["system", "user", "assistant", "tool"]
     text: str
@@ -56,6 +71,10 @@ class Message:
     calls: tuple[ToolCall, ...] = ()
     # Set on a tool message: which tool this is the answer of.
     tool: str | None = None
+    # Set on a tool message whose call was refused, declined or did not work.
+    failed: bool = False
+    # Set on an assistant message whose provider wants it back unchanged.
+    replay: Replay | None = None
 
 
 @dataclass(frozen=True)
@@ -81,9 +100,14 @@ class Finished:
     input_tokens: int | None
     output_tokens: int | None
     cut_off: bool
+    replay: Replay | None = None
 
 
 class Provider(Protocol):
+    def holds_to(self, schema: JsonObject, *, with_tools: bool) -> bool:
+        """Whether it can make a model answer in this shape. If not, the model is only told it."""
+        ...
+
     def stream(self, request: ModelRequest) -> AsyncGenerator[Delta | ToolCall | Finished]:
         """Yield text and tool calls as they arrive, then one `Finished`. Raises `ProviderError`."""
         ...

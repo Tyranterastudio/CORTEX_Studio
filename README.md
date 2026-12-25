@@ -5,8 +5,8 @@ where you engineer the control layer around a model: what it sees, how it behave
 what happens when it fails, and how you know it works.
 
 **Status: Phases 2 to 4 of 8, in progress.** You can create, configure, validate, version and compare
-harnesses, with workspaces, roles and an audit log, and run them in the Playground on models
-installed in [Ollama](https://ollama.com). Guardrails that look for
+harnesses, with workspaces, roles and an audit log, and run them in the Playground on Claude models
+or on models installed in [Ollama](https://ollama.com). Guardrails that look for
 specific text are enforced, and models can call HTTP tools. Other providers do not run yet. See the [roadmap](docs/roadmap.md).
 
 ## Run it
@@ -52,6 +52,21 @@ The server finds Ollama at `http://127.0.0.1:11434`. Large models can take longe
 limits: raise the attempt timeout (60 s) under Reliability and the run time (120 s) under Execution
 limits.
 
+## Run a harness on a Claude model
+
+You need an API key from the [Claude Console](https://platform.claude.com), which bills what you use.
+
+1. Let the server [store API keys](#let-the-server-store-api-keys), once.
+2. Under **Settings**, choose **Store a key**, for Claude models.
+3. In the Builder, open **Models and routing**, choose **Anthropic**, a model and your key.
+4. Save, then open **Playground**.
+
+Each run shows an estimated cost, from the tokens the API reported and its list prices. Set a cost
+limit under **Execution limits** to stop a run before a call that could pass it. An evaluation runs
+every test case, so it costs as much as all of them together.
+
+Thinking uses output tokens too. If a run ends before its answer, raise the output limit.
+
 ## Let a model use a tool
 
 Under **Tools**, give a tool a name, a description, its inputs and an HTTP address, then save. The
@@ -61,7 +76,9 @@ Playground can call it alone under **Test a tool**. Use a model that supports to
 The server refuses to call private addresses, including your own machine. To allow one, name it in
 `backend/.env` and restart: `TYR_TOOL_PRIVATE_HOSTS=["localhost:3000"]`.
 
-### Tools that need an API key
+A tool that needs an API key uses one stored under **Settings**, chosen in the tool.
+
+## Let the server store API keys
 
 Keys are stored encrypted, so the server first needs a key of its own to encrypt with. Once:
 
@@ -70,7 +87,7 @@ Keys are stored encrypted, so the server first needs a key of its own to encrypt
    next to `compose.yaml` instead.
 3. Restart the server.
 
-Then store the API key under **Settings** and choose it in the tool. Each key belongs to one server
+Then store the API keys under **Settings**. Each key belongs to one server
 and is never sent anywhere else. If you lose the server's key, the stored API keys cannot be read and
 have to be entered again.
 
@@ -139,6 +156,7 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_LOGIN_WINDOW_MINUTES` | `15` | Length of that pause |
 | `TYR_MAX_REQUEST_BYTES` | `1000000` | Largest request accepted |
 | `TYR_OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is; empty turns it off |
+| `TYR_ANTHROPIC_URL` | `https://api.anthropic.com` | Where Claude models are called; empty turns them off |
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
 | `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools may call |
 | `TYR_SECRET_KEY` | unset | Encrypts stored API keys; without it none can be stored |

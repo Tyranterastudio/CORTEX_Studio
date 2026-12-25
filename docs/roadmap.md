@@ -9,9 +9,9 @@ is tested, not when its screens exist.
 | 1. Foundation | Create, edit, save and retrieve harness configurations | Done |
 | 2. Builder | Complete, validated configuration experience | In progress; see below |
 | 3. Runtime | Real harness execution | In progress; see below |
-| 4. Playground | End-to-end testing of a harness | First version, for Ollama models |
+| 4. Playground | End-to-end testing of a harness | First version, for Claude and Ollama models |
 | 5. Evaluation | Repeatable quality measurement | In progress; see below |
-| 6. Observability | Trace explorer and analytics | First version, per harness; costs come with priced providers |
+| 6. Observability | Trace explorer and analytics | First version, per harness, with estimated costs |
 | 7. Versions and deployment | Registration, promotion, rollback | Revision history, comparison and restore exist |
 | 8. Hardening | Release candidate | Not started |
 
@@ -39,15 +39,16 @@ is tested, not when its screens exist.
 
 Models call HTTP tools, with input checks, approvals, protection of private networks and encrypted
 API keys.
-Harnesses run on local Ollama models: routing, streaming, retries, fallback, repair of invalid
-output, enforcement of guardrails that look for specific text, time and step limits, cancellation and a history of runs without their content.
+Harnesses run on Claude models with a stored key, and on local Ollama models: routing, streaming, retries, fallback, repair of invalid
+output, enforcement of guardrails that look for specific text, time, step and cost limits, cancellation and a history of runs without their content.
 
 ## Phase 3, next
 
-1. **Hosted providers**, starting with Anthropic, using the encrypted API keys.
-2. **Guardrails that need judgement** by a model or a person.
-3. **Cost caps**, once a provider with prices can run.
-4. **A queue** for runs that must survive a restart. Needs a decision on which one.
+1. **Guardrails that need judgement** by a model or a person.
+2. **Prompt caching** for Claude, which makes long conversations and tool use cheaper.
+3. **Warnings** when a run nears a limit. "Warn at" is stored but does nothing yet.
+4. **Other hosted providers**, each with its own adapter.
+5. **A queue** for runs that must survive a restart. Needs a decision on which one.
 
 ## Phase 5, done so far
 

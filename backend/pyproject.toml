@@ -16,6 +16,8 @@ dependencies = [
   "jsonschema>=4.23",
   "httpx>=0.27",
   "cryptography>=46",
+  "anthropic>=2.25,<3",
+  "httpx2>=2.18,<3",
 ]
 
 [dependency-groups]

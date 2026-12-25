@@ -22,7 +22,7 @@ from tyrantera.harness.domain.prompt import Section, SectionKey, ValueState, ren
 from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.runtime.provider import Message
 
-EXECUTABLE_PROVIDERS = frozenset({Provider.ollama})
+EXECUTABLE_PROVIDERS = frozenset({Provider.ollama, Provider.anthropic})
 _NEEDS_JUDGEMENT = ("prompt_injection", "domain_restriction", "unsupported_claims")
 MAX_PROMPT_CHARACTERS = 1_000_000
 
@@ -58,6 +58,12 @@ def candidates(
     return [chosen], reason
 
 
+def reachable(config: HarnessConfig) -> list[ModelBinding]:
+    """The models a run could get to, which always come first in the list."""
+    single = config.models.strategy == "fixed" and config.output.on_invalid != "fallback_model"
+    return config.models.bindings[: 1 if single else None]
+
+
 def run_blockers(config: HarnessConfig) -> list[Issue]:
     """What this harness asks for that cannot be done yet.
 
@@ -71,14 +77,20 @@ def _blockers(config: HarnessConfig) -> Iterator[Issue]:
     def blocker(module: Module, path: str, code: str, message: str) -> Issue:
         return Issue(module=module, path=path, severity=Severity.error, code=code, message=message)
 
-    single = config.models.strategy == "fixed" and config.output.on_invalid != "fallback_model"
-    for index, binding in enumerate(config.models.bindings[: 1 if single else None]):
+    for index, binding in enumerate(reachable(config)):
         if binding.provider not in EXECUTABLE_PROVIDERS:
             yield blocker(
                 Module.models,
                 f"models.bindings[{index}].provider",
                 "provider_not_executable",
-                f"“{binding.id}” cannot run yet. Only Ollama models can.",
+                f"“{binding.id}” cannot run yet. Only Anthropic and Ollama models can.",
+            )
+        elif binding.provider == Provider.anthropic and binding.credential is None:
+            yield blocker(
+                Module.models,
+                f"models.bindings[{index}].credential",
+                "credential_missing",
+                f"“{binding.id}” needs an API key. Choose one under Models and routing.",
             )
     for index, tool in enumerate(config.tools.items):
         if not tool.enabled:

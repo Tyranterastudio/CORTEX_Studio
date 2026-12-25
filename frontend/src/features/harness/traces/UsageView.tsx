@@ -6,6 +6,7 @@ import { ErrorState, Loading } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
+import { costLabel } from "../lib/registry";
 import { duration } from "../playground/RunTimeline";
 
 const PERIODS = [7, 30, 90];
@@ -47,6 +48,7 @@ export function UsageView() {
                 <Row label="95% took at most" value={time(usage.p95_duration_ms)} />
                 <Row label="Input tokens" value={usage.input_tokens.toLocaleString("en")} />
                 <Row label="Output tokens" value={usage.output_tokens.toLocaleString("en")} />
+                <Row label="Estimated cost" value={costLabel(usage.cost_usd)} />
                 <Row label="Tried a call again" value={plural(usage.with_retry, "run")} />
                 <Row label="Moved to another model" value={plural(usage.with_fallback, "run")} />
                 <Row label="Used a tool" value={plural(usage.with_tools, "run")} />
@@ -58,7 +60,7 @@ export function UsageView() {
                 <table className="measures">
                   <caption>By model</caption>
                   <thead>
-                    <tr><th scope="col">Model</th><th scope="col">Runs</th><th scope="col">Completed</th><th scope="col">Average time</th><th scope="col">Tokens</th></tr>
+                    <tr><th scope="col">Model</th><th scope="col">Runs</th><th scope="col">Completed</th><th scope="col">Average time</th><th scope="col">Tokens</th><th scope="col">Estimated cost</th></tr>
                   </thead>
                   <tbody>
                     {usage.models.map((m) => (
@@ -68,6 +70,7 @@ export function UsageView() {
                         <td>{m.completed.toLocaleString("en")}</td>
                         <td>{time(m.average_duration_ms)}</td>
                         <td>{m.tokens.toLocaleString("en")}</td>
+                        <td>{costLabel(m.cost_usd)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -75,7 +78,9 @@ export function UsageView() {
               </div>
             )}
           </div>
-          <p className="hint">Times are of completed runs. Tokens are what the provider reported.</p>
+          <p className="hint">Times are of completed runs. Tokens are what the provider reported. Costs are estimated from list prices, not what you were billed.
+            {usage.without_cost > 0 && usage.cost_usd !== null && ` ${plural(usage.without_cost, "run")} with no known price ${usage.without_cost === 1 ? "is" : "are"} left out.`}
+          </p>
         </>
       )}
     </>
