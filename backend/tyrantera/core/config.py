@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TYR_", env_file=".env", extra="ignore")
 
     environment: Literal["development", "test", "production"] = "development"
-    database_url: str = "postgresql+psycopg://tyrantera:tyrantera@localhost:5432/tyrantera"
+    database_url: str = "postgresql+psycopg://tyrantera:tyrantera@localhost:15432/tyrantera"
     # Browser origins allowed to make state-changing requests with a session cookie.
     allowed_origins: list[str] = ["http://localhost:5173", "http://localhost:8000"]
     cookie_secure: bool = False

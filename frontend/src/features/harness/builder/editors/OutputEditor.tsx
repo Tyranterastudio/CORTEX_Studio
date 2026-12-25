@@ -1,5 +1,6 @@
 import type { HarnessConfig } from "@/api/client";
-import { JsonField, NumberField, SelectField } from "../fields";
+import { NumberField, SelectField } from "../fields";
+import { SchemaField } from "../SchemaField";
 import { useModule } from "./list";
 
 const STARTER = {
@@ -26,12 +27,10 @@ export function OutputEditor() {
       />
       {value.format === "json" && (
         <>
-          <JsonField
+          <SchemaField
             path="output.json_schema"
-            label="JSON Schema"
+            label="Response schema"
             hint="Draft 2020-12. Remote references are refused."
-            minLines={14}
-            schemaObject
             value={value.json_schema}
             onChange={(schema) => patch({ json_schema: schema as Schema })}
           />

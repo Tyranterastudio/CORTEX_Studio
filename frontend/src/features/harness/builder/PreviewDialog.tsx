@@ -14,6 +14,7 @@ const SECTION_LABELS: Record<Section["key"], string> = {
   system: "System instructions",
   behaviour: "From behaviour settings",
   developer: "Developer instructions",
+  conditional: "Conditional instructions",
   task: "User message",
 };
 
@@ -40,7 +41,7 @@ interface Props {
 /** Shows what the server would send, using test values that are not stored anywhere. */
 export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
   const { config } = useDraft();
-  const { variables, system, developer, task } = config.instructions;
+  const { variables, system, developer, task, conditional } = config.instructions;
   const { values, problems } = useMemo(() => parseTestValues(variables, inputs), [variables, inputs]);
   const request = useDebounced(useMemo(() => ({ config, values }), [config, values]), 250);
   const preview = useQuery({
@@ -51,7 +52,7 @@ export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
     gcTime: 0,
   });
 
-  const templates = `${system}${developer}${task}`;
+  const templates = [system, developer, task, ...conditional.map((c) => c.text)].join("\n");
   const builtin = BUILTIN.filter(([name]) => name === "user_message" || templates.includes(name));
   const problemFor = (name: string) => {
     if (problems[name]) return problems[name];
@@ -98,6 +99,14 @@ export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
                     {states.map((state) => (
                       <li key={state}><mark className={`is-${state}`}>{STATE_LABELS[state]}</mark></li>
                     ))}
+                  </ul>
+                )}
+                {preview.data.conditions_met.length > 0 && (
+                  <ul className="conditions" aria-label="Conditional instructions">
+                    {preview.data.conditions_met.map((met, index) => {
+                      const id = request.config.instructions.conditional[index]?.id;
+                      return id !== undefined && <li key={index}><code>{id}</code> {met ? "applies with these values" : "does not apply"}</li>;
+                    })}
                   </ul>
                 )}
                 <p className="hint">

@@ -6,7 +6,7 @@ interface Base {
   /** Configuration path, which is how the server's findings reach the right field. */
   path: string;
   label: string;
-  hint?: string;
+  hint?: string | undefined;
 }
 
 function Frame({ path, label, hint, id, children }: Base & { id: string; children: ReactNode }) {
@@ -169,8 +169,8 @@ export function LinesField(props: Base & { value: string[]; onChange: (value: st
   );
 }
 
-export function JsonField(props: Base & { value: unknown; onChange: (value: unknown) => void; minLines?: number; schemaObject?: boolean }) {
-  const { path, value, onChange, schemaObject } = props;
+export function JsonField(props: Base & { value: unknown; onChange: (value: unknown) => void; minLines?: number; schemaObject?: boolean; onParseError?: (failed: boolean) => void }) {
+  const { path, value, onChange, schemaObject, onParseError } = props;
   const { canEdit, setTextError } = useDraft();
   const id = useId();
   const issues = useIssuesAt(path, true);
@@ -186,7 +186,8 @@ export function JsonField(props: Base & { value: unknown; onChange: (value: unkn
     setText(JSON.stringify(value, null, 2));
     setParseError(null);
     setTextError(path, null);
-  }, [value, path, setTextError]);
+    onParseError?.(false);
+  }, [value, path, setTextError, onParseError]);
 
   useEffect(() => () => setTextError(path, null), [path, setTextError]);
 
@@ -206,6 +207,7 @@ export function JsonField(props: Base & { value: unknown; onChange: (value: unkn
     }
     setParseError(message);
     setTextError(path, message);
+    onParseError?.(message !== null);
   };
 
   return (

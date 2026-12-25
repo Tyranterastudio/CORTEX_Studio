@@ -10,6 +10,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, JsonValue
 
+from tyrantera.harness.domain.condition import effective_value, matches
 from tyrantera.harness.domain.config import Behaviour, HarnessConfig, Variable
 from tyrantera.harness.domain.template import BUILTIN_VARIABLES, split
 
@@ -20,6 +21,7 @@ class SectionKey(StrEnum):
     system = "system"
     behaviour = "behaviour"
     developer = "developer"
+    conditional = "conditional"
     task = "task"
 
 
@@ -132,15 +134,27 @@ def _resolve(
         return None, ValueState.undeclared
     if variable is not None and variable.sensitive:
         return REDACTED, ValueState.redacted
+    value = effective_value(name, declared, values)
     if name in values:
-        return values[name], ValueState.given
-    if variable is not None and not variable.required and variable.default is not None:
-        return variable.default, ValueState.default
-    return None, ValueState.missing
+        return value, ValueState.given
+    return value, ValueState.missing if value is None else ValueState.default
 
 
-def render(config: HarnessConfig, values: Mapping[str, JsonValue]) -> list[Section]:
+def conditions_met(config: HarnessConfig, values: Mapping[str, JsonValue]) -> list[bool]:
+    """Whether each conditional instruction applies, in the order they are listed."""
+    declared = {v.name: v for v in config.instructions.variables}
+    return [
+        matches(c.when, effective_value(c.when.variable, declared, values))
+        for c in config.instructions.conditional
+    ]
+
+
+def render(
+    config: HarnessConfig, values: Mapping[str, JsonValue], *, every_condition: bool = False
+) -> list[Section]:
     """The sections that would be sent, in order. Empty sections are left out.
+
+    `every_condition` treats all conditional instructions as applying, to measure the longest case.
 
     Segments share the text of repeated values, so this stays small. Check `Section.characters`
     before joining or serialising them.
@@ -161,11 +175,17 @@ def render(config: HarnessConfig, values: Mapping[str, JsonValue]) -> list[Secti
                 text, state = resolved[name]
                 yield Segment(text=text, variable=name, state=state)
 
+    applied = [
+        c.text
+        for c, met in zip(ins.conditional, conditions_met(config, values), strict=True)
+        if met or every_condition
+    ]
     # Without a task template, the user message is sent as it is.
     templates = {
         SectionKey.system: ins.system,
         SectionKey.behaviour: None,
         SectionKey.developer: ins.developer,
+        SectionKey.conditional: "\n\n".join(text for text in applied if text.strip()),
         SectionKey.task: ins.task if ins.task.strip() else "{{user_message}}",
     }
     sections = []

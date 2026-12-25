@@ -20,6 +20,7 @@ class BudgetKey(StrEnum):
     system = "system"
     behaviour = "behaviour"
     developer = "developer"
+    conditional = "conditional"
     task = "task"
     tools = "tools"
     output_schema = "output_schema"

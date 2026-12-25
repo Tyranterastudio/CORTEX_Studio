@@ -1,5 +1,6 @@
 import type { HarnessConfig } from "@/api/client";
-import { CheckField, JsonField, NumberField, SelectField, TextField } from "../fields";
+import { CheckField, NumberField, SelectField, TextField } from "../fields";
+import { SchemaField } from "../SchemaField";
 import { AddButton, freshName, ListItem, replaceAt, useModule } from "./list";
 
 type Tool = HarnessConfig["tools"]["items"][number];
@@ -57,7 +58,7 @@ function ToolItem(props: { tool: Tool; index: number; count: number; onChange: (
     <ListItem title={tool.name || "Unnamed tool"} path={path} index={props.index} count={props.count} onRemove={props.onRemove}>
       <TextField path={`${path}.name`} label="Name" code value={tool.name} onChange={(name) => onChange({ name })} />
       <TextField path={`${path}.description`} label="Description" hint="The model reads this to decide when to call the tool." lines={2} value={tool.description} onChange={(description) => onChange({ description })} />
-      <JsonField path={`${path}.input_schema`} label="Input schema" minLines={7} schemaObject value={tool.input_schema} onChange={(schema) => onChange({ input_schema: schema as Tool["input_schema"] })} />
+      <SchemaField path={`${path}.input_schema`} label="Input schema" value={tool.input_schema} onChange={(schema) => onChange({ input_schema: schema as Tool["input_schema"] })} />
       <div className="grid">
         <SelectField
           path={`${path}.effect`}
