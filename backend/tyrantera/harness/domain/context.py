@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from tyrantera.harness.domain.budget import characters_per_token, estimate
 from tyrantera.harness.domain.config import ContextSource, ContextSourceKind, HarnessConfig
-from tyrantera.harness.domain.prompt import render
+from tyrantera.harness.domain.prompt import Section, render
 
 
 class SourceStatus(StrEnum):
@@ -105,16 +105,20 @@ class _Fitted:
 
 
 def assemble(
-    config: HarnessConfig, contents: Mapping[ContextSourceKind, Sequence[str]]
+    config: HarnessConfig,
+    contents: Mapping[ContextSourceKind, Sequence[str]],
+    *,
+    fixed: Sequence[Section] | None = None,
 ) -> AssembledContext:
     """Fit each source's items, oldest first, into its own cap and then the harness's room.
 
     When the total is too large, the source with the lowest priority is cut first. Between equal
-    priorities, the one listed last is.
+    priorities, the one listed last is. `fixed` is the rendered prompt without the sources. When
+    it is not known yet, every conditional instruction is allowed for.
     """
     per_token = characters_per_token(config)
-    fixed = estimate(config, render(config, {}, every_condition=True))
-    available = max(0, fixed.remaining)
+    prompt = render(config, {}, every_condition=True) if fixed is None else fixed
+    available = max(0, estimate(config, prompt).remaining)
     fitted = [
         _Fitted(source, contents.get(source.kind, ()), per_token)
         for source in config.context.sources

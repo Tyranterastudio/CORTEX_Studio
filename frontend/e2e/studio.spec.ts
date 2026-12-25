@@ -1,46 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-
-const PASSWORD = "correct horse battery";
-
-async function signUp(page: Page, name = "Ada"): Promise<string> {
-  const email = `${name.toLowerCase()}-${crypto.randomUUID()}@example.com`;
-  await page.goto("/sign-up");
-  await page.getByLabel("Name").fill(name);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "Harnesses" })).toBeVisible();
-  return email;
-}
-
-async function createHarness(page: Page, name: string) {
-  await page.getByRole("button", { name: "New harness" }).first().click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Create harness" }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-}
-
-const rail = (page: Page) => page.getByRole("navigation", { name: "Harness modules" });
-const inspector = (page: Page) => page.getByRole("complementary", { name: "Inspector" });
-
-async function openModule(page: Page, name: string) {
-  await rail(page).getByRole("link", { name }).click();
-  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
-}
-
-async function writePrompt(page: Page, text: string) {
-  const editor = page.getByRole("textbox", { name: "System instructions" });
-  await editor.click();
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type(text);
-}
-
-async function expectAccessible(page: Page) {
-  await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.target} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
-}
+import { expect, test } from "@playwright/test";
+import { createHarness, expectAccessible, inspector, openModule, rail, signUp, writePrompt } from "./helpers";
 
 test("create, configure, save, reload, compare and restore a harness", async ({ page }) => {
   await signUp(page);

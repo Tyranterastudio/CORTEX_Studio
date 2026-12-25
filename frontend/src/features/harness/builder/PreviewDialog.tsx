@@ -121,7 +121,7 @@ export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
   );
 }
 
-function valueHint(variable: HarnessConfig["instructions"]["variables"][number]): string | undefined {
+export function valueHint(variable: HarnessConfig["instructions"]["variables"][number]): string | undefined {
   if (variable.type === "number") return "A number.";
   if (variable.type === "boolean") return "true or false.";
   if (variable.type === "object" || variable.type === "array") return "As JSON.";

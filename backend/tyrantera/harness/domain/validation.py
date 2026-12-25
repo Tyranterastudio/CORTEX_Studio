@@ -19,6 +19,7 @@ from tyrantera.harness.domain.config import (
     HarnessConfig,
     ModelBinding,
     Module,
+    Provider,
     Variable,
 )
 from tyrantera.harness.domain.prompt import matches_type, render
@@ -273,6 +274,13 @@ def _registry(config: HarnessConfig, path: str, binding: ModelBinding) -> Iterat
     """Compare a binding with what the registry knows about its model."""
     m = Module.models
     spec = find_model(binding.provider, binding.model)
+    if binding.provider == Provider.ollama and binding.parameters.reasoning_effort == "xhigh":
+        yield _error(
+            m,
+            f"{path}.parameters.reasoning_effort",
+            "effort_unsupported",
+            "Ollama accepts low, medium, high, max.",
+        )
     if spec is None:
         if binding.provider in LISTED_PROVIDERS:
             yield _warning(
@@ -491,6 +499,14 @@ def _reliability(config: HarnessConfig) -> Iterator[Issue]:
 
 
 def _limits(config: HarnessConfig) -> Iterator[Issue]:
+    unpriced = [b.id for b in config.models.bindings if find_model(b.provider, b.model) is None]
+    if config.limits.max_cost_usd is not None and unpriced:
+        yield _warning(
+            Module.limits,
+            "limits.max_cost_usd",
+            "cost_unknown",
+            f"The price of “{unpriced[0]}” is not known, so this cap cannot stop it.",
+        )
     if config.limits.max_tool_calls == 0 and any(t.enabled for t in config.tools.items):
         yield _error(
             Module.limits,

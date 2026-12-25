@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     max_request_bytes: int = Field(default=1_000_000, ge=1_000)
     login_max_failures: int = Field(default=8, ge=1)
     login_window_minutes: int = Field(default=15, ge=1)
+    # Where Ollama listens, for running local models. Empty turns it off.
+    ollama_url: str = "http://127.0.0.1:11434"
+    max_concurrent_runs: int = Field(default=4, ge=1, description="Per workspace, per process.")
     # Built frontend to serve from the same origin. Unset when Vite serves it.
     static_dir: Path | None = None
     log_level: str = "INFO"

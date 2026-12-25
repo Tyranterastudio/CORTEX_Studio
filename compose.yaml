@@ -21,7 +21,12 @@ services:
       db: { condition: service_healthy }
   app:
     build: .
-    environment: *env
+    environment:
+      <<: *env
+      # The Ollama on your machine, outside the container. On Linux it has to listen where containers
+      # can reach it: start it with OLLAMA_HOST=172.17.0.1, not 0.0.0.0, which opens it to your network.
+      TYR_OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }

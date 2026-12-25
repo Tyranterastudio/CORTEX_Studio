@@ -175,13 +175,14 @@ class Context(Strict):
 
 
 class Provider(StrEnum):
-    """Adapter families a binding can name. No adapter executes yet; see docs/roadmap.md."""
+    """Adapter families a binding can name. `runtime/prepare.py` lists those that can run."""
 
     anthropic = "anthropic"
     openai_compatible = "openai_compatible"
     google_gemini = "google_gemini"
     azure = "azure"
     self_hosted = "self_hosted"
+    ollama = "ollama"
 
 
 class ModelParameters(Strict):

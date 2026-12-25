@@ -3,6 +3,7 @@ import { EmptyState, ErrorState, Loading } from "./components/feedback";
 import { AuthPage } from "./features/auth/AuthPage";
 import { HarnessLayout } from "./features/harness/HarnessLayout";
 import { HarnessListPage } from "./features/harness/list/HarnessListPage";
+import { PlaygroundPage } from "./features/harness/playground/PlaygroundPage";
 import { RevisionsPage } from "./features/harness/revisions/RevisionsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { HomeRedirect, RequireUser, WorkspaceRoute } from "./features/shell/AppShell";
@@ -50,6 +51,7 @@ export const router = createBrowserRouter([
                       Component: (await import("./features/harness/builder/BuilderPage")).BuilderPage,
                     }),
                   },
+                  { path: "playground", element: <PlaygroundPage /> },
                   { path: "revisions", element: <RevisionsPage /> },
                 ],
               },

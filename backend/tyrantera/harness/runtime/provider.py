@@ -1,0 +1,67 @@
+"""What the engine needs from a model provider. Each adapter translates to and from this."""
+
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Literal, Protocol
+
+from tyrantera.harness.domain.config import JsonObject, ModelBinding, RetryableError
+
+
+class FailureKind(StrEnum):
+    # The first four are the errors a harness can choose to retry.
+    rate_limited = "rate_limited"
+    provider_timeout = "provider_timeout"
+    provider_unavailable = "provider_unavailable"
+    network = "network"
+    model_missing = "model_missing"
+    request_refused = "request_refused"
+    context_overflow = "context_overflow"
+
+
+class ProviderError(Exception):
+    """A failed model call. The message is shown to people, so it says what to do."""
+
+    def __init__(self, kind: FailureKind, message: str) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.message = message
+
+    def retryable(self, retry_on: list[RetryableError]) -> bool:
+        return self.kind.value in {r.value for r in retry_on}
+
+
+@dataclass(frozen=True)
+class Message:
+    role: Literal["system", "user", "assistant"]
+    text: str
+
+
+@dataclass(frozen=True)
+class ModelRequest:
+    binding: ModelBinding
+    messages: list[Message]
+    max_output_tokens: int
+    estimated_input_tokens: int
+    output_schema: JsonObject | None
+
+
+@dataclass(frozen=True)
+class Delta:
+    text: str
+    thinking: bool = False
+
+
+@dataclass(frozen=True)
+class Finished:
+    """Token counts are the provider's own, or None when it did not report them."""
+
+    input_tokens: int | None
+    output_tokens: int | None
+    cut_off: bool
+
+
+class Provider(Protocol):
+    def stream(self, request: ModelRequest) -> AsyncGenerator[Delta | Finished]:
+        """Yield text as it arrives, then one `Finished`. Raises `ProviderError`."""
+        ...

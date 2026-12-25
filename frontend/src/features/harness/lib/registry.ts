@@ -1,4 +1,4 @@
-import type { Budget, HarnessConfig, ModelSpec } from "@/api/client";
+import type { Budget, HarnessConfig, LocalModels, ModelSpec } from "@/api/client";
 
 type Binding = HarnessConfig["models"]["bindings"][number];
 type Parameters = Binding["parameters"];
@@ -23,6 +23,12 @@ export const BUDGET_LABELS: Record<Budget["parts"][number]["key"], string> = {
 
 export function findModel(models: readonly ModelSpec[], provider: Binding["provider"], id: string): ModelSpec | undefined {
   return models.find((m) => m.provider === provider && (m.id === id || m.aliases.includes(id)));
+}
+
+/** Ollama reads a name without a tag as `:latest`. */
+export function installed(models: LocalModels["models"], id: string): LocalModels["models"][number] | undefined {
+  const full = id.includes(":") ? id : `${id}:latest`;
+  return models.find((m) => m.id === full);
 }
 
 /** What to offer: everything the model accepts, plus anything already set, so it can be cleared. */

@@ -32,6 +32,7 @@ from tyrantera.harness.domain.validation import (
     validate,
 )
 from tyrantera.harness.models import Harness, HarnessRevision
+from tyrantera.harness.runtime.prepare import run_blockers
 from tyrantera.identity.access import Access, CurrentUser, Permission, require
 
 router = APIRouter(prefix="/v1", tags=["harnesses"])
@@ -76,6 +77,7 @@ class ConfigReport(BaseModel):
     modules: dict[Module, ModuleStatus]
     pipeline: list[Stage]
     budget: Budget
+    run_blockers: list[Issue] = Field(description="Settings this version cannot run with yet.")
 
     @classmethod
     def build(cls, config: HarnessConfig) -> "ConfigReport":
@@ -85,6 +87,7 @@ class ConfigReport(BaseModel):
             modules=module_statuses(config, issues),
             pipeline=describe(config),
             budget=draft_budget(config),
+            run_blockers=run_blockers(config),
         )
 
 

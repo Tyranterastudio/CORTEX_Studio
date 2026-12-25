@@ -4,8 +4,9 @@ Tyrantera is an AI model engineering platform. Its first product is the **Model 
 where you engineer the control layer around a model: what it sees, how it behaves, what it may do,
 what happens when it fails, and how you know it works.
 
-**Status: Phase 2 of 8, in progress.** You can create, configure, validate, version and compare harnesses, with
-workspaces, roles and an audit log. Harnesses cannot run yet. See the [roadmap](docs/roadmap.md).
+**Status: Phases 2 to 4 of 8, in progress.** You can create, configure, validate, version and compare
+harnesses, with workspaces, roles and an audit log, and run them in the Playground on models
+installed in [Ollama](https://ollama.com). Other providers, tools and guardrails do not run yet. See the [roadmap](docs/roadmap.md).
 
 ## Run it
 
@@ -39,6 +40,16 @@ The `--loop` option matters on Windows, where the default event loop does not wo
 driver. The commands are the same in PowerShell, except that Windows PowerShell 5 has no `&&`: run
 each part on its own line. If the project is in OneDrive and `uv sync` fails on hard links, run
 `$env:UV_LINK_MODE = "copy"` first.
+
+## Run a harness on a local model
+
+1. Install Ollama and a model, for example `ollama pull llama3.2`.
+2. In the Builder, open **Models and routing**, choose **Ollama, on this machine** and pick a model.
+3. Save, then open **Playground**.
+
+The server finds Ollama at `http://127.0.0.1:11434`. Large models can take longer than the default
+limits: raise the attempt timeout (60 s) under Reliability and the run time (120 s) under Execution
+limits.
 
 ## Check it
 
@@ -81,6 +92,8 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_LOGIN_MAX_FAILURES` | `8` | Failed sign-ins per email before a pause |
 | `TYR_LOGIN_WINDOW_MINUTES` | `15` | Length of that pause |
 | `TYR_MAX_REQUEST_BYTES` | `1000000` | Largest request accepted |
+| `TYR_OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is; empty turns it off |
+| `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
 | `TYR_STATIC_DIR` | unset | Built frontend to serve; set in the Docker image |
 
 ## Read more
