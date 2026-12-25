@@ -8,8 +8,8 @@ is tested, not when its screens exist.
 | 0. Audit | Architecture assessment and plan | Done |
 | 1. Foundation | Create, edit, save and retrieve harness configurations | Done |
 | 2. Builder | Complete, validated configuration experience | In progress; see below |
-| 3. Runtime | Real harness execution | Not started |
-| 4. Playground | End-to-end testing of a harness | Not started |
+| 3. Runtime | Real harness execution | In progress; see below |
+| 4. Playground | End-to-end testing of a harness | First version, for Ollama models |
 | 5. Evaluation | Repeatable quality measurement | Not started |
 | 6. Observability | Trace explorer and analytics | Not started |
 | 7. Versions and deployment | Registration, promotion, rollback | Revision history, comparison and restore exist |
@@ -25,19 +25,25 @@ is tested, not when its screens exist.
 - **Schema builder**: tool inputs and the response schema as a list of fields, or as JSON. Keywords
   the fields view does not cover are kept and named.
 - **Guardrail settings** for each kind, checked on save. Nothing enforces them until Phase 3.
+- **Context preview** (`harness/domain/context.py`): what is kept, cut or dropped for test content.
 - **Token budget and cost of one full call**, both labelled as estimates.
 
 ## Phase 2, next
 
-1. **Context preview**: which sources are included, cut or dropped for given test content.
-2. **Checking an example response** against the output schema. A schema's `pattern` can stall the server, so this needs a time
+1. **Checking an example response** against the output schema. A schema's `pattern` can stall the server, so this needs a time
    limit that also covers the regular expression engine.
-3. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
-4. **Registry entries for other providers**, each checked against that provider's documentation.
+2. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
+3. **Registry entries for other providers**, each checked against that provider's documentation.
 
-## Phase 3
+## Phase 3, done so far
 
-Provider adapters behind one interface, starting with one real provider, then the execution state
-machine, routing, tool execution with approvals, output validation, retries, budgets and traces.
-It needs two decisions first: where provider credentials are encrypted, and which queue runs
-long-lived work.
+Harnesses run on local Ollama models: routing, streaming, retries, fallback, repair of invalid
+output, time and step limits, cancellation and a history of runs without their content.
+
+## Phase 3, next
+
+1. **Tool execution** with permissions, argument checks, approvals and SSRF protection.
+2. **Guardrail enforcement** at each stage.
+3. **Hosted providers.** Needs a decision on where credentials are encrypted.
+4. **Cost caps**, once a provider with prices can run, and **traces** with spans.
+5. **A queue** for runs that must survive a restart. Needs a decision on which one.

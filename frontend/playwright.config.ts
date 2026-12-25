@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const port = 8123;
+const ollamaPort = 8124;
 const baseURL = `http://localhost:${port}`;
 
 /** Runs the production build, served by the real API, against a real Postgres. */
@@ -11,18 +12,27 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL, trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
-  webServer: {
-    command: `uv run alembic upgrade head && uv run uvicorn tyrantera.app:create_app --factory --loop tyrantera.core.loop:new_event_loop --port ${port}`,
-    cwd: "../backend",
-    url: `${baseURL}/readyz`,
-    reuseExistingServer: false,
-    env: {
-      TYR_DATABASE_URL:
-        process.env.TYR_E2E_DATABASE_URL ??
-        "postgresql+psycopg://tyrantera:tyrantera@localhost:15432/tyrantera_e2e",
-      TYR_LOG_LEVEL: "WARNING",
-      TYR_STATIC_DIR: "../frontend/dist",
-      TYR_ALLOWED_ORIGINS: JSON.stringify([baseURL]),
+  webServer: [
+    {
+      command: "node e2e/fake-ollama.mjs",
+      url: `http://127.0.0.1:${ollamaPort}/api/tags`,
+      reuseExistingServer: false,
+      env: { PORT: String(ollamaPort) },
     },
-  },
+    {
+      command: `uv run alembic upgrade head && uv run uvicorn tyrantera.app:create_app --factory --loop tyrantera.core.loop:new_event_loop --port ${port}`,
+      cwd: "../backend",
+      url: `${baseURL}/readyz`,
+      reuseExistingServer: false,
+      env: {
+        TYR_DATABASE_URL:
+          process.env.TYR_E2E_DATABASE_URL ??
+          "postgresql+psycopg://tyrantera:tyrantera@localhost:15432/tyrantera_e2e",
+        TYR_OLLAMA_URL: `http://127.0.0.1:${ollamaPort}`,
+        TYR_LOG_LEVEL: "WARNING",
+        TYR_STATIC_DIR: "../frontend/dist",
+        TYR_ALLOWED_ORIGINS: JSON.stringify([baseURL]),
+      },
+    },
+  ],
 });

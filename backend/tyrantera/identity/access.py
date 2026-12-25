@@ -22,6 +22,7 @@ from tyrantera.identity.models import Membership, Role, User, Workspace
 class Permission(StrEnum):
     harness_read = "harness:read"
     harness_write = "harness:write"
+    harness_run = "harness:run"
     harness_archive = "harness:archive"
     workspace_manage = "workspace:manage"
     members_manage = "members:manage"
@@ -30,14 +31,15 @@ class Permission(StrEnum):
 
 _ALL = frozenset(Permission)
 _READ = frozenset({Permission.harness_read})
+_RUN = _READ | {Permission.harness_run}
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.owner: _ALL,
     Role.admin: _ALL,
-    Role.developer: _READ | {Permission.harness_write},
+    Role.developer: _RUN | {Permission.harness_write},
     # Evaluators and operators gain their own permissions with evaluations and deployments.
-    Role.evaluator: _READ,
-    Role.operator: _READ,
+    Role.evaluator: _RUN,
+    Role.operator: _RUN,
     Role.viewer: _READ,
 }
 

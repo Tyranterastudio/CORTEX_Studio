@@ -11,6 +11,7 @@ export type Issue = Schemas["Issue"];
 export type ConfigReport = Schemas["ConfigReport"];
 export type Budget = Schemas["Budget"];
 export type Preview = Schemas["PreviewOut"];
+export type AssembledContext = Schemas["AssembledContext"];
 export type ModelSpec = Schemas["ModelSpec"];
 export type Stage = Schemas["Stage"];
 export type Change = Schemas["Change"];
@@ -19,6 +20,10 @@ export type Workspace = Schemas["WorkspaceOut"];
 export type Permission = Schemas["Permission"];
 export type Role = Schemas["Role"];
 export type Member = Schemas["MemberOut"];
+export type LocalModels = Schemas["LocalModels"];
+export type Run = Schemas["RunOut"];
+export type RunInput = Schemas["RunIn"];
+export type RunEvent = Schemas["RunEventLine"];
 export type AuditEvent = Schemas["AuditEventOut"];
 
 export class ApiError extends Error {
@@ -51,14 +56,41 @@ export async function call<T>(
 ): Promise<T> {
   const { data, error, response } = await pending;
   if (response.ok) return data as T;
+  throw apiError(response, error);
+}
+
+function apiError(response: Response, error: unknown): ApiError {
   const body = (error as { error?: { code?: string; message?: string; details?: unknown } } | undefined)
     ?.error;
-  throw new ApiError(
+  return new ApiError(
     response.status,
     body?.code ?? "http_error",
     body?.message ?? `The server answered with status ${response.status}.`,
     body?.details ?? null,
   );
+}
+
+/** Starts a run and hands over its events as they arrive. Aborting stops the model. */
+export async function streamRun(
+  path: { workspace_id: string; harness_id: string },
+  body: RunInput,
+  signal: AbortSignal,
+  onEvents: (events: RunEvent[]) => void,
+): Promise<void> {
+  const { data, error, response } = await http.POST(
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs",
+    { params: { path }, body, signal, parseAs: "stream" },
+  );
+  if (!response.ok || !data) throw apiError(response, error);
+  const reader = (data as ReadableStream<Uint8Array>).pipeThrough(new TextDecoderStream() as ReadableWritablePair<string, Uint8Array>).getReader();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const lines = (rest + value).split("\n");
+    rest = lines.pop() ?? "";
+    if (lines.length) onEvents(lines.map((line) => JSON.parse(line) as RunEvent));
+  }
 }
 
 export function errorMessage(error: unknown): string {

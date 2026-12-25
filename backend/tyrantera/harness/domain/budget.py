@@ -52,13 +52,22 @@ def output_tokens(config: HarnessConfig, binding: ModelBinding | None) -> int:
     return config.limits.max_output_tokens if requested is None else requested
 
 
+def _first_model(config: HarnessConfig) -> tuple[ModelBinding | None, ModelSpec | None]:
+    binding = config.models.bindings[0] if config.models.bindings else None
+    return binding, find_model(binding.provider, binding.model) if binding else None
+
+
+def characters_per_token(config: HarnessConfig) -> float:
+    _, spec = _first_model(config)
+    return spec.characters_per_token if spec else CURRENT_TOKENIZER
+
+
 def _tokens(characters: int, spec: ModelSpec | None) -> int:
     return math.ceil(characters / (spec.characters_per_token if spec else CURRENT_TOKENIZER))
 
 
 def estimate(config: HarnessConfig, sections: Sequence[Section]) -> Budget:
-    binding = config.models.bindings[0] if config.models.bindings else None
-    spec = find_model(binding.provider, binding.model) if binding else None
+    binding, spec = _first_model(config)
 
     parts = [
         BudgetPart(key=BudgetKey(s.key.value), estimated_tokens=_tokens(_known_characters(s), spec))

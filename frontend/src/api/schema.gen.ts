@@ -89,6 +89,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/harness-config/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Context
+         * @description Show what test content would be kept, cut or dropped. Nothing is stored.
+         */
+        post: operations["preview_context_v1_harness_config_context_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/harness-config/preview": {
         parameters: {
             query?: never;
@@ -178,6 +198,26 @@ export interface paths {
          * @description Models whose limits, parameters and list prices are known.
          */
         get: operations["list_models_v1_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/models/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Local Models
+         * @description The models installed in the Ollama this server talks to.
+         */
+        get: operations["list_local_models_v1_models_local_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -381,6 +421,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description The latest runs. Prompts and responses are not stored.
+         */
+        get: operations["list_runs_v1_workspaces__workspace_id__harnesses__harness_id__runs_get"];
+        put?: never;
+        /**
+         * Run Harness
+         * @description Run a saved revision and stream what happens. Closing the connection stops the run.
+         */
+        post: operations["run_harness_v1_workspaces__workspace_id__harnesses__harness_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/unarchive": {
         parameters: {
             query?: never;
@@ -438,6 +502,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AssembledContext */
+        AssembledContext: {
+            /**
+             * Available Tokens
+             * @description Room for sources after instructions, tool definitions and the output schema.
+             */
+            available_tokens: number;
+            /** Kept Tokens */
+            kept_tokens: number;
+            /**
+             * Refused
+             * @description A source that may not be cut does not fit.
+             */
+            refused: boolean;
+            /**
+             * Sources
+             * @description Sources that are on, in assembly order.
+             */
+            sources: components["schemas"]["AssembledSource"][];
+        };
+        /** AssembledSource */
+        AssembledSource: {
+            /** Given Tokens */
+            given_tokens: number;
+            /**
+             * Kept
+             * @description What is left of each item, in the order given. Null when it was dropped.
+             */
+            kept: (string | null)[];
+            /** Kept Tokens */
+            kept_tokens: number;
+            kind: components["schemas"]["ContextSourceKind"];
+            status: components["schemas"]["SourceStatus"];
+        };
         /** AuditEventOut */
         AuditEventOut: {
             /** Action */
@@ -697,6 +795,11 @@ export interface components {
             };
             /** Pipeline */
             pipeline: components["schemas"]["Stage"][];
+            /**
+             * Run Blockers
+             * @description Settings this version cannot run with yet.
+             */
+            run_blockers: components["schemas"]["Issue"][];
         };
         /** ConfigSave */
         ConfigSave: {
@@ -724,6 +827,18 @@ export interface components {
         "Context-Output": {
             /** Sources */
             sources: components["schemas"]["ContextSource-Output"][];
+        };
+        /** ContextPreviewIn */
+        ContextPreviewIn: {
+            config: components["schemas"]["HarnessConfig-Input"];
+            /**
+             * Contents
+             * @description Test items for each source, oldest first.
+             * @default {}
+             */
+            contents: {
+                [key: string]: string[];
+            };
         };
         /** ContextSource */
         "ContextSource-Input": {
@@ -774,6 +889,22 @@ export interface components {
          * @enum {string}
          */
         ContextSourceKind: "user_input" | "conversation_history" | "variables" | "retrieved_documents" | "tool_results" | "session_memory";
+        /**
+         * DeltaEvent
+         * @description Provisional text. Only the result holds an accepted response.
+         */
+        DeltaEvent: {
+            /** Text */
+            text: string;
+            /** Thinking */
+            thinking: boolean;
+            /**
+             * Type
+             * @default delta
+             * @constant
+             */
+            type: "delta";
+        };
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -804,6 +935,31 @@ export interface components {
             max_regressions: number | null;
             /** Min Pass Rate */
             min_pass_rate: number | null;
+        };
+        /**
+         * FailureEvent
+         * @description A call or a response was not usable. Stored even when a later attempt succeeds.
+         */
+        FailureEvent: {
+            /** At Ms */
+            at_ms: number;
+            /** Detail */
+            detail: string;
+            /** Kind */
+            kind: string;
+            /** Model */
+            model: string;
+            /**
+             * Then
+             * @enum {string}
+             */
+            then: "retry" | "repair" | "fallback" | "stop";
+            /**
+             * Type
+             * @default failure
+             * @constant
+             */
+            type: "failure";
         };
         /** Guardrail */
         "Guardrail-Input": {
@@ -1235,6 +1391,27 @@ export interface components {
              */
             warn_at_percent: number;
         };
+        /** LocalModel */
+        LocalModel: {
+            /** Id */
+            id: string;
+            /** Parameter Size */
+            parameter_size: string;
+            /** Quantization */
+            quantization: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** LocalModels */
+        LocalModels: {
+            /** Models */
+            models: components["schemas"]["LocalModel"][];
+            /**
+             * Problem
+             * @description Why the list is empty, when it could not be read.
+             */
+            problem: string | null;
+        };
         /** LoginIn */
         LoginIn: {
             /**
@@ -1548,7 +1725,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "harness:read" | "harness:write" | "harness:archive" | "workspace:manage" | "members:manage" | "audit:read";
+        Permission: "harness:read" | "harness:write" | "harness:run" | "harness:archive" | "workspace:manage" | "members:manage" | "audit:read";
         /**
          * PersonalData
          * @enum {string}
@@ -1603,10 +1780,10 @@ export interface components {
         };
         /**
          * Provider
-         * @description Adapter families a binding can name. No adapter executes yet; see docs/roadmap.md.
+         * @description Adapter families a binding can name. `runtime/prepare.py` lists those that can run.
          * @enum {string}
          */
-        Provider: "anthropic" | "openai_compatible" | "google_gemini" | "azure" | "self_hosted";
+        Provider: "anthropic" | "openai_compatible" | "google_gemini" | "azure" | "self_hosted" | "ollama";
         /** RegisterIn */
         RegisterIn: {
             /**
@@ -1690,6 +1867,46 @@ export interface components {
             retry_on: components["schemas"]["RetryableError"][];
         };
         /**
+         * ResetEvent
+         * @description Discard the provisional text: another attempt is starting.
+         */
+        ResetEvent: {
+            /**
+             * Type
+             * @default reset
+             * @constant
+             */
+            type: "reset";
+        };
+        /**
+         * ResultEvent
+         * @description Always the last event.
+         */
+        ResultEvent: {
+            /**
+             * Failure Message
+             * @description What the harness says to its user on failure.
+             */
+            failure_message: string;
+            /**
+             * Output
+             * @description The accepted response. Null unless completed.
+             */
+            output: string | null;
+            /**
+             * Recorded
+             * @description False when the run could not be saved to the history.
+             */
+            recorded: boolean;
+            run: components["schemas"]["RunOut"];
+            /**
+             * Type
+             * @default result
+             * @constant
+             */
+            type: "result";
+        };
+        /**
          * RetryableError
          * @enum {string}
          */
@@ -1765,6 +1982,82 @@ export interface components {
             /** Variable */
             variable: string;
         };
+        /**
+         * RunEventLine
+         * @description One line of the response.
+         */
+        RunEventLine: components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
+        /** RunIn */
+        RunIn: {
+            /**
+             * History
+             * @description Earlier turns, oldest first.
+             * @default []
+             */
+            history: components["schemas"]["Turn"][];
+            /**
+             * Revision
+             * @description Null runs the latest.
+             */
+            revision?: number | null;
+            /**
+             * Values
+             * @description Variables, and `user_message`.
+             * @default {}
+             */
+            values: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** RunOut */
+        RunOut: {
+            /**
+             * Cut Off
+             * @description The model reached the output limit.
+             */
+            cut_off: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** First Token Ms */
+            first_token_ms: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Input Tokens
+             * @description As the provider counted, over all calls.
+             */
+            input_tokens: number | null;
+            /** Model */
+            model: string | null;
+            /** Model Calls */
+            model_calls: number;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Provider */
+            provider: string | null;
+            /** Revision */
+            revision: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["RunState"];
+            /** Steps */
+            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"])[];
+        };
+        /**
+         * RunState
+         * @enum {string}
+         */
+        RunState: "assembling_context" | "routing" | "running" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
         /** Section */
         Section: {
             key: components["schemas"]["SectionKey"];
@@ -1789,6 +2082,11 @@ export interface components {
          * @enum {string}
          */
         Severity: "error" | "warning";
+        /**
+         * SourceStatus
+         * @enum {string}
+         */
+        SourceStatus: "included" | "trimmed" | "dropped" | "refused" | "empty";
         /** Stage */
         Stage: {
             /** Id */
@@ -1799,6 +2097,23 @@ export interface components {
             module: components["schemas"]["Module"] | null;
             /** Summary */
             summary: string;
+        };
+        /**
+         * StageEvent
+         * @description The run moved on. These are stored, so they never hold prompt or response text.
+         */
+        StageEvent: {
+            /** At Ms */
+            at_ms: number;
+            /** Detail */
+            detail: string;
+            state: components["schemas"]["RunState"];
+            /**
+             * Type
+             * @default stage
+             * @constant
+             */
+            type: "stage";
         };
         /**
          * StageMode
@@ -1932,6 +2247,16 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["Tool-Output"][];
+        };
+        /** Turn */
+        Turn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
         };
         /** ValidationOut */
         ValidationOut: {
@@ -2175,6 +2500,41 @@ export interface operations {
             };
         };
     };
+    preview_context_v1_harness_config_context_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssembledContext"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     preview_config_v1_harness_config_preview_post: {
         parameters: {
             query?: never;
@@ -2325,6 +2685,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelRegistry"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_local_models_v1_models_local_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalModels"];
                 };
             };
             /** @description The request was refused */
@@ -2800,6 +3191,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HarnessOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_runs_v1_workspaces__workspace_id__harnesses__harness_id__runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_harness_v1_workspaces__workspace_id__harnesses__harness_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunIn"];
+            };
+        };
+        responses: {
+            /** @description One JSON event per line (`application/x-ndjson`), ending in a result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEventLine"];
                 };
             };
             /** @description The request was refused */

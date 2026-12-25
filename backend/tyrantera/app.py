@@ -15,6 +15,10 @@ from tyrantera.core.errors import ErrorResponse, NotFound, install_error_handler
 from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
 from tyrantera.harness.api import router as harness_router
+from tyrantera.harness.domain.config import Provider
+from tyrantera.harness.run_api import router as run_router
+from tyrantera.harness.runtime.ollama import Ollama, make_client
+from tyrantera.harness.runtime.runner import Runner
 from tyrantera.identity.api import router as identity_router
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
@@ -36,7 +40,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = make_engine(settings.database_url)
         app.state.sessionmaker = make_sessionmaker(engine)
-        yield
+        async with make_client(settings.ollama_url) as client:
+            app.state.ollama = Ollama(client) if settings.ollama_url else None
+            app.state.runner = Runner(
+                app.state.sessionmaker,
+                {Provider.ollama: app.state.ollama} if app.state.ollama else {},
+                max_concurrent=settings.max_concurrent_runs,
+            )
+            yield
+            await app.state.runner.stop()
         await engine.dispose()
 
     app = FastAPI(title="Tyrantera API", version="0.1.0", lifespan=lifespan)
@@ -47,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allowed_origins=settings.allowed_origins,
     )
     install_error_handlers(app)
-    for router in (identity_router, harness_router, audit_router):
+    for router in (identity_router, harness_router, run_router, audit_router):
         app.include_router(router, responses=_ERRORS)
 
     @app.get("/healthz", tags=["operations"])

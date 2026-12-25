@@ -121,14 +121,14 @@ export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
   );
 }
 
-function valueHint(variable: HarnessConfig["instructions"]["variables"][number]): string | undefined {
+export function valueHint(variable: HarnessConfig["instructions"]["variables"][number]): string | undefined {
   if (variable.type === "number") return "A number.";
   if (variable.type === "boolean") return "true or false.";
   if (variable.type === "object" || variable.type === "array") return "As JSON.";
   return variable.description || undefined;
 }
 
-function ValueField(props: { label: string; hint?: string | undefined; value: string; problem?: string | undefined; onChange: (text: string) => void }) {
+export function ValueField(props: { label: string; hint?: string | undefined; value: string; problem?: string | undefined; onChange: (text: string) => void }) {
   const id = useId();
   const described = [props.hint && `${id}-hint`, props.problem && `${id}-problem`].filter(Boolean).join(" ");
   return (

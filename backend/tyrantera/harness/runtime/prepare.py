@@ -1,0 +1,200 @@
+"""Everything decided before a model is called: can this harness run, on what text, and where."""
+
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel, JsonValue
+
+from tyrantera.core.errors import Invalid
+from tyrantera.harness.domain.budget import estimate
+from tyrantera.harness.domain.condition import effective_value, matches
+from tyrantera.harness.domain.config import (
+    ContextSourceKind,
+    HarnessConfig,
+    ModelBinding,
+    Module,
+    Provider,
+    Text,
+)
+from tyrantera.harness.domain.context import AssembledContext, SourceStatus, assemble
+from tyrantera.harness.domain.prompt import Section, SectionKey, ValueState, render, value_problems
+from tyrantera.harness.domain.validation import Issue, Severity
+from tyrantera.harness.runtime.provider import Message
+
+EXECUTABLE_PROVIDERS = frozenset({Provider.ollama})
+MAX_PROMPT_CHARACTERS = 1_000_000
+
+
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: Text
+
+
+@dataclass(frozen=True)
+class Prepared:
+    messages: list[Message]
+    estimated_tokens: int
+    context: AssembledContext
+
+
+def candidates(
+    config: HarnessConfig, values: Mapping[str, JsonValue]
+) -> tuple[list[ModelBinding], str]:
+    """The models to try, in order, and why the first one was chosen."""
+    models = config.models
+    chosen, reason = models.bindings[0], "the first model"
+    if models.strategy == "rules":
+        declared = {v.name: v for v in config.instructions.variables}
+        by_id = {b.id: b for b in models.bindings}
+        reason = "no rule matched, so the first model"
+        for index, rule in enumerate(models.rules):
+            if matches(rule, effective_value(rule.variable, declared, values)):
+                chosen, reason = by_id[rule.use], f"rule {index + 1}, on “{rule.variable}”"
+                break
+    if models.strategy == "ordered_fallback" or config.output.on_invalid == "fallback_model":
+        return [chosen, *(b for b in models.bindings if b is not chosen)], reason
+    return [chosen], reason
+
+
+def run_blockers(config: HarnessConfig) -> list[Issue]:
+    """What this harness asks for that cannot be done yet.
+
+    A run is refused instead of quietly leaving these out: a guardrail that is not enforced or a
+    tool that is never offered would make the result misleading.
+    """
+    return list(_blockers(config))
+
+
+def _blockers(config: HarnessConfig) -> Iterator[Issue]:
+    def blocker(module: Module, path: str, code: str, message: str) -> Issue:
+        return Issue(module=module, path=path, severity=Severity.error, code=code, message=message)
+
+    single = config.models.strategy == "fixed" and config.output.on_invalid != "fallback_model"
+    for index, binding in enumerate(config.models.bindings[: 1 if single else None]):
+        if binding.provider not in EXECUTABLE_PROVIDERS:
+            yield blocker(
+                Module.models,
+                f"models.bindings[{index}].provider",
+                "provider_not_executable",
+                f"“{binding.id}” cannot run yet. Only Ollama models can.",
+            )
+    if any(t.enabled for t in config.tools.items):
+        yield blocker(
+            Module.tools,
+            "tools.items",
+            "tools_not_executable",
+            "Tools cannot run yet. Turn them off.",
+        )
+    if any(p.enabled for p in config.guardrails.policies):
+        yield blocker(
+            Module.guardrails,
+            "guardrails.policies",
+            "guardrails_not_enforced",
+            "Guardrails are not enforced yet. Turn them off to run without them.",
+        )
+    if config.output.format == "json" and _has_pattern(config.output.json_schema):
+        # Python's regular expressions cannot be interrupted, so a bad one would stall the server.
+        yield blocker(
+            Module.output,
+            "output.json_schema",
+            "pattern_not_checked",
+            "Responses cannot be checked against “pattern” yet. Remove it from the schema.",
+        )
+
+
+def _has_pattern(node: Any) -> bool:
+    if isinstance(node, dict):
+        if isinstance(node.get("pattern"), str) or "patternProperties" in node:
+            return True
+        return any(_has_pattern(child) for child in node.values())
+    return isinstance(node, list) and any(_has_pattern(child) for child in node)
+
+
+def prepare(
+    config: HarnessConfig, values: Mapping[str, JsonValue], history: Sequence[Turn]
+) -> Prepared:
+    """Render the messages to send. Raises `Invalid` when the request cannot be run as given."""
+    # The transcript only ever comes from `history`, so it is always the text that was kept.
+    given = {k: v for k, v in values.items() if k != "conversation_history"}
+    problems = value_problems(config, given)
+    if problems:
+        raise Invalid("Some values cannot be used.", code="values_invalid", details=problems)
+
+    message = given.get("user_message")
+    contents = {
+        ContextSourceKind.conversation_history: [t.text for t in history],
+        ContextSourceKind.user_input: [message] if isinstance(message, str) else [],
+    }
+    fixed = render(config, {k: v for k, v in given.items() if k != "user_message"})
+    context = assemble(config, contents, fixed=fixed)
+    kept = {s.kind: s for s in context.sources}
+    user = kept[ContextSourceKind.user_input]
+    if context.refused or user.status == SourceStatus.dropped:
+        raise Invalid(
+            f"This does not fit. There is room for about {context.available_tokens:,} tokens of "
+            "conversation and user message.",
+            code="context_too_large",
+        )
+    if user.kept:
+        given["user_message"] = user.kept[0]
+    source = kept.get(ContextSourceKind.conversation_history)
+    turns = [
+        Message(role=turn.role, text=text)
+        for turn, text in zip(history, source.kept if source else [], strict=False)
+        if text
+    ]
+    given["conversation_history"] = "\n\n".join(f"{t.role.title()}: {t.text}" for t in turns)
+
+    sections = render(config, given)
+    if sum(s.characters for s in sections) > MAX_PROMPT_CHARACTERS:
+        raise Invalid("The rendered prompt is too long.", code="context_too_large")
+    budget = estimate(config, sections)
+    texts = {s.key: _final_text(config, s) for s in sections}
+    task = texts.pop(SectionKey.task, "")
+    if not task.strip():
+        raise Invalid("Write a user message.", code="message_missing")
+    # A template that places the transcript itself should not also get it as messages.
+    placed = any(g.variable == "conversation_history" for s in sections for g in s.segments)
+    earlier = [] if placed else turns
+    estimated = budget.estimated_tokens + estimate_turns(context, placed=placed)
+    if estimated > budget.input_limit:
+        raise Invalid(
+            f"The prompt is about {estimated:,} tokens, over the {budget.input_limit:,} allowed.",
+            code="context_too_large",
+        )
+    return Prepared(
+        messages=[
+            Message("system", "\n\n".join(t for t in texts.values() if t.strip())),
+            *earlier,
+            Message("user", task),
+        ],
+        estimated_tokens=estimated,
+        context=context,
+    )
+
+
+def estimate_turns(context: AssembledContext, *, placed: bool) -> int:
+    """Tokens of the conversation, unless a template already holds it."""
+    if placed:
+        return 0
+    return sum(
+        s.kept_tokens for s in context.sources if s.kind == ContextSourceKind.conversation_history
+    )
+
+
+def _final_text(config: HarnessConfig, section: Section) -> str:
+    optional = {v.name for v in config.instructions.variables if not v.required}
+    parts = []
+    for segment in section.segments:
+        if segment.state in (ValueState.missing, ValueState.undeclared):
+            if segment.variable not in optional:
+                # Otherwise the model would be sent the placeholder itself.
+                raise Invalid(
+                    f"“{segment.variable}” has no value.",
+                    code="values_invalid",
+                    details={segment.variable: "The prompt uses this, so it needs a value."},
+                )
+            continue
+        parts.append(segment.text)
+    return "".join(parts)

@@ -44,10 +44,18 @@ export const modelsQuery = queryOptions({
   staleTime: Infinity,
 });
 
+/** What is installed in the Ollama the server talks to. It changes outside the app. */
+export const localModelsQuery = queryOptions({
+  queryKey: ["models", "local"],
+  queryFn: () => call(http.GET("/v1/models/local")),
+  staleTime: 5_000,
+});
+
 export const harnessKeys = {
   list: (workspaceId: string) => ["harnesses", workspaceId] as const,
   one: (workspaceId: string, id: string) => ["harness", workspaceId, id] as const,
   revisions: (workspaceId: string, id: string) => ["harness", workspaceId, id, "revisions"] as const,
+  runs: (workspaceId: string, id: string) => ["harness", workspaceId, id, "runs"] as const,
 };
 
 export const harnessQuery = (workspaceId: string, id: string) =>
@@ -56,6 +64,17 @@ export const harnessQuery = (workspaceId: string, id: string) =>
     queryFn: () =>
       call(
         http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}", {
+          params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
+  });
+
+export const runsQuery = (workspaceId: string, id: string) =>
+  queryOptions({
+    queryKey: harnessKeys.runs(workspaceId, id),
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs", {
           params: { path: { workspace_id: workspaceId, harness_id: id } },
         }),
       ),

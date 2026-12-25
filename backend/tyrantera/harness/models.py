@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -67,3 +68,40 @@ class HarnessRevision(IdMixin, CreatedMixin, Base):
     error_count: Mapped[int] = mapped_column(Integer)
     warning_count: Mapped[int] = mapped_column(Integer)
     author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
+class HarnessRun(IdMixin, Base):
+    """One finished execution of a revision. Prompts and responses are not stored."""
+
+    __tablename__ = "harness_runs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "harness_id"],
+            ["harnesses.workspace_id", "harnesses.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["harness_id", "revision"],
+            ["harness_revisions.harness_id", "harness_revisions.number"],
+            ondelete="CASCADE",
+        ),
+        Index(None, "harness_id", "started_at"),
+    )
+
+    workspace_id: Mapped[uuid.UUID]
+    harness_id: Mapped[uuid.UUID]
+    revision: Mapped[int] = mapped_column(Integer)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(20))
+    provider: Mapped[str | None] = mapped_column(String(40))
+    model: Mapped[str | None] = mapped_column(String(200))
+    model_calls: Mapped[int] = mapped_column(Integer)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    first_token_ms: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    cut_off: Mapped[bool] = mapped_column(Boolean)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

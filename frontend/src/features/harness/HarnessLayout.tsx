@@ -11,6 +11,7 @@ import { useWorkspace } from "@/features/shell/workspace";
 import { Draft, type DraftContext } from "./builder/draft";
 import { SaveBar } from "./builder/SaveBar";
 import { DetailsDialog } from "./DetailsDialog";
+import { EMPTY_SESSION, type Session } from "./playground/session";
 import { structuralIssues } from "./lib/issues";
 import { MODULES } from "./lib/modules";
 import { useDebounced } from "./lib/useDebounced";
@@ -37,6 +38,8 @@ function LoadedHarness({ harness, refresh }: { harness: Harness; refresh: () => 
   const [textErrors, setTextErrors] = useState<Record<string, string>>({});
   // Bumped on discard, so editors drop text that never made it into the configuration.
   const [epoch, setEpoch] = useState(0);
+  // Kept here so that going back to the Builder to change something does not lose the conversation.
+  const session = useState<Session>(EMPTY_SESSION);
 
   const config = edit?.config ?? harness.config;
   const canEdit = can("harness:write") && harness.archived_at === null;
@@ -131,6 +134,7 @@ function LoadedHarness({ harness, refresh }: { harness: Harness; refresh: () => 
     statuses,
     pipeline: report.pipeline,
     budget: report.budget,
+    runBlockers: report.run_blockers,
     setTextError,
     epoch,
     unchecked: dirtyModules.length > 0 && validation.isError && structural.length === 0,
@@ -141,7 +145,7 @@ function LoadedHarness({ harness, refresh }: { harness: Harness; refresh: () => 
       <title>{`${harness.name} · Tyrantera`}</title>
       <div className="harness">
         <HarnessHeader harness={harness} config={config} base={base} />
-        <Outlet />
+        <Outlet context={session} />
         {dirty && canEdit && (
           <SaveBar
             modules={dirtyModules}
@@ -221,6 +225,7 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
       </div>
       <nav className="tabs" aria-label="Harness">
         <NavLink to={`${base}/build`}>Builder</NavLink>
+        <NavLink to={`${base}/playground`}>Playground</NavLink>
         <NavLink to={`${base}/revisions`}>Revisions</NavLink>
       </nav>
       <details className="menu" onClick={(e) => (e.target as Element).closest("button") && e.currentTarget.removeAttribute("open")}>

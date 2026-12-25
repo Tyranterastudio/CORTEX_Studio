@@ -11,6 +11,8 @@ export interface DraftContext {
   statuses: Record<Module, ModuleStatus>;
   pipeline: Stage[];
   budget: Budget;
+  /** What stops this configuration from running, besides its errors. */
+  runBlockers: Issue[];
   /** Text an editor holds that is not valid JSON yet, so it is not in `config`. */
   setTextError: (path: string, message: string | null) => void;
   epoch: number;

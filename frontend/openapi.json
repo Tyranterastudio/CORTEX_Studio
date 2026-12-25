@@ -1,6 +1,82 @@
 {
   "components": {
     "schemas": {
+      "AssembledContext": {
+        "properties": {
+          "available_tokens": {
+            "description": "Room for sources after instructions, tool definitions and the output schema.",
+            "title": "Available Tokens",
+            "type": "integer"
+          },
+          "kept_tokens": {
+            "title": "Kept Tokens",
+            "type": "integer"
+          },
+          "refused": {
+            "description": "A source that may not be cut does not fit.",
+            "title": "Refused",
+            "type": "boolean"
+          },
+          "sources": {
+            "description": "Sources that are on, in assembly order.",
+            "items": {
+              "$ref": "#/components/schemas/AssembledSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "available_tokens",
+          "kept_tokens",
+          "refused"
+        ],
+        "title": "AssembledContext",
+        "type": "object"
+      },
+      "AssembledSource": {
+        "properties": {
+          "given_tokens": {
+            "title": "Given Tokens",
+            "type": "integer"
+          },
+          "kept": {
+            "description": "What is left of each item, in the order given. Null when it was dropped.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Kept",
+            "type": "array"
+          },
+          "kept_tokens": {
+            "title": "Kept Tokens",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContextSourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SourceStatus"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "kept",
+          "given_tokens",
+          "kept_tokens"
+        ],
+        "title": "AssembledSource",
+        "type": "object"
+      },
       "AuditEventOut": {
         "properties": {
           "action": {
@@ -535,13 +611,22 @@
             },
             "title": "Pipeline",
             "type": "array"
+          },
+          "run_blockers": {
+            "description": "Settings this version cannot run with yet.",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "title": "Run Blockers",
+            "type": "array"
           }
         },
         "required": [
           "issues",
           "modules",
           "pipeline",
-          "budget"
+          "budget",
+          "run_blockers"
         ],
         "title": "ConfigReport",
         "type": "object"
@@ -604,6 +689,35 @@
           "sources"
         ],
         "title": "Context",
+        "type": "object"
+      },
+      "ContextPreviewIn": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Input"
+          },
+          "contents": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              "maxItems": 500,
+              "type": "array"
+            },
+            "default": {},
+            "description": "Test items for each source, oldest first.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/ContextSourceKind"
+            },
+            "title": "Contents",
+            "type": "object"
+          }
+        },
+        "required": [
+          "config"
+        ],
+        "title": "ContextPreviewIn",
         "type": "object"
       },
       "ContextSource-Input": {
@@ -719,6 +833,31 @@
         ],
         "title": "ContextSourceKind",
         "type": "string"
+      },
+      "DeltaEvent": {
+        "description": "Provisional text. Only the result holds an accepted response.",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "thinking": {
+            "title": "Thinking",
+            "type": "boolean"
+          },
+          "type": {
+            "const": "delta",
+            "default": "delta",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "thinking"
+        ],
+        "title": "DeltaEvent",
+        "type": "object"
       },
       "ErrorBody": {
         "properties": {
@@ -844,6 +983,52 @@
           "max_p95_latency_ms"
         ],
         "title": "Evaluation",
+        "type": "object"
+      },
+      "FailureEvent": {
+        "description": "A call or a response was not usable. Stored even when a later attempt succeeds.",
+        "properties": {
+          "at_ms": {
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "then": {
+            "enum": [
+              "retry",
+              "repair",
+              "fallback",
+              "stop"
+            ],
+            "title": "Then",
+            "type": "string"
+          },
+          "type": {
+            "const": "failure",
+            "default": "failure",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "kind",
+          "model",
+          "detail",
+          "then"
+        ],
+        "title": "FailureEvent",
         "type": "object"
       },
       "Guardrail-Input": {
@@ -1754,6 +1939,63 @@
         "title": "Limits",
         "type": "object"
       },
+      "LocalModel": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "parameter_size": {
+            "title": "Parameter Size",
+            "type": "string"
+          },
+          "quantization": {
+            "title": "Quantization",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "parameter_size",
+          "quantization",
+          "size_bytes"
+        ],
+        "title": "LocalModel",
+        "type": "object"
+      },
+      "LocalModels": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/LocalModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the list is empty, when it could not be read.",
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "problem",
+          "models"
+        ],
+        "title": "LocalModels",
+        "type": "object"
+      },
       "LoginIn": {
         "properties": {
           "email": {
@@ -2562,6 +2804,7 @@
         "enum": [
           "harness:read",
           "harness:write",
+          "harness:run",
           "harness:archive",
           "workspace:manage",
           "members:manage",
@@ -2665,13 +2908,14 @@
         "type": "object"
       },
       "Provider": {
-        "description": "Adapter families a binding can name. No adapter executes yet; see docs/roadmap.md.",
+        "description": "Adapter families a binding can name. `runtime/prepare.py` lists those that can run.",
         "enum": [
           "anthropic",
           "openai_compatible",
           "google_gemini",
           "azure",
-          "self_hosted"
+          "self_hosted",
+          "ollama"
         ],
         "title": "Provider",
         "type": "string"
@@ -2817,6 +3061,63 @@
           "failure_message"
         ],
         "title": "Reliability",
+        "type": "object"
+      },
+      "ResetEvent": {
+        "description": "Discard the provisional text: another attempt is starting.",
+        "properties": {
+          "type": {
+            "const": "reset",
+            "default": "reset",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "ResetEvent",
+        "type": "object"
+      },
+      "ResultEvent": {
+        "description": "Always the last event.",
+        "properties": {
+          "failure_message": {
+            "description": "What the harness says to its user on failure.",
+            "title": "Failure Message",
+            "type": "string"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The accepted response. Null unless completed.",
+            "title": "Output"
+          },
+          "recorded": {
+            "description": "False when the run could not be saved to the history.",
+            "title": "Recorded",
+            "type": "boolean"
+          },
+          "run": {
+            "$ref": "#/components/schemas/RunOut"
+          },
+          "type": {
+            "const": "result",
+            "default": "result",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run",
+          "recorded",
+          "output",
+          "failure_message"
+        ],
+        "title": "ResultEvent",
         "type": "object"
       },
       "RetryableError": {
@@ -3022,6 +3323,226 @@
         "title": "RoutingRule",
         "type": "object"
       },
+      "RunEventLine": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/StageEvent"
+          },
+          {
+            "$ref": "#/components/schemas/FailureEvent"
+          },
+          {
+            "$ref": "#/components/schemas/DeltaEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ResetEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ResultEvent"
+          }
+        ],
+        "description": "One line of the response.",
+        "title": "RunEventLine"
+      },
+      "RunIn": {
+        "properties": {
+          "history": {
+            "default": [],
+            "description": "Earlier turns, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/Turn"
+            },
+            "maxItems": 500,
+            "title": "History",
+            "type": "array"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null runs the latest.",
+            "title": "Revision"
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {},
+            "description": "Variables, and `user_message`.",
+            "maxLength": 200,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "title": "RunIn",
+        "type": "object"
+      },
+      "RunOut": {
+        "properties": {
+          "cut_off": {
+            "description": "The model reached the output limit.",
+            "title": "Cut Off",
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "first_token_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Token Ms"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As the provider counted, over all calls.",
+            "title": "Input Tokens"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_calls": {
+            "title": "Model Calls",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "steps": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StageEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/FailureEvent"
+                }
+              ]
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "status",
+          "provider",
+          "model",
+          "model_calls",
+          "input_tokens",
+          "output_tokens",
+          "first_token_ms",
+          "duration_ms",
+          "cut_off",
+          "error_code",
+          "error_message",
+          "steps",
+          "started_at"
+        ],
+        "title": "RunOut",
+        "type": "object"
+      },
+      "RunState": {
+        "enum": [
+          "assembling_context",
+          "routing",
+          "running",
+          "validating_output",
+          "completed",
+          "failed",
+          "cancelled",
+          "timed_out"
+        ],
+        "title": "RunState",
+        "type": "string"
+      },
       "Section": {
         "properties": {
           "key": {
@@ -3095,6 +3616,17 @@
         "title": "Severity",
         "type": "string"
       },
+      "SourceStatus": {
+        "enum": [
+          "included",
+          "trimmed",
+          "dropped",
+          "refused",
+          "empty"
+        ],
+        "title": "SourceStatus",
+        "type": "string"
+      },
       "Stage": {
         "properties": {
           "id": {
@@ -3131,6 +3663,35 @@
           "summary"
         ],
         "title": "Stage",
+        "type": "object"
+      },
+      "StageEvent": {
+        "description": "The run moved on. These are stored, so they never hold prompt or response text.",
+        "properties": {
+          "at_ms": {
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "type": {
+            "const": "stage",
+            "default": "stage",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "state",
+          "detail"
+        ],
+        "title": "StageEvent",
         "type": "object"
       },
       "StageMode": {
@@ -3362,6 +3923,29 @@
           "items"
         ],
         "title": "Tools",
+        "type": "object"
+      },
+      "Turn": {
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 100000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "Turn",
         "type": "object"
       },
       "ValidationOut": {
@@ -3737,6 +4321,66 @@
         ]
       }
     },
+    "/v1/harness-config/context": {
+      "post": {
+        "description": "Show what test content would be kept, cut or dropped. Nothing is stored.",
+        "operationId": "preview_context_v1_harness_config_context_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssembledContext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Preview Context",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
     "/v1/harness-config/preview": {
       "post": {
         "description": "Render the prompts with test values. Nothing is stored, and no model is called.",
@@ -3987,6 +4631,56 @@
         "summary": "List Models",
         "tags": [
           "harnesses"
+        ]
+      }
+    },
+    "/v1/models/local": {
+      "get": {
+        "description": "The models installed in the Ollama this server talks to.",
+        "operationId": "list_local_models_v1_models_local_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalModels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Local Models",
+        "tags": [
+          "runs"
         ]
       }
     },
@@ -5033,6 +5727,170 @@
         "summary": "Restore Revision",
         "tags": [
           "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs": {
+      "get": {
+        "description": "The latest runs. Prompts and responses are not stored.",
+        "operationId": "list_runs_v1_workspaces__workspace_id__harnesses__harness_id__runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunOut"
+                  },
+                  "title": "Response List Runs V1 Workspaces  Workspace Id  Harnesses  Harness Id  Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Runs",
+        "tags": [
+          "runs"
+        ]
+      },
+      "post": {
+        "description": "Run a saved revision and stream what happens. Closing the connection stops the run.",
+        "operationId": "run_harness_v1_workspaces__workspace_id__harnesses__harness_id__runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEventLine"
+                }
+              }
+            },
+            "description": "One JSON event per line (`application/x-ndjson`), ending in a result"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Run Harness",
+        "tags": [
+          "runs"
         ]
       }
     },

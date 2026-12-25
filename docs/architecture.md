@@ -22,12 +22,14 @@ Browser ── React app ──► FastAPI service ──► Postgres
                           ├─ audit      append-only event log
                           └─ harness
                              ├─ domain  configuration, validation, diff, pipeline, models, prompts, budget (no I/O)
+                             ├─ runtime prepares, runs and checks a harness; providers
                              ├─ service transactions and persistence
                              └─ api     HTTP only
 ```
 
-`harness/domain` imports nothing from the web or database layers. The Phase 3 runtime will use the
-same configuration model and validation, so the editor and the executor cannot disagree.
+`harness/domain` imports nothing from the web or database layers. The runtime uses the same
+configuration model, prompt rendering and context assembly as the previews, so the editor and the
+executor cannot disagree.
 
 ## How a save works
 
@@ -41,6 +43,26 @@ same configuration model and validation, so the editor and the executor cannot d
 Structural errors, such as a negative limit, are refused. Semantic errors, such as a missing model,
 are saved and reported, because a draft has to be allowed to be unfinished.
 
+## How a run works
+
+`POST /v1/workspaces/{id}/harnesses/{id}/runs` runs a saved revision and streams one JSON event per
+line. The last event is always the result.
+
+1. The server checks the role and the revision. It refuses a harness with errors, or one that asks
+   for something it cannot do yet (tools, guardrails, other providers), instead of leaving it out.
+2. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
+3. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
+   retries only the kinds of failure the harness allows, then falls back if configured. It moves
+   through fixed states and refuses any other transition.
+4. A JSON response is checked against the schema. Text streamed before that is marked provisional.
+5. The run is recorded: states, failures, timings and token counts as the provider reported them.
+   Prompts and responses are not stored. Runs older than the harness's retention are deleted when it
+   next runs.
+
+No database connection is held while a model works. Closing the connection cancels the run and stops
+the model. The Ollama address is a server setting, never part of a harness, so a harness cannot make
+the server call another address.
+
 ## Data
 
 | Table | Holds | Notes |
@@ -49,6 +71,7 @@ are saved and reported, because a draft has to be allowed to be unfinished.
 | `workspaces`, `memberships` | Tenants and roles | At least one owner, enforced under a lock |
 | `harnesses` | Name, latest revision number, archive state | |
 | `harness_revisions` | One full configuration per save | Append-only by database trigger |
+| `harness_runs` | Steps and measurements of each run | No prompt or response text |
 | `audit_events` | Who did what | Append-only by database trigger; never holds configuration content |
 
 A composite foreign key ties each revision to its harness's workspace, so a revision cannot belong
@@ -64,12 +87,15 @@ Every failure has the same body. `code` is stable; `message` is for people.
 
 ## Known limits
 
-- **Nothing executes.** Tools, guardrails, retries, limits and release bars are stored and validated
-  but not enforced until Phase 3 and later.
+- **Only Ollama models run.** Harnesses with tools or guardrails turned on are refused, because
+  neither is enforced yet. Release bars and the cost cap are stored but not enforced.
+- **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
+  The limit on concurrent runs is per process.
+- **Schemas with `pattern` cannot be run**, because checking one could stall the server.
 - **The model registry is a hand-checked list, not a live lookup**, and covers Anthropic only. Other
   models are reported as unknown rather than guessed at. Update `CHECKED_ON` when you recheck it.
 - **Token counts are estimates** from average characters per token. Exact counts need the provider's
-  counting endpoint, which arrives with the Phase 3 adapters.
+  counting endpoint. A finished run shows the provider's own counts.
 - **Behaviour settings are instructions, not enforcement.** The preview shows the text they become.
 - **The sign-in pause is per email**, so someone could lock another person out for its length. Put
   per-IP rate limiting in front of `/v1/auth` before opening the service to the internet.

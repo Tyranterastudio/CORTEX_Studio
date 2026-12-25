@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import type { HarnessConfig, ModelSpec } from "@/api/client";
-import { modelsQuery } from "@/api/queries";
+import type { HarnessConfig, LocalModels, ModelSpec } from "@/api/client";
+import { localModelsQuery, modelsQuery } from "@/api/queries";
 import { plural } from "../../lib/modules";
 import { newCondition } from "../../lib/condition";
-import { compactTokens, EFFORTS, findModel, priceLabel, shownParameters } from "../../lib/registry";
+import { compactTokens, EFFORTS, findModel, installed, priceLabel, shownParameters } from "../../lib/registry";
 import { useDraft } from "../draft";
 import { ConditionFields } from "../ConditionFields";
 import { LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
@@ -112,9 +112,15 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
   const set = Object.values(p).filter((v) => v !== null && !(Array.isArray(v) && v.length === 0)).length;
   const registry = useQuery(modelsQuery);
   const models = registry.data?.models ?? [];
+  const isOllama = binding.provider === "ollama";
+  const local = useQuery({ ...localModelsQuery, enabled: isOllama });
   const spec = findModel(models, binding.provider, binding.model);
   const shown = shownParameters(p, spec);
-  const efforts = EFFORTS.filter(([level]) => !spec || spec.efforts.includes(level) || level === p.reasoning_effort);
+  const accepts = (level: (typeof EFFORTS)[number][0]) => (spec ? spec.efforts.includes(level) : !(isOllama && level === "xhigh"));
+  const efforts = EFFORTS.filter(([level]) => accepts(level) || level === p.reasoning_effort);
+  const suggestions = isOllama
+    ? (local.data?.models ?? []).map((m) => [m.id, m.parameter_size] as const)
+    : models.filter((m) => m.provider === binding.provider && m.lifecycle !== "retired").map((m) => [m.id, m.name] as const);
   return (
     <ListItem title={binding.id || "Unnamed model"} path={path} {...row}>
       <div className="grid">
@@ -122,18 +128,19 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
           path={`${path}.provider`}
           label="Provider"
           value={binding.provider}
-          options={[["anthropic", "Anthropic"], ["openai_compatible", "OpenAI-compatible"], ["google_gemini", "Google Gemini"], ["azure", "Azure"], ["self_hosted", "Self-hosted"]]}
+          options={[["anthropic", "Anthropic"], ["ollama", "Ollama, on this machine"], ["openai_compatible", "OpenAI-compatible"], ["google_gemini", "Google Gemini"], ["azure", "Azure"], ["self_hosted", "Self-hosted"]]}
           onChange={(provider) => onChange({ provider })}
         />
-        <TextField path={`${path}.model`} label="Model ID" hint="Exactly as the provider writes it." code suggestions={models.filter((m) => m.provider === binding.provider && m.lifecycle !== "retired").map((m) => [m.id, m.name] as const)} value={binding.model} onChange={(model) => onChange({ model })} />
+        <TextField path={`${path}.model`} label="Model ID" hint={isOllama ? "As “ollama list” shows it." : "Exactly as the provider writes it."} code suggestions={suggestions} value={binding.model} onChange={(model) => onChange({ model })} />
         <TextField path={`${path}.id`} label="Name in this harness" hint="Rules refer to this name." code value={binding.id} onChange={(id) => onChange({ id })} />
       </div>
-      {binding.model && registry.data && <ModelFacts spec={spec} checkedOn={registry.data.checked_on} source={registry.data.source} />}
+      {isOllama && local.data && <LocalFacts local={local.data} model={binding.model} onPick={(model) => onChange({ model })} />}
+      {!isOllama && binding.model && registry.data && <ModelFacts spec={spec} checkedOn={registry.data.checked_on} source={registry.data.source} />}
       <details className="more">
         <summary>Parameters ({set ? `${plural(set, "value")} set` : "none set"})</summary>
         <p className="hint">
           Empty means the parameter is not sent.{" "}
-          {spec ? `Only what ${spec.name} accepts is offered.` : "This model is not in the registry, so what it accepts is not checked."}
+          {spec ? `Only what ${spec.name} accepts is offered.` : isOllama ? "Ollama ignores some of these for some models." : "This model is not in the registry, so what it accepts is not checked."}
         </p>
         <div className="grid">
           {shown.has("max_output_tokens") && <NumberField optional path={`${path}.parameters.max_output_tokens`} label="Max output tokens" min={1} value={p.max_output_tokens} onChange={(max_output_tokens) => parameter({ max_output_tokens })} />}
@@ -166,6 +173,34 @@ function ModelFacts({ spec, checkedOn, source }: { spec: ModelSpec | undefined; 
       <strong>{spec.name}</strong> holds {compactTokens(spec.context_window)} tokens and returns up to {compactTokens(spec.max_output_tokens)}. List price{" "}
       {spec.prices.map(priceLabel).join("; ")}. <a href={source} target="_blank" rel="noreferrer">Provider’s documentation</a>, checked {checkedOn}.
     </p>
+  );
+}
+
+function LocalFacts({ local, model, onPick }: { local: LocalModels; model: string; onPick: (model: string) => void }) {
+  const { canEdit } = useDraft();
+  if (local.problem) return <p className="model-facts" role="status">{local.problem}</p>;
+  const found = installed(local.models, model);
+  if (found) {
+    return (
+      <p className="model-facts">
+        <strong>{found.id}</strong> is installed: {[found.parameter_size && `${found.parameter_size} parameters`, found.quantization, `${(found.size_bytes / 1e9).toFixed(1)} GB`].filter(Boolean).join(", ")}. It runs on your machine, so there is no price per token.
+      </p>
+    );
+  }
+  if (!local.models.length) {
+    return <p className="model-facts">Ollama is running but has no models. Install one with <code>ollama pull llama3.2</code>.</p>;
+  }
+  return (
+    <div className="model-facts">
+      <p>{model ? <>“{model}” is not installed. Run <code>ollama pull {model}</code>, or use one you have:</> : "Installed on this machine:"}</p>
+      <div className="chips">
+        {local.models.map((m) => (
+          <button key={m.id} type="button" className="button" disabled={!canEdit} onClick={() => onPick(m.id)}>
+            <code>{m.id}</code>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

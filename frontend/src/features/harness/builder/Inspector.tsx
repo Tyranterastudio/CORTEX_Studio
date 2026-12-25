@@ -1,4 +1,4 @@
-import { CircleAlert, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleSlash, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 import { useWorkspace } from "@/features/shell/workspace";
 import { moduleInfo, plural } from "../lib/modules";
@@ -6,7 +6,7 @@ import { compactTokens, usd } from "../lib/registry";
 import { useDraft } from "./draft";
 
 export function Inspector() {
-  const { harness, config, issues, unchecked, budget } = useDraft();
+  const { harness, config, issues, unchecked, budget, runBlockers } = useDraft();
   const { workspace } = useWorkspace();
   const base = `/w/${workspace.id}/h/${harness.id}/build`;
   const errors = issues.filter((i) => i.severity === "error");
@@ -62,17 +62,32 @@ export function Inspector() {
           <dt>Output limit</dt>
           <dd>{plural(limits.max_output_tokens, "token")}</dd>
           <dt>One full call</dt>
-          <dd>{budget.max_call_cost_usd === null ? "Price unknown" : `Up to ${usd(budget.max_call_cost_usd)}`}</dd>
+          <dd>{budget.max_call_cost_usd === null ? (primary?.provider === "ollama" ? "Runs locally" : "Price unknown") : `Up to ${usd(budget.max_call_cost_usd)}`}</dd>
           <dt>Run time</dt>
           <dd>{limits.max_wall_clock_seconds} s</dd>
           <dt>Cost cap</dt>
           <dd>{limits.max_cost_usd === null ? "None" : `$${limits.max_cost_usd}`}</dd>
         </dl>
       </section>
-      <p className="note">
-        This harness is configuration only for now. Running it needs the execution runtime, which is
-        not built yet.
-      </p>
+      <section>
+        <h2>Running it</h2>
+        {runBlockers.length > 0 ? (
+          <ul className="finding-list">
+            {runBlockers.map((issue) => (
+              <li key={issue.path}>
+                <CircleSlash size={15} aria-hidden />
+                <Link to={`${base}/${issue.module}`}>
+                  <span>{issue.message}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="hint">
+            {errors.length ? "Fix the errors above first." : <>Try it in the <Link to={`/w/${workspace.id}/h/${harness.id}/playground`}>Playground</Link>.</>}
+          </p>
+        )}
+      </section>
     </aside>
   );
 }

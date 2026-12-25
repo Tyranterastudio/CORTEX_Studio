@@ -11,7 +11,15 @@ from tyrantera.core.pagination import encode_cursor
 from tyrantera.harness import service
 from tyrantera.harness.domain import registry
 from tyrantera.harness.domain.budget import Budget, estimate
-from tyrantera.harness.domain.config import HarnessConfig, JsonObject, Module, load_config
+from tyrantera.harness.domain.config import (
+    ContextSourceKind,
+    HarnessConfig,
+    JsonObject,
+    Module,
+    Text,
+    load_config,
+)
+from tyrantera.harness.domain.context import AssembledContext, assemble
 from tyrantera.harness.domain.diff import Change
 from tyrantera.harness.domain.pipeline import Stage, describe
 from tyrantera.harness.domain.prompt import Section, conditions_met, render, value_problems
@@ -24,6 +32,7 @@ from tyrantera.harness.domain.validation import (
     validate,
 )
 from tyrantera.harness.models import Harness, HarnessRevision
+from tyrantera.harness.runtime.prepare import run_blockers
 from tyrantera.identity.access import Access, CurrentUser, Permission, require
 
 router = APIRouter(prefix="/v1", tags=["harnesses"])
@@ -68,6 +77,7 @@ class ConfigReport(BaseModel):
     modules: dict[Module, ModuleStatus]
     pipeline: list[Stage]
     budget: Budget
+    run_blockers: list[Issue] = Field(description="Settings this version cannot run with yet.")
 
     @classmethod
     def build(cls, config: HarnessConfig) -> "ConfigReport":
@@ -77,6 +87,7 @@ class ConfigReport(BaseModel):
             modules=module_statuses(config, issues),
             pipeline=describe(config),
             budget=draft_budget(config),
+            run_blockers=run_blockers(config),
         )
 
 
@@ -97,6 +108,13 @@ class PreviewOut(BaseModel):
     )
     problems: dict[str, str] = Field(description="Why a value would be refused, by variable.")
     budget: Budget
+
+
+class ContextPreviewIn(BaseModel):
+    config: HarnessConfig
+    contents: dict[ContextSourceKind, Annotated[list[Text], Field(max_length=500)]] = Field(
+        default={}, description="Test items for each source, oldest first."
+    )
 
 
 class ModelRegistry(BaseModel):
@@ -209,6 +227,12 @@ async def preview_config(body: PreviewIn, _: CurrentUser) -> PreviewOut:
         problems=value_problems(body.config, body.values),
         budget=estimate(body.config, sections),
     )
+
+
+@router.post("/harness-config/context")
+async def preview_context(body: ContextPreviewIn, _: CurrentUser) -> AssembledContext:
+    """Show what test content would be kept, cut or dropped. Nothing is stored."""
+    return assemble(body.config, body.contents)
 
 
 @router.get("/models")
