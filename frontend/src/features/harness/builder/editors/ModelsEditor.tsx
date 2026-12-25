@@ -1,0 +1,158 @@
+import type { HarnessConfig } from "@/api/client";
+import { plural } from "../../lib/modules";
+import { JsonField, LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
+import { AddButton, freshName, ListItem, moveItem, replaceAt, useModule } from "./list";
+
+type Models = HarnessConfig["models"];
+type Binding = Models["bindings"][number];
+type Rule = Models["rules"][number];
+
+const NO_PARAMETERS: Binding["parameters"] = {
+  max_output_tokens: null,
+  temperature: null,
+  top_p: null,
+  stop: [],
+  seed: null,
+  frequency_penalty: null,
+  presence_penalty: null,
+  reasoning_effort: null,
+};
+
+export function ModelsEditor() {
+  const { value, patch } = useModule("models");
+  const { bindings, rules } = value;
+  return (
+    <>
+      <SelectField
+        path="models.strategy"
+        label="How a model is chosen"
+        value={value.strategy}
+        options={[["fixed", "Always the first model"], ["ordered_fallback", "The first model, then the next if it fails"], ["rules", "By rules on variables"]]}
+        onChange={(strategy) => patch({ strategy })}
+      />
+      <section className="block">
+        <h3>Models</h3>
+        <PathIssues path="models.bindings" />
+        <ol className="items">
+          {bindings.map((binding, index) => (
+            <BindingItem
+              key={index}
+              binding={binding}
+              index={index}
+              count={bindings.length}
+              onChange={(changes) => patch({ bindings: replaceAt(bindings, index, changes) })}
+              onMove={(to) => patch({ bindings: moveItem(bindings, index, to) })}
+              onRemove={() => patch({ bindings: bindings.filter((_, i) => i !== index) })}
+            />
+          ))}
+        </ol>
+        <AddButton
+          onClick={() =>
+            patch({
+              bindings: [
+                ...bindings,
+                { id: bindings.length ? freshName("model", bindings.map((b) => b.id)) : "primary", provider: "anthropic", model: "", parameters: NO_PARAMETERS },
+              ],
+            })
+          }
+        >
+          Add model
+        </AddButton>
+      </section>
+      {(value.strategy === "rules" || rules.length > 0) && (
+        <section className="block">
+          <h3>Rules</h3>
+          <p className="hint">Checked in order. The first match wins. If none match, the first model answers.</p>
+          <PathIssues path="models.rules" />
+          <ol className="items">
+            {rules.map((rule, index) => (
+              <RuleItem
+                key={index}
+                rule={rule}
+                index={index}
+                count={rules.length}
+                bindings={bindings}
+                onChange={(changes) => patch({ rules: replaceAt(rules, index, changes) })}
+                onMove={(to) => patch({ rules: moveItem(rules, index, to) })}
+                onRemove={() => patch({ rules: rules.filter((_, i) => i !== index) })}
+              />
+            ))}
+          </ol>
+          <AddButton onClick={() => patch({ rules: [...rules, { variable: "variable", operator: "equals", value: "", use: bindings[0]?.id ?? "primary" }] })}>
+            Add rule
+          </AddButton>
+        </section>
+      )}
+    </>
+  );
+}
+
+interface RowProps {
+  index: number;
+  count: number;
+  onMove: (to: number) => void;
+  onRemove: () => void;
+}
+
+function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Binding; onChange: (changes: Partial<Binding>) => void }) {
+  const path = `models.bindings[${row.index}]`;
+  const p = binding.parameters;
+  const parameter = (changes: Partial<Binding["parameters"]>) => onChange({ parameters: { ...p, ...changes } });
+  const set = Object.values(p).filter((v) => v !== null && !(Array.isArray(v) && v.length === 0)).length;
+  return (
+    <ListItem title={binding.id || "Unnamed model"} path={path} {...row}>
+      <div className="grid">
+        <SelectField
+          path={`${path}.provider`}
+          label="Provider"
+          value={binding.provider}
+          options={[["anthropic", "Anthropic"], ["openai_compatible", "OpenAI-compatible"], ["google_gemini", "Google Gemini"], ["azure", "Azure"], ["self_hosted", "Self-hosted"]]}
+          onChange={(provider) => onChange({ provider })}
+        />
+        <TextField path={`${path}.model`} label="Model ID" hint="Exactly as the provider writes it." code value={binding.model} onChange={(model) => onChange({ model })} />
+        <TextField path={`${path}.id`} label="Name in this harness" hint="Rules refer to this name." code value={binding.id} onChange={(id) => onChange({ id })} />
+      </div>
+      <details className="more">
+        <summary>Parameters ({set ? `${plural(set, "value")} set` : "none set"})</summary>
+        <p className="hint">Empty means the parameter is not sent. Models differ in what they accept, and that is not checked yet.</p>
+        <div className="grid">
+          <NumberField optional path={`${path}.parameters.max_output_tokens`} label="Max output tokens" min={1} value={p.max_output_tokens} onChange={(max_output_tokens) => parameter({ max_output_tokens })} />
+          <NumberField optional path={`${path}.parameters.temperature`} label="Temperature" min={0} max={2} step="any" value={p.temperature} onChange={(temperature) => parameter({ temperature })} />
+          <NumberField optional path={`${path}.parameters.top_p`} label="Top-p" min={0} max={1} step="any" value={p.top_p} onChange={(top_p) => parameter({ top_p })} />
+          <NumberField optional path={`${path}.parameters.seed`} label="Seed" value={p.seed} onChange={(seed) => parameter({ seed })} />
+          <NumberField optional path={`${path}.parameters.frequency_penalty`} label="Frequency penalty" min={-2} max={2} step="any" value={p.frequency_penalty} onChange={(frequency_penalty) => parameter({ frequency_penalty })} />
+          <NumberField optional path={`${path}.parameters.presence_penalty`} label="Presence penalty" min={-2} max={2} step="any" value={p.presence_penalty} onChange={(presence_penalty) => parameter({ presence_penalty })} />
+          <SelectField
+            path={`${path}.parameters.reasoning_effort`}
+            label="Reasoning effort"
+            value={p.reasoning_effort ?? "unset"}
+            options={[["unset", "Not sent"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]}
+            onChange={(effort) => parameter({ reasoning_effort: effort === "unset" ? null : effort })}
+          />
+        </div>
+        <LinesField path={`${path}.parameters.stop`} label="Stop sequences" hint="One per line." value={p.stop} onChange={(stop) => parameter({ stop })} />
+      </details>
+    </ListItem>
+  );
+}
+
+function RuleItem({ rule, bindings, onChange, ...row }: RowProps & { rule: Rule; bindings: Binding[]; onChange: (changes: Partial<Rule>) => void }) {
+  const path = `models.rules[${row.index}]`;
+  const ids = [...new Set([...bindings.map((b) => b.id), rule.use])];
+  return (
+    <ListItem title={`Rule ${row.index + 1}`} path={path} {...row}>
+      <div className="grid">
+        <TextField path={`${path}.variable`} label="If variable" code value={rule.variable} onChange={(variable) => onChange({ variable })} />
+        <SelectField
+          path={`${path}.operator`}
+          label="Is"
+          value={rule.operator}
+          options={[["equals", "Equal to"], ["not_equals", "Not equal to"], ["in", "One of"], ["greater_than", "Greater than"], ["less_than", "Less than"]]}
+          onChange={(operator) => onChange({ operator })}
+        />
+        <SelectField path={`${path}.use`} label="Use model" value={rule.use} options={ids.map((id) => [id, id] as const)} onChange={(use) => onChange({ use })} />
+      </div>
+      <JsonField path={`${path}.value`} label="Value" hint={'As JSON: "simple", 10, or ["a", "b"] for “one of”.'} minLines={1} value={rule.value} onChange={(value) => onChange({ value })} />
+    </ListItem>
+  );
+}

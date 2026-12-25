@@ -1,0 +1,28 @@
+import { defineConfig } from "@playwright/test";
+
+const port = 8123;
+const baseURL = `http://localhost:${port}`;
+
+/** Runs the production build, served by the real API, against a real Postgres. */
+export default defineConfig({
+  testDir: "e2e",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  use: { baseURL, trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
+  webServer: {
+    command: `uv run alembic upgrade head && uv run uvicorn tyrantera.app:create_app --factory --port ${port}`,
+    cwd: "../backend",
+    url: `${baseURL}/readyz`,
+    reuseExistingServer: false,
+    env: {
+      TYR_DATABASE_URL:
+        process.env.TYR_E2E_DATABASE_URL ??
+        "postgresql+psycopg://tyrantera:tyrantera@localhost:5432/tyrantera_e2e",
+      TYR_LOG_LEVEL: "WARNING",
+      TYR_STATIC_DIR: "../frontend/dist",
+      TYR_ALLOWED_ORIGINS: JSON.stringify([baseURL]),
+    },
+  },
+});

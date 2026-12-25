@@ -1,0 +1,339 @@
+import uuid
+from datetime import datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field, StringConstraints
+
+from tyrantera.core.db import SessionDep
+from tyrantera.core.pagination import encode_cursor
+from tyrantera.harness import service
+from tyrantera.harness.domain.config import HarnessConfig, Module, load_config
+from tyrantera.harness.domain.diff import Change
+from tyrantera.harness.domain.pipeline import Stage, describe
+from tyrantera.harness.domain.validation import (
+    Issue,
+    ModuleStatus,
+    Severity,
+    module_statuses,
+    validate,
+)
+from tyrantera.harness.models import Harness, HarnessRevision
+from tyrantera.identity.access import Access, CurrentUser, Permission, require
+
+router = APIRouter(prefix="/v1", tags=["harnesses"])
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2_000)]
+RevisionNumber = Annotated[int, Field(ge=1, le=2_147_483_647)]
+
+CanRead = Annotated[Access, Depends(require(Permission.harness_read))]
+CanWrite = Annotated[Access, Depends(require(Permission.harness_write))]
+CanArchive = Annotated[Access, Depends(require(Permission.harness_archive))]
+
+
+class HarnessCreate(BaseModel):
+    name: Name
+    description: Description = ""
+    config: HarnessConfig = Field(default_factory=HarnessConfig)
+
+
+class HarnessPatch(BaseModel):
+    name: Name | None = None
+    description: Description | None = None
+
+
+class ConfigSave(BaseModel):
+    base_revision: RevisionNumber
+    config: HarnessConfig
+    message: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+
+
+class RevisionRestore(BaseModel):
+    base_revision: RevisionNumber
+
+
+class ConfigReport(BaseModel):
+    """What the server makes of a configuration, saved or not."""
+
+    issues: list[Issue]
+    modules: dict[Module, ModuleStatus]
+    pipeline: list[Stage]
+
+    @classmethod
+    def build(cls, config: HarnessConfig) -> "ConfigReport":
+        issues = validate(config)
+        return cls(
+            issues=issues, modules=module_statuses(config, issues), pipeline=describe(config)
+        )
+
+
+class ValidationOut(BaseModel):
+    config: HarnessConfig = Field(description="The input with every default filled in.")
+    report: ConfigReport
+
+
+class HarnessSummary(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str
+    head_revision: int
+    created_at: datetime
+    updated_at: datetime
+    archived_at: datetime | None
+    error_count: int
+    warning_count: int
+    models: list[str]
+    modules: dict[Module, ModuleStatus]
+
+
+class HarnessPage(BaseModel):
+    items: list[HarnessSummary]
+    next_cursor: str | None
+
+
+class HarnessOut(BaseModel):
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    name: str
+    description: str
+    head_revision: int
+    created_at: datetime
+    updated_at: datetime
+    archived_at: datetime | None
+    content_hash: str
+    config: HarnessConfig
+    report: ConfigReport
+
+    @classmethod
+    def build(cls, harness: Harness, revision: HarnessRevision) -> "HarnessOut":
+        config = load_config(revision.config)
+        return cls(
+            id=harness.id,
+            workspace_id=harness.workspace_id,
+            name=harness.name,
+            description=harness.description,
+            head_revision=harness.head_revision,
+            created_at=harness.created_at,
+            updated_at=harness.updated_at,
+            archived_at=harness.archived_at,
+            content_hash=revision.content_hash,
+            config=config,
+            report=ConfigReport.build(config),
+        )
+
+
+class RevisionSummary(BaseModel):
+    number: int
+    message: str
+    author_name: str
+    created_at: datetime
+    content_hash: str
+    restored_from: int | None
+    error_count: int
+    warning_count: int
+
+
+class RevisionPage(BaseModel):
+    items: list[RevisionSummary]
+    next_before: int | None
+
+
+class RevisionOut(BaseModel):
+    number: int
+    message: str
+    created_at: datetime
+    content_hash: str
+    config: HarnessConfig
+
+
+class Comparison(BaseModel):
+    before: int
+    after: int
+    changes: list[Change]
+
+
+@router.get("/harness-config/schema")
+async def config_schema() -> dict[str, Any]:
+    """The JSON Schema of a harness configuration, for editors and external tooling."""
+    return HarnessConfig.model_json_schema()
+
+
+@router.post("/harness-config/validate")
+async def validate_config(config: HarnessConfig, _: CurrentUser) -> ValidationOut:
+    """Check a configuration without saving it."""
+    return ValidationOut(config=config, report=ConfigReport.build(config))
+
+
+@router.get("/workspaces/{workspace_id}/harnesses")
+async def list_harnesses(
+    access: CanRead,
+    session: SessionDep,
+    search: Annotated[str, Query(max_length=80)] = "",
+    archived: bool = False,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> HarnessPage:
+    rows = await service.list_page(
+        session, access, search=search, archived=archived, cursor=cursor, limit=limit + 1
+    )
+    items = []
+    for harness, revision in rows[:limit]:
+        config = load_config(revision.config)
+        issues = validate(config)
+        errors = sum(i.severity == Severity.error for i in issues)
+        items.append(
+            HarnessSummary(
+                id=harness.id,
+                name=harness.name,
+                description=harness.description,
+                head_revision=harness.head_revision,
+                created_at=harness.created_at,
+                updated_at=harness.updated_at,
+                archived_at=harness.archived_at,
+                error_count=errors,
+                warning_count=len(issues) - errors,
+                models=[b.model for b in config.models.bindings],
+                modules=module_statuses(config, issues),
+            )
+        )
+    more = len(rows) > limit
+    return HarnessPage(
+        items=items,
+        next_cursor=encode_cursor(items[-1].updated_at, items[-1].id) if more else None,
+    )
+
+
+async def _out(session: SessionDep, harness: Harness) -> HarnessOut:
+    revision = await service.get_revision(session, harness, harness.head_revision)
+    return HarnessOut.build(harness, revision)
+
+
+@router.post("/workspaces/{workspace_id}/harnesses", status_code=201)
+async def create_harness(body: HarnessCreate, access: CanWrite, session: SessionDep) -> HarnessOut:
+    harness = await service.create(
+        session, access, name=body.name, description=body.description, config=body.config
+    )
+    await session.commit()
+    return await _out(session, harness)
+
+
+@router.get("/workspaces/{workspace_id}/harnesses/{harness_id}")
+async def get_harness(harness_id: uuid.UUID, access: CanRead, session: SessionDep) -> HarnessOut:
+    return await _out(session, await service.get(session, access, harness_id))
+
+
+@router.patch("/workspaces/{workspace_id}/harnesses/{harness_id}")
+async def update_harness(
+    harness_id: uuid.UUID, body: HarnessPatch, access: CanWrite, session: SessionDep
+) -> HarnessOut:
+    harness = await service.update_details(
+        session, access, harness_id, name=body.name, description=body.description
+    )
+    await session.commit()
+    return await _out(session, harness)
+
+
+@router.post("/workspaces/{workspace_id}/harnesses/{harness_id}/archive")
+async def archive_harness(
+    harness_id: uuid.UUID, access: CanArchive, session: SessionDep
+) -> HarnessOut:
+    harness = await service.set_archived(session, access, harness_id, True)
+    await session.commit()
+    return await _out(session, harness)
+
+
+@router.post("/workspaces/{workspace_id}/harnesses/{harness_id}/unarchive")
+async def unarchive_harness(
+    harness_id: uuid.UUID, access: CanArchive, session: SessionDep
+) -> HarnessOut:
+    harness = await service.set_archived(session, access, harness_id, False)
+    await session.commit()
+    return await _out(session, harness)
+
+
+@router.put("/workspaces/{workspace_id}/harnesses/{harness_id}/config")
+async def save_config(
+    harness_id: uuid.UUID, body: ConfigSave, access: CanWrite, session: SessionDep
+) -> HarnessOut:
+    """Save the configuration as a new revision. Saving identical content adds nothing."""
+    harness, revision = await service.save_config(
+        session,
+        access,
+        harness_id,
+        config=body.config,
+        base_revision=body.base_revision,
+        message=body.message,
+    )
+    await session.commit()
+    return HarnessOut.build(harness, revision)
+
+
+@router.get("/workspaces/{workspace_id}/harnesses/{harness_id}/revisions")
+async def list_revisions(
+    harness_id: uuid.UUID,
+    access: CanRead,
+    session: SessionDep,
+    before: Annotated[int | None, Query(ge=1, le=2_147_483_647)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> RevisionPage:
+    harness = await service.get(session, access, harness_id)
+    rows = await service.list_revisions(session, harness, before=before, limit=limit + 1)
+    items = [
+        RevisionSummary(
+            number=r.number,
+            message=r.message,
+            author_name=author,
+            created_at=r.created_at,
+            content_hash=r.content_hash,
+            restored_from=r.restored_from,
+            error_count=r.error_count,
+            warning_count=r.warning_count,
+        )
+        for r, author in rows[:limit]
+    ]
+    return RevisionPage(items=items, next_before=items[-1].number if len(rows) > limit else None)
+
+
+@router.get("/workspaces/{workspace_id}/harnesses/{harness_id}/revisions/{number}")
+async def get_revision(
+    harness_id: uuid.UUID, number: RevisionNumber, access: CanRead, session: SessionDep
+) -> RevisionOut:
+    harness = await service.get(session, access, harness_id)
+    r = await service.get_revision(session, harness, number)
+    return RevisionOut(
+        number=r.number,
+        message=r.message,
+        created_at=r.created_at,
+        content_hash=r.content_hash,
+        config=load_config(r.config),
+    )
+
+
+@router.post("/workspaces/{workspace_id}/harnesses/{harness_id}/revisions/{number}/restore")
+async def restore_revision(
+    harness_id: uuid.UUID,
+    number: RevisionNumber,
+    body: RevisionRestore,
+    access: CanWrite,
+    session: SessionDep,
+) -> HarnessOut:
+    """Copy an earlier configuration into a new revision. History is never rewritten."""
+    harness, revision = await service.restore_revision(
+        session, access, harness_id, number, base_revision=body.base_revision
+    )
+    await session.commit()
+    return HarnessOut.build(harness, revision)
+
+
+@router.get("/workspaces/{workspace_id}/harnesses/{harness_id}/compare")
+async def compare_revisions(
+    harness_id: uuid.UUID,
+    access: CanRead,
+    session: SessionDep,
+    before: Annotated[int, Query(ge=1, le=2_147_483_647)],
+    after: Annotated[int, Query(ge=1, le=2_147_483_647)],
+) -> Comparison:
+    harness = await service.get(session, access, harness_id)
+    changes = await service.compare(session, harness, before, after)
+    return Comparison(before=before, after=after, changes=changes)

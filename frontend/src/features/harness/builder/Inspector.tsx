@@ -1,0 +1,71 @@
+import { CircleAlert, TriangleAlert } from "lucide-react";
+import { Link } from "react-router";
+import { useWorkspace } from "@/features/shell/workspace";
+import { moduleInfo, plural } from "../lib/modules";
+import { useDraft } from "./draft";
+
+export function Inspector() {
+  const { harness, config, issues, unchecked } = useDraft();
+  const { workspace } = useWorkspace();
+  const base = `/w/${workspace.id}/h/${harness.id}/build`;
+  const errors = issues.filter((i) => i.severity === "error");
+  const ordered = [...errors, ...issues.filter((i) => i.severity === "warning")];
+  const primary = config.models.bindings[0];
+  const tools = config.tools.items.filter((t) => t.enabled);
+  const { limits } = config;
+
+  return (
+    <aside className="inspector" aria-label="Inspector">
+      <section>
+        <h2>
+          {unchecked
+            ? "Changes not checked"
+            : errors.length
+            ? `${plural(errors.length, "error")} to fix`
+            : issues.length
+              ? `${plural(issues.length, "warning")}`
+              : "Configuration is complete"}
+        </h2>
+        {unchecked && <p className="hint">The server could not check your latest edits. It checks again when you save.</p>}
+        {ordered.length > 0 ? (
+          <ul className="finding-list">
+            {ordered.map((issue) => (
+              <li key={`${issue.path}${issue.code}${issue.message}`} className={issue.severity}>
+                {issue.severity === "error" ? <CircleAlert size={15} aria-label="Error" /> : <TriangleAlert size={15} aria-label="Warning" />}
+                <Link to={`${base}/${issue.module}`}>
+                  <strong>{moduleInfo(issue.module).label}</strong>
+                  <span>{issue.message}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          !unchecked && <p className="hint">The server found nothing to fix.</p>
+        )}
+      </section>
+      <section>
+        <h2>In effect</h2>
+        <dl className="facts">
+          <dt>Model</dt>
+          <dd>{primary ? primary.model : "None"}</dd>
+          <dt>Active tools</dt>
+          <dd>{tools.length ? tools.map((t) => t.name).join(", ") : "None"}</dd>
+          <dt>Output</dt>
+          <dd>{config.output.format === "json" ? "JSON schema" : "Free text"}</dd>
+          <dt>Input limit</dt>
+          <dd>{plural(limits.max_input_tokens, "token")}</dd>
+          <dt>Output limit</dt>
+          <dd>{plural(limits.max_output_tokens, "token")}</dd>
+          <dt>Run time</dt>
+          <dd>{limits.max_wall_clock_seconds} s</dd>
+          <dt>Cost cap</dt>
+          <dd>{limits.max_cost_usd === null ? "None" : `$${limits.max_cost_usd}`}</dd>
+        </dl>
+      </section>
+      <p className="note">
+        This harness is configuration only for now. Running it needs the execution runtime, which is
+        not built yet.
+      </p>
+    </aside>
+  );
+}

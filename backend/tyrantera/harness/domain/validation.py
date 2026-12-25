@@ -1,0 +1,364 @@
+"""Checks that need more than one field. Each finding names the module and path to fix.
+
+Errors mean the harness cannot run as written. Warnings mean it can, but probably not as intended.
+"""
+
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from enum import StrEnum
+from typing import Any
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from pydantic import BaseModel
+
+from tyrantera.harness.domain.config import (
+    ContextSourceKind,
+    HarnessConfig,
+    Module,
+    Variable,
+)
+from tyrantera.harness.domain.template import BUILTIN_VARIABLES, placeholders
+
+
+class Severity(StrEnum):
+    error = "error"
+    warning = "warning"
+
+
+class Issue(BaseModel):
+    module: Module
+    path: str
+    severity: Severity
+    code: str
+    message: str
+
+
+class ModuleStatus(StrEnum):
+    configured = "configured"
+    default = "default"
+    needs_attention = "needs_attention"
+    invalid = "invalid"
+
+
+def validate(config: HarnessConfig) -> list[Issue]:
+    return [
+        *_instructions(config),
+        *_context(config),
+        *_models(config),
+        *_tools(config),
+        *_output(config),
+        *_guardrails(config),
+        *_reliability(config),
+        *_limits(config),
+    ]
+
+
+def module_statuses(config: HarnessConfig, issues: list[Issue]) -> dict[Module, ModuleStatus]:
+    defaults = HarnessConfig()
+    statuses: dict[Module, ModuleStatus] = {}
+    for module in Module:
+        severities = {i.severity for i in issues if i.module == module}
+        if Severity.error in severities:
+            statuses[module] = ModuleStatus.invalid
+        elif Severity.warning in severities:
+            statuses[module] = ModuleStatus.needs_attention
+        elif getattr(config, module) == getattr(defaults, module):
+            statuses[module] = ModuleStatus.default
+        else:
+            statuses[module] = ModuleStatus.configured
+    return statuses
+
+
+def _error(module: Module, path: str, code: str, message: str) -> Issue:
+    return Issue(module=module, path=path, severity=Severity.error, code=code, message=message)
+
+
+def _warning(module: Module, path: str, code: str, message: str) -> Issue:
+    return Issue(module=module, path=path, severity=Severity.warning, code=code, message=message)
+
+
+def _duplicates(module: Module, path: str, field: str, values: Iterable[str]) -> Iterator[Issue]:
+    seen: Counter[str] = Counter()
+    for index, value in enumerate(values):
+        seen[value] += 1
+        if seen[value] > 1:
+            yield _error(
+                module, f"{path}[{index}].{field}", "duplicate", f"“{value}” is already used."
+            )
+
+
+def _matches_type(value: Any, type_: str) -> bool:
+    match type_:
+        case "string":
+            return isinstance(value, str)
+        case "number":
+            return isinstance(value, int | float) and not isinstance(value, bool)
+        case "boolean":
+            return isinstance(value, bool)
+        case "object":
+            return isinstance(value, dict)
+        case _:
+            return isinstance(value, list)
+
+
+def _instructions(config: HarnessConfig) -> Iterator[Issue]:
+    m = Module.instructions
+    ins = config.instructions
+    if not ins.system.strip():
+        yield _error(m, "instructions.system", "missing", "Write system instructions.")
+
+    declared: dict[str, Variable] = {v.name: v for v in ins.variables}
+    used: set[str] = set()
+    for field in ("system", "developer", "task"):
+        names, malformed = placeholders(getattr(ins, field))
+        used |= names
+        path = f"instructions.{field}"
+        for raw in malformed:
+            yield _error(
+                m,
+                path,
+                "placeholder_malformed",
+                f"{raw} is not a variable. Use lowercase letters, digits and underscores.",
+            )
+        for name in sorted(names - declared.keys() - BUILTIN_VARIABLES):
+            yield _error(
+                m,
+                path,
+                "variable_undeclared",
+                f"{{{{{name}}}}} is used here but is not in the variable list.",
+            )
+        for name in sorted(names & declared.keys()):
+            if declared[name].sensitive:
+                yield _error(
+                    m,
+                    path,
+                    "variable_sensitive",
+                    f"{{{{{name}}}}} is sensitive, so it cannot be sent to a model.",
+                )
+
+    yield from _duplicates(m, "instructions.variables", "name", (v.name for v in ins.variables))
+    routed = {r.variable for r in config.models.rules}
+    for index, v in enumerate(ins.variables):
+        path = f"instructions.variables[{index}]"
+        if v.name in BUILTIN_VARIABLES:
+            yield _error(m, f"{path}.name", "reserved", f"“{v.name}” is a built-in name.")
+        if v.default is not None and not _matches_type(v.default, v.type):
+            yield _error(
+                m,
+                f"{path}.default",
+                "default_type",
+                f"The default for “{v.name}” is not a {v.type}.",
+            )
+        if v.name not in used and v.name not in routed and not v.sensitive:
+            yield _warning(
+                m, path, "variable_unused", f"“{v.name}” is declared but nothing uses it."
+            )
+
+
+def _context(config: HarnessConfig) -> Iterator[Issue]:
+    m = Module.context
+    sources = config.context.sources
+    yield from _duplicates(m, "context.sources", "kind", (s.kind for s in sources))
+    enabled = [s for s in sources if s.enabled]
+    if not any(s.kind == ContextSourceKind.user_input for s in enabled):
+        yield _error(m, "context.sources", "user_input_missing", "Turn on the user input source.")
+    reserved = sum(s.max_tokens or 0 for s in enabled)
+    if reserved > config.limits.max_input_tokens:
+        yield _warning(
+            m,
+            "context.sources",
+            "over_allocated",
+            f"Sources can use {reserved:,} tokens, over the {config.limits.max_input_tokens:,} "
+            "input limit. Low-priority sources will be cut.",
+        )
+
+
+def _models(config: HarnessConfig) -> Iterator[Issue]:
+    m = Module.models
+    models = config.models
+    if not models.bindings:
+        yield _error(m, "models.bindings", "missing", "Add a model.")
+    yield from _duplicates(m, "models.bindings", "id", (b.id for b in models.bindings))
+    for index, binding in enumerate(models.bindings):
+        requested = binding.parameters.max_output_tokens
+        if requested is not None and requested > config.limits.max_output_tokens:
+            yield _error(
+                m,
+                f"models.bindings[{index}].parameters.max_output_tokens",
+                "over_limit",
+                f"“{binding.id}” asks for {requested:,} output tokens, over the harness limit of "
+                f"{config.limits.max_output_tokens:,}.",
+            )
+
+    if models.strategy == "ordered_fallback" and len(models.bindings) == 1:
+        yield _warning(
+            m, "models.bindings", "no_fallback", "Fallback is on, but there is no second model."
+        )
+    if models.strategy == "fixed" and len(models.bindings) > 1:
+        yield _warning(
+            m,
+            "models.bindings",
+            "binding_unused",
+            "Only the first model runs with a fixed strategy.",
+        )
+
+    if models.strategy != "rules":
+        if models.rules:
+            yield _warning(
+                m, "models.rules", "rules_unused", "Rules only run with the rules strategy."
+            )
+        return
+    if not models.rules:
+        yield _error(m, "models.rules", "missing", "Add at least one routing rule.")
+    ids = {b.id for b in models.bindings}
+    variables = {v.name for v in config.instructions.variables}
+    for index, rule in enumerate(models.rules):
+        path = f"models.rules[{index}]"
+        if rule.use not in ids:
+            yield _error(m, f"{path}.use", "unknown_model", f"There is no model “{rule.use}”.")
+        if rule.variable not in variables:
+            yield _error(
+                m, f"{path}.variable", "unknown_variable", f"“{rule.variable}” is not declared."
+            )
+        if rule.operator == "in" and not isinstance(rule.value, list):
+            yield _error(m, f"{path}.value", "value_type", "“in” needs a list of values.")
+        if rule.operator in ("greater_than", "less_than") and not _matches_type(
+            rule.value, "number"
+        ):
+            yield _error(m, f"{path}.value", "value_type", "This comparison needs a number.")
+
+
+def _remote_refs(node: Any) -> Iterator[str]:
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str) and not ref.startswith("#"):
+            yield ref
+        for child in node.values():
+            yield from _remote_refs(child)
+    elif isinstance(node, list):
+        for child in node:
+            yield from _remote_refs(child)
+
+
+def _json_schema(module: Module, path: str, schema: dict[str, Any]) -> Iterator[Issue]:
+    try:
+        Draft202012Validator.check_schema(schema)
+    except SchemaError as exc:
+        where = "".join(f"[{p}]" if isinstance(p, int) else f".{p}" for p in exc.absolute_path)
+        yield _error(
+            module, path + where, "schema_invalid", f"Not valid JSON Schema: {exc.message[:300]}"
+        )
+        return
+    for ref in _remote_refs(schema):
+        # The server never fetches schemas, so a remote reference could not be resolved.
+        yield _error(
+            module, path, "schema_remote_ref", f"Remote reference {ref[:200]} is not allowed."
+        )
+
+
+def _tools(config: HarnessConfig) -> Iterator[Issue]:
+    m = Module.tools
+    tools = config.tools.items
+    yield from _duplicates(m, "tools.items", "name", (t.name for t in tools))
+    for index, tool in enumerate(tools):
+        path = f"tools.items[{index}]"
+        if not tool.description.strip():
+            yield _warning(
+                m,
+                f"{path}.description",
+                "description_missing",
+                f"Describe “{tool.name}” so the model knows when to call it.",
+            )
+        if tool.input_schema.get("type") != "object":
+            yield _error(
+                m, f"{path}.input_schema.type", "not_object", "Tool input must be an object schema."
+            )
+        yield from _json_schema(m, f"{path}.input_schema", tool.input_schema)
+        if tool.output_schema is not None:
+            yield from _json_schema(m, f"{path}.output_schema", tool.output_schema)
+        if tool.effect == "consequential" and tool.approval == "never":
+            yield _error(
+                m,
+                f"{path}.approval",
+                "approval_required",
+                f"“{tool.name}” is consequential, so it needs approval.",
+            )
+        if tool.max_attempts > 1 and tool.effect != "read" and not tool.idempotent:
+            yield _error(
+                m,
+                f"{path}.max_attempts",
+                "unsafe_retry",
+                f"“{tool.name}” changes data. Mark it idempotent before retrying it.",
+            )
+        if tool.timeout_seconds > config.limits.max_wall_clock_seconds:
+            yield _warning(
+                m,
+                f"{path}.timeout_seconds",
+                "over_deadline",
+                f"“{tool.name}” can outlast the whole run.",
+            )
+
+
+def _output(config: HarnessConfig) -> Iterator[Issue]:
+    m = Module.output
+    out = config.output
+    if out.format == "text":
+        if out.json_schema is not None:
+            yield _warning(
+                m, "output.json_schema", "schema_unused", "The schema only applies to JSON output."
+            )
+        return
+    if out.json_schema is None:
+        yield _error(m, "output.json_schema", "missing", "JSON output needs a schema.")
+    else:
+        yield from _json_schema(m, "output.json_schema", out.json_schema)
+    if out.on_invalid == "retry_with_feedback" and out.max_repair_attempts == 0:
+        yield _error(
+            m, "output.max_repair_attempts", "no_attempts", "Allow at least one repair attempt."
+        )
+    if out.on_invalid == "fallback_model" and len(config.models.bindings) < 2:
+        yield _error(m, "output.on_invalid", "no_fallback", "Add a second model to fall back to.")
+
+
+def _guardrails(config: HarnessConfig) -> Iterator[Issue]:
+    m = Module.guardrails
+    policies = config.guardrails.policies
+    yield from _duplicates(m, "guardrails.policies", "id", (p.id for p in policies))
+    for index, policy in enumerate(policies):
+        if policy.kind == "required_citations" and policy.stage != "output":
+            yield _error(
+                m,
+                f"guardrails.policies[{index}].stage",
+                "stage_mismatch",
+                "Citations can only be checked on output.",
+            )
+
+
+def _reliability(config: HarnessConfig) -> Iterator[Issue]:
+    m = Module.reliability
+    rel = config.reliability
+    if rel.initial_backoff_ms > rel.max_backoff_ms:
+        yield _error(
+            m,
+            "reliability.initial_backoff_ms",
+            "backoff_order",
+            "The first backoff is longer than the maximum.",
+        )
+    if rel.attempt_timeout_seconds > config.limits.max_wall_clock_seconds:
+        yield _warning(
+            m,
+            "reliability.attempt_timeout_seconds",
+            "over_deadline",
+            "One attempt can outlast the whole run, so retries may never start.",
+        )
+
+
+def _limits(config: HarnessConfig) -> Iterator[Issue]:
+    if config.limits.max_tool_calls == 0 and any(t.enabled for t in config.tools.items):
+        yield _error(
+            Module.limits,
+            "limits.max_tool_calls",
+            "tools_blocked",
+            "Tools are enabled, but the limit allows no tool calls.",
+        )

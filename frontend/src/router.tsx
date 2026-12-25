@@ -1,0 +1,63 @@
+import { createBrowserRouter, Link, useRouteError } from "react-router";
+import { EmptyState, ErrorState, Loading } from "./components/feedback";
+import { AuthPage } from "./features/auth/AuthPage";
+import { HarnessLayout } from "./features/harness/HarnessLayout";
+import { HarnessListPage } from "./features/harness/list/HarnessListPage";
+import { RevisionsPage } from "./features/harness/revisions/RevisionsPage";
+import { SettingsPage } from "./features/settings/SettingsPage";
+import { HomeRedirect, RequireUser, WorkspaceRoute } from "./features/shell/AppShell";
+
+function RouteError() {
+  const error = useRouteError();
+  return <ErrorState error={error} onRetry={() => window.location.reload()} />;
+}
+
+function NotFound() {
+  return (
+    <main className="page" id="main">
+      <EmptyState title="Page not found" action={<Link className="button" to="/">Go to your workspace</Link>}>
+        Check the address, or start from your harness list.
+      </EmptyState>
+    </main>
+  );
+}
+
+export const router = createBrowserRouter([
+  {
+    errorElement: <RouteError />,
+    hydrateFallbackElement: <Loading />,
+    children: [
+      { path: "/sign-in", element: <AuthPage mode="sign-in" /> },
+      { path: "/sign-up", element: <AuthPage mode="sign-up" /> },
+      {
+        element: <RequireUser />,
+        children: [
+          { path: "/", element: <HomeRedirect /> },
+          {
+            path: "/w/:workspaceId",
+            element: <WorkspaceRoute />,
+            children: [
+              { index: true, element: <HarnessListPage /> },
+              { path: "settings", element: <SettingsPage /> },
+              {
+                path: "h/:harnessId",
+                element: <HarnessLayout />,
+                children: [
+                  {
+                    path: "build/:module?",
+                    // Its own chunk, because it brings in the code editor.
+                    lazy: async () => ({
+                      Component: (await import("./features/harness/builder/BuilderPage")).BuilderPage,
+                    }),
+                  },
+                  { path: "revisions", element: <RevisionsPage /> },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+]);

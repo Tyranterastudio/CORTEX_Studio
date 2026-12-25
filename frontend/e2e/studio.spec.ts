@@ -1,0 +1,212 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const PASSWORD = "correct horse battery";
+
+async function signUp(page: Page, name = "Ada"): Promise<string> {
+  const email = `${name.toLowerCase()}-${crypto.randomUUID()}@example.com`;
+  await page.goto("/sign-up");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Harnesses" })).toBeVisible();
+  return email;
+}
+
+async function createHarness(page: Page, name: string) {
+  await page.getByRole("button", { name: "New harness" }).first().click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Create harness" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+const rail = (page: Page) => page.getByRole("navigation", { name: "Harness modules" });
+const inspector = (page: Page) => page.getByRole("complementary", { name: "Inspector" });
+
+async function openModule(page: Page, name: string) {
+  await rail(page).getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+}
+
+async function writePrompt(page: Page, text: string) {
+  const editor = page.getByRole("textbox", { name: "System instructions" });
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(text);
+}
+
+async function expectAccessible(page: Page) {
+  await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.target} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
+}
+
+test("create, configure, save, reload, compare and restore a harness", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Customer support");
+  await expect(inspector(page)).toContainText("2 errors to fix");
+
+  await openModule(page, "Instructions");
+  await writePrompt(page, "You help customers of {{store}}.");
+  await expect(page.getByText("{{store}} is used here but is not in the variable list.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Add variable" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("store");
+
+  await openModule(page, "Models and routing");
+  await page.getByRole("button", { name: "Add model" }).click();
+  await page.getByLabel("Model ID").fill("example-model");
+  await expect(inspector(page)).toContainText("Configuration is complete");
+
+  await page.getByLabel("Describe this change (optional)").fill("First working setup");
+  await page.getByRole("button", { name: "Save revision 2" }).click();
+  await expect(page.getByText("Saved revision 2")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel("Model ID")).toHaveValue("example-model");
+  await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+  await page.getByRole("link", { name: "Revisions" }).click();
+  const comparison = page.getByRole("region", { name: "Comparison" });
+  await expect(comparison).toContainText("instructions.system");
+  await expect(comparison).toContainText("example-model");
+  await page.getByRole("button", { name: /Revision 1\b/ }).click();
+  await page.getByRole("button", { name: "Restore revision 1" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("Restored as revision 3")).toBeVisible();
+});
+
+test("two people editing cannot silently overwrite each other", async ({ page, context }) => {
+  await signUp(page);
+  await createHarness(page, "Shared");
+  await openModule(page, "Execution limits");
+  const other = await context.newPage();
+  await other.goto(page.url());
+
+  await page.getByLabel("Model steps").fill("5");
+  await page.getByRole("button", { name: "Save revision 2" }).click();
+  await expect(page.getByText("Saved revision 2")).toBeVisible();
+
+  await other.getByLabel("Tool calls").fill("3");
+  await other.getByRole("button", { name: "Save revision 2" }).click();
+  await expect(other.getByText("Revision 2 was saved while you were editing.")).toBeVisible();
+  await other.getByRole("button", { name: "Load revision 2" }).click();
+  await expect(other.getByLabel("Model steps")).toHaveValue("5");
+  await expect(other.getByLabel("Tool calls")).toHaveValue("16");
+});
+
+test("unsaved work is guarded, and unparsed JSON cannot be saved", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Guarded");
+  await openModule(page, "Output contract");
+  await page.getByLabel("Response format").selectOption("json");
+  const schema = page.getByRole("textbox", { name: "JSON Schema" });
+  await schema.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("oops");
+  await expect(page.getByText(/Not valid JSON yet/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save revision 2" })).toBeDisabled();
+
+  await page.getByRole("link", { name: "Harnesses" }).click();
+  await expect(page.getByRole("dialog", { name: "Leave without saving?" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.getByLabel("Response format")).toHaveValue("text");
+});
+
+test("discarding also drops JSON text that never parsed", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Broken text");
+  await openModule(page, "Tools");
+  await page.getByRole("button", { name: "Add tool" }).click();
+  await page.getByLabel("Description").fill("Finds an order");
+  await page.getByRole("button", { name: "Save revision 2" }).click();
+  await expect(page.getByText("Saved revision 2")).toBeVisible();
+
+  const schema = page.getByRole("textbox", { name: "Input schema" });
+  await schema.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("oops");
+  await rail(page).getByRole("link", { name: "Guardrails" }).click();
+  await expect(page.getByRole("dialog")).toContainText("does not parse yet");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect(schema).not.toContainText("oops");
+  await expect(page.getByText("Unsaved changes")).toBeHidden();
+});
+
+test("a module edited as JSON is checked by the server first", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Source");
+  await openModule(page, "Reliability");
+  await page.getByRole("button", { name: "Edit as JSON" }).click();
+  const source = page.getByRole("textbox", { name: "Module JSON" });
+  await source.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText('{"max_attempts": 99}');
+  await page.getByRole("button", { name: "Apply to draft" }).click();
+  await expect(page.getByRole("alert")).toContainText("reliability.max_attempts");
+  await source.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText('{"max_attempts": 5}');
+  await page.getByRole("button", { name: "Apply to draft" }).click();
+  await expect(page.getByLabel("Attempts per model")).toHaveValue("5");
+  await expect(page.getByLabel("First wait")).toHaveValue("500");
+});
+
+test("a viewer can read a harness but not change it", async ({ page, browser }) => {
+  await signUp(page, "Owner");
+  await createHarness(page, "Read only");
+  const url = page.url();
+  const viewerContext = await browser.newContext();
+  const viewer = await viewerContext.newPage();
+  const email = await signUp(viewer, "Viewer");
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Email of the person to add").fill(email);
+  await page.getByLabel("Role for the new member").selectOption("viewer");
+  await page.getByRole("button", { name: "Add member" }).click();
+  await expect(page.getByText("Added Viewer")).toBeVisible();
+
+  await viewer.goto(url);
+  await openModule(viewer, "Execution limits");
+  await expect(viewer.getByLabel("Model steps")).toBeDisabled();
+  await openModule(viewer, "Models and routing");
+  await expect(viewer.getByRole("button", { name: "Add model" })).toHaveCount(0);
+  await viewerContext.close();
+});
+
+test("every screen passes an automated accessibility check", async ({ page }) => {
+  test.slow();
+  await page.goto("/sign-in");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expectAccessible(page);
+  await signUp(page);
+  await expectAccessible(page);
+  await createHarness(page, "Accessible");
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expectAccessible(page);
+  for (const [module, add] of [
+    ["Instructions", "Add variable"],
+    ["Context", null],
+    ["Models and routing", "Add model"],
+    ["Behaviour", null],
+    ["Output contract", null],
+    ["Tools", "Add tool"],
+    ["Guardrails", "Add policy"],
+    ["Reliability", null],
+    ["Execution limits", null],
+    ["Evaluation", null],
+    ["Observability", null],
+  ] as const) {
+    await openModule(page, module);
+    if (add) await page.getByRole("button", { name: add }).click();
+    await expectAccessible(page);
+  }
+  await page.getByRole("link", { name: "Revisions" }).click();
+  await expect(page.getByRole("heading", { name: "Revision 1" })).toBeVisible();
+  await expectAccessible(page);
+});

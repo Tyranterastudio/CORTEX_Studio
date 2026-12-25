@@ -1,0 +1,130 @@
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { json } from "@codemirror/lang-json";
+import { bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { search, searchKeymap } from "@codemirror/search";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Decoration, EditorView, keymap, lineNumbers, MatchDecorator, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+import { useEffect, useRef } from "react";
+
+const highlight = HighlightStyle.define([
+  { tag: tags.propertyName, color: "#1d5c7d" },
+  { tag: tags.string, color: "#8a4b00" },
+  { tag: [tags.number, tags.bool, tags.null], color: "#6a3fb5" },
+]);
+
+/** Marks {{variables}}: known names in one style, names nothing declares in another. */
+function variableMarks(known: ReadonlySet<string>): Extension {
+  const matcher = new MatchDecorator({
+    regexp: /\{\{\s*(.*?)\s*\}\}/g,
+    decoration: (match) =>
+      Decoration.mark({ class: known.has(match[1] ?? "") ? "cm-variable" : "cm-variable unknown" }),
+  });
+  return ViewPlugin.fromClass(
+    class {
+      marks: DecorationSet;
+      constructor(view: EditorView) {
+        this.marks = matcher.createDeco(view);
+      }
+      update(update: ViewUpdate) {
+        this.marks = matcher.updateDeco(update, this.marks);
+      }
+    },
+    { decorations: (plugin) => plugin.marks },
+  );
+}
+
+interface Props {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  language?: "text" | "json";
+  variables?: ReadonlySet<string>;
+  readOnly?: boolean;
+  invalid?: boolean;
+  describedBy?: string | undefined;
+  minLines?: number;
+}
+
+export function CodeEditor({
+  label,
+  value,
+  onChange,
+  language = "text",
+  variables,
+  readOnly = false,
+  invalid = false,
+  describedBy,
+  minLines = 4,
+}: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView>(null);
+  const latest = useRef(onChange);
+  const initial = useRef(value);
+  const dynamic = useRef(new Compartment());
+
+  useEffect(() => {
+    latest.current = onChange;
+  });
+
+  useEffect(() => {
+    if (!host.current) return;
+    const editor = new EditorView({
+      parent: host.current,
+      state: EditorState.create({
+        doc: initial.current,
+        extensions: [
+          lineNumbers(),
+          history(),
+          bracketMatching(),
+          search({ top: true }),
+          // Tab is left alone so keyboard users can move on; indentation is by spaces.
+          keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+          EditorView.lineWrapping,
+          syntaxHighlighting(highlight),
+          language === "json" ? json() : [],
+          dynamic.current.of([]),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) latest.current(update.state.doc.toString());
+          }),
+        ],
+      }),
+    });
+    view.current = editor;
+    return () => {
+      // Kept so React's development remount starts from the current text.
+      initial.current = editor.state.doc.toString();
+      editor.destroy();
+    };
+  }, [language]);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (editor && editor.state.doc.toString() !== value) {
+      editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
+    }
+  }, [value]);
+
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: dynamic.current.reconfigure([
+        EditorState.readOnly.of(readOnly),
+        EditorView.contentAttributes.of({
+          "aria-label": label,
+          "aria-readonly": String(readOnly),
+          "aria-invalid": String(invalid),
+          ...(describedBy ? { "aria-describedby": describedBy } : {}),
+        }),
+        variables ? variableMarks(variables) : [],
+      ]),
+    });
+  }, [label, readOnly, invalid, describedBy, variables, language]);
+
+  return (
+    <div
+      ref={host}
+      className={`code-editor${invalid ? " invalid" : ""}`}
+      style={{ "--min-lines": minLines } as React.CSSProperties}
+    />
+  );
+}
