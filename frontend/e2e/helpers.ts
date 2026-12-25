@@ -38,6 +38,28 @@ export async function writePrompt(page: Page, text: string) {
 
 export async function expectAccessible(page: Page) {
   await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+  // Something still fading in has less contrast than it will have a moment later.
+  await page.evaluate(() =>
+    Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished)),
+  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.target} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
+}
+
+/** A harness on the stand-in local model, not saved yet. */
+export async function localHarness(page: Page) {
+  await signUp(page);
+  await createHarness(page, "Local helper");
+  await openModule(page, "Instructions");
+  await writePrompt(page, "Be brief.");
+  await openModule(page, "Models and routing");
+  await page.getByRole("button", { name: "Add model" }).click();
+  await page.getByLabel("Provider").selectOption("ollama");
+  await page.getByRole("button", { name: "llama3.2:latest" }).click();
+  await expect(page.getByText("is installed: 3.2B parameters")).toBeVisible();
+}
+
+export async function saveRevision(page: Page, revision: number) {
+  await page.getByRole("button", { name: `Save revision ${revision}` }).click();
+  await expect(page.getByText(`Saved revision ${revision}`)).toBeVisible();
 }

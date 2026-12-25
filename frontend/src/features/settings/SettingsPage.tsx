@@ -195,6 +195,11 @@ const ACTIONS: Record<string, string> = {
   "harness.revision_restored": "restored a revision of",
   "harness.archived": "archived",
   "tool.tested": "tested a tool of",
+  "test_cases.added": "added test cases to",
+  "test_cases.changed": "changed a test case of",
+  "test_cases.removed": "removed a test case of",
+  "evaluation.started": "started an evaluation of",
+  "evaluation.cancelled": "stopped an evaluation of",
   "harness.unarchived": "restored from archive",
 };
 

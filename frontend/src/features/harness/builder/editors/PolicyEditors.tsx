@@ -78,7 +78,7 @@ export function ObservabilityEditor() {
   return (
     <>
       <NumberField path="observability.retention_days" label="Keep traces for" unit="days" min={1} max={365} value={value.retention_days} onChange={(retention_days) => patch({ retention_days })} />
-      <CheckField path="observability.capture_content" label="Store prompts and responses" hint="Off keeps timings, token counts and decisions only. Sensitive variables are redacted either way." value={value.capture_content} onChange={(capture_content) => patch({ capture_content })} />
+      <CheckField path="observability.capture_content" label="Store prompts and responses" hint="Off keeps timings, token counts and decisions only. Sensitive variables are redacted either way. Evaluations always keep their responses for this long." value={value.capture_content} onChange={(capture_content) => patch({ capture_content })} />
     </>
   );
 }

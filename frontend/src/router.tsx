@@ -2,6 +2,7 @@ import { createBrowserRouter, Link, useRouteError } from "react-router";
 import { EmptyState, ErrorState, Loading } from "./components/feedback";
 import { AuthPage } from "./features/auth/AuthPage";
 import { HarnessLayout } from "./features/harness/HarnessLayout";
+import { EvaluationsPage } from "./features/harness/evaluations/EvaluationsPage";
 import { HarnessListPage } from "./features/harness/list/HarnessListPage";
 import { PlaygroundPage } from "./features/harness/playground/PlaygroundPage";
 import { RevisionsPage } from "./features/harness/revisions/RevisionsPage";
@@ -52,6 +53,7 @@ export const router = createBrowserRouter([
                     }),
                   },
                   { path: "playground", element: <PlaygroundPage /> },
+                  { path: "evaluations/:evaluationId?", element: <EvaluationsPage /> },
                   { path: "revisions", element: <RevisionsPage /> },
                 ],
               },

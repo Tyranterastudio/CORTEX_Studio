@@ -1,22 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createHarness, expectAccessible, openModule, signUp, writePrompt } from "./helpers";
+import { expectAccessible, localHarness, openModule, saveRevision } from "./helpers";
 
-async function localHarness(page: Page) {
-  await signUp(page);
-  await createHarness(page, "Local helper");
-  await openModule(page, "Instructions");
-  await writePrompt(page, "Be brief.");
-  await openModule(page, "Models and routing");
-  await page.getByRole("button", { name: "Add model" }).click();
-  await page.getByLabel("Provider").selectOption("ollama");
-  await page.getByRole("button", { name: "llama3.2:latest" }).click();
-  await expect(page.getByText("is installed: 3.2B parameters")).toBeVisible();
-}
-
-const save = async (page: Page, revision: number) => {
-  await page.getByRole("button", { name: `Save revision ${revision}` }).click();
-  await expect(page.getByText(`Saved revision ${revision}`)).toBeVisible();
-};
 const openPlayground = (page: Page) => page.getByRole("navigation", { name: "Harness", exact: true }).getByRole("link", { name: "Playground" }).click();
 const message = (page: Page) => page.getByRole("textbox", { name: "User message" });
 const conversation = (page: Page) => page.getByRole("log", { name: "Conversation" });
@@ -27,7 +11,7 @@ test("run a harness on an installed local model and hold a conversation", async 
   await localHarness(page);
   await openPlayground(page);
   await expect(page.getByRole("heading", { name: "Not ready to run" })).toBeVisible();
-  await save(page, 2);
+  await saveRevision(page, 2);
 
   await message(page).fill("Hello");
   await message(page).press("Enter");
@@ -57,7 +41,7 @@ test("a policy removes text before it is shown, and the run says so", async ({ p
   await page.getByLabel("In", { exact: true }).selectOption("output");
   await page.getByLabel("Then", { exact: true }).selectOption("redact");
   await expect(page.getByText("cannot run yet. Turn it off")).toHaveCount(0);
-  await save(page, 2);
+  await saveRevision(page, 2);
   await openPlayground(page);
   await message(page).fill("Write to ada@example.com");
   await message(page).press("Enter");
@@ -69,7 +53,7 @@ test("a policy removes text before it is shown, and the run says so", async ({ p
 
 test("stop a run that would not end, and see it recorded", async ({ page }) => {
   await localHarness(page);
-  await save(page, 2);
+  await saveRevision(page, 2);
   await openPlayground(page);
   await message(page).fill("Talk forever");
   await message(page).press("Enter");
@@ -83,7 +67,7 @@ test("a model that is not installed is named, and running it explains the failur
   await localHarness(page);
   await page.getByLabel("Model ID").fill("qwen3");
   await expect(page.getByText("ollama pull qwen3")).toBeVisible();
-  await save(page, 2);
+  await saveRevision(page, 2);
   await openPlayground(page);
   await message(page).fill("Hello");
   await message(page).press("Enter");
@@ -105,7 +89,7 @@ test("a tool is tested alone, then used by a model once a person approves", asyn
   await expect(page.getByText("Make “order_id” a required input")).toHaveCount(0);
   await page.getByLabel("A person approves").selectOption("always");
   await expectAccessible(page);
-  await save(page, 2);
+  await saveRevision(page, 2);
 
   await openPlayground(page);
   await page.getByLabel("Input, as JSON").fill('{"order_id": "B2"}');

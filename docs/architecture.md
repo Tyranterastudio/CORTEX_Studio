@@ -87,6 +87,23 @@ running it and not stored.
 Ollama cannot hold a model to a schema and offer it tools at once. With both, the model is told the
 schema, and a repair attempt then holds it to the schema without tools.
 
+## How an evaluation works
+
+`domain/evaluation.py` holds the checks and the comparison. They are deterministic: the same run gets
+the same verdict. `runtime/evaluator.py` runs the cases one at a time, in the background of the server
+process that was asked, through the same engine as the Playground.
+
+- **The database holds the state.** An evaluation starts with one pending result per case, each with
+  its own copy of the case. Later edits do not change it.
+- **One evaluation per workspace runs at a time**, enforced by a partial unique index.
+- **A heartbeat every 5 seconds** shows that the process is alive, and is how it learns that another
+  process was asked to stop it. After 60 seconds without one, the evaluation reads as interrupted.
+- **Only the same question is compared.** A case that is new, edited or not run both times counts as
+  neither better nor worse. A regression bar with nothing to compare with is not met, only unknown.
+- **Responses are stored**, unlike those of Playground runs, because a failure cannot be understood
+  without one. They are cleared by the first evaluation after the harness's retention time. Verdicts
+  stay. Test cases cannot hold values for sensitive variables.
+
 ## Data
 
 | Table | Holds | Notes |
@@ -116,6 +133,10 @@ Every failure has the same body. `code` is stable; `message` is for people.
   need no key can be called.
 - **What a tool answers can try to steer the model.** Tool policies catch specific text, not
   instructions, so give approval to tools that change things.
+- **An evaluation does not resume** after a restart. It reads as interrupted, with what it had.
+- **Nothing judges quality yet.** Checks look at text, fields, tools, models and time. Tone or
+  correctness of free text needs a model as judge.
+- **Release bars inform, they do not block.** There is no promotion yet for them to block.
 - **Approvals wait in the server process**, so a restart loses them along with their run.
 - **Guardrails find text by its shape or spelling.** They cover personal information, secrets,
   prohibited phrases and a count of citations, and can be got past by rewording. Policies that need

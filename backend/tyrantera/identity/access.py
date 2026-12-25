@@ -23,6 +23,7 @@ class Permission(StrEnum):
     harness_read = "harness:read"
     harness_write = "harness:write"
     harness_run = "harness:run"
+    evaluation_write = "evaluation:write"
     harness_archive = "harness:archive"
     workspace_manage = "workspace:manage"
     members_manage = "members:manage"
@@ -36,9 +37,9 @@ _RUN = _READ | {Permission.harness_run}
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.owner: _ALL,
     Role.admin: _ALL,
-    Role.developer: _RUN | {Permission.harness_write},
-    # Evaluators and operators gain their own permissions with evaluations and deployments.
-    Role.evaluator: _RUN,
+    Role.developer: _RUN | {Permission.harness_write, Permission.evaluation_write},
+    Role.evaluator: _RUN | {Permission.evaluation_write},
+    # Operators gain their own permission with deployments.
     Role.operator: _RUN,
     Role.viewer: _READ,
 }

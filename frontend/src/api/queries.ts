@@ -56,6 +56,8 @@ export const harnessKeys = {
   one: (workspaceId: string, id: string) => ["harness", workspaceId, id] as const,
   revisions: (workspaceId: string, id: string) => ["harness", workspaceId, id, "revisions"] as const,
   runs: (workspaceId: string, id: string) => ["harness", workspaceId, id, "runs"] as const,
+  cases: (workspaceId: string, id: string) => ["harness", workspaceId, id, "cases"] as const,
+  evaluations: (workspaceId: string, id: string) => ["harness", workspaceId, id, "evaluations"] as const,
 };
 
 export const harnessQuery = (workspaceId: string, id: string) =>
@@ -78,6 +80,47 @@ export const runsQuery = (workspaceId: string, id: string) =>
           params: { path: { workspace_id: workspaceId, harness_id: id } },
         }),
       ),
+  });
+
+export const casesQuery = (workspaceId: string, id: string) =>
+  queryOptions({
+    queryKey: harnessKeys.cases(workspaceId, id),
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/cases", {
+          params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
+  });
+
+/** An evaluation runs on the server, so its page asks again until it ends. */
+const WHILE_RUNNING_MS = 1_500;
+
+export const evaluationsQuery = (workspaceId: string, id: string) =>
+  queryOptions({
+    queryKey: harnessKeys.evaluations(workspaceId, id),
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/evaluations", {
+          params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
+    refetchInterval: ({ state }) => (state.data?.some((e) => e.status === "running") ? WHILE_RUNNING_MS : false),
+  });
+
+export const evaluationQuery = (workspaceId: string, id: string, evaluationId: string, baseline: string | null) =>
+  queryOptions({
+    queryKey: [...harnessKeys.evaluations(workspaceId, id), evaluationId, baseline],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/evaluations/{evaluation_id}", {
+          params: {
+            path: { workspace_id: workspaceId, harness_id: id, evaluation_id: evaluationId },
+            query: baseline ? { baseline } : {},
+          },
+        }),
+      ),
+    refetchInterval: ({ state }) => (state.data?.status === "running" ? WHILE_RUNNING_MS : false),
   });
 
 /** A mutation that returns the harness, and refreshes everything that shows it. */

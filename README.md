@@ -61,6 +61,19 @@ Playground can call it alone under **Test a tool**. Use a model that supports to
 The server refuses to call private addresses, including your own machine. To allow one, name it in
 `backend/.env` and restart: `TYR_TOOL_PRIVATE_HOSTS=["localhost:3000"]`.
 
+## Measure a harness
+
+Under **Evaluations**, add test cases: a message and what has to be true of the result. You can also
+save a run from the Playground as one, or import a JSONL file with one case per line:
+
+```json
+{"name": "Greets", "values": {"user_message": "Hello"}, "checks": [{"kind": "contains", "text": "hello"}]}
+```
+
+**Evaluate** runs every case against the saved revision, on the server, one at a time. The report
+compares it with an earlier evaluation and with the release bars set in the Builder. Tools that need
+no approval are really called; calls that need one are declined.
+
 ## Check it
 
 Tests use a real Postgres, in databases of their own. The backend tests drop and recreate every

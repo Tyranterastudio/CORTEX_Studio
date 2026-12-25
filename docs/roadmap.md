@@ -10,7 +10,7 @@ is tested, not when its screens exist.
 | 2. Builder | Complete, validated configuration experience | In progress; see below |
 | 3. Runtime | Real harness execution | In progress; see below |
 | 4. Playground | End-to-end testing of a harness | First version, for Ollama models |
-| 5. Evaluation | Repeatable quality measurement | Not started |
+| 5. Evaluation | Repeatable quality measurement | In progress; see below |
 | 6. Observability | Trace explorer and analytics | Not started |
 | 7. Versions and deployment | Registration, promotion, rollback | Revision history, comparison and restore exist |
 | 8. Hardening | Release candidate | Not started |
@@ -48,3 +48,14 @@ output, enforcement of guardrails that look for specific text, time and step lim
 3. **Hosted providers**, once credentials can be stored.
 4. **Cost caps**, once a provider with prices can run, and **traces** with spans.
 5. **A queue** for runs that must survive a restart. Needs a decision on which one.
+
+## Phase 5, done so far
+
+Test cases with JSONL import and export, deterministic checks, evaluations in the background,
+comparison with an earlier evaluation, and release bars.
+
+## Phase 5, next
+
+1. **A model as judge** for relevance, clarity and correctness, always labelled as a judgement.
+2. **Several datasets** per harness, with tags and CSV import.
+3. **Release gates** that block promotion, with Phase 7.

@@ -16,7 +16,9 @@ from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
 from tyrantera.harness.api import router as harness_router
 from tyrantera.harness.domain.config import Provider
+from tyrantera.harness.evaluation_api import router as evaluation_router
 from tyrantera.harness.run_api import router as run_router
+from tyrantera.harness.runtime.evaluator import Evaluator
 from tyrantera.harness.runtime.http_tool import HttpTools
 from tyrantera.harness.runtime.ollama import Ollama, make_client
 from tyrantera.harness.runtime.runner import Runner
@@ -49,7 +51,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 tools=HttpTools(settings.tool_private_hosts),
                 max_concurrent=settings.max_concurrent_runs,
             )
+            app.state.evaluator = Evaluator(app.state.sessionmaker, app.state.runner)
             yield
+            await app.state.evaluator.stop()
             await app.state.runner.stop()
         await engine.dispose()
 
@@ -61,7 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allowed_origins=settings.allowed_origins,
     )
     install_error_handlers(app)
-    for router in (identity_router, harness_router, run_router, audit_router):
+    for router in (identity_router, harness_router, run_router, evaluation_router, audit_router):
         app.include_router(router, responses=_ERRORS)
 
     @app.get("/healthz", tags=["operations"])
