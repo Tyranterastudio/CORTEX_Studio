@@ -24,15 +24,16 @@ is tested, not when its screens exist.
   (`harness/domain/condition.py`).
 - **Schema builder**: tool inputs and the response schema as a list of fields, or as JSON. Keywords
   the fields view does not cover are kept and named.
+- **Guardrail settings** for each kind, checked on save. Nothing enforces them until Phase 3.
 - **Token budget and cost of one full call**, both labelled as estimates.
 
 ## Phase 2, next
 
-1. **Settings for each guardrail kind**, as typed models instead of open JSON.
-2. **Context preview**: which sources are included, cut or dropped for given test content.
-3. **Checking an example response** against the output schema.
-4. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
-5. **Registry entries for other providers**, each checked against that provider's documentation.
+1. **Context preview**: which sources are included, cut or dropped for given test content.
+2. **Checking an example response** against the output schema. A schema's `pattern` can stall the server, so this needs a time
+   limit that also covers the regular expression engine.
+3. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
+4. **Registry entries for other providers**, each checked against that provider's documentation.
 
 ## Phase 3
 

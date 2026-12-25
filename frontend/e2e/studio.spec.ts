@@ -166,6 +166,27 @@ test("a schema can be built as fields, and the JSON view shows the same schema",
   await expect(page.getByLabel("Least field_1")).toHaveValue("10");
 });
 
+test("a guardrail asks for the settings its kind needs", async ({ page }) => {
+  await signUp(page);
+  await createHarness(page, "Policies");
+  await openModule(page, "Guardrails");
+  await page.getByRole("button", { name: "Add policy" }).click();
+  await expect(page.getByLabel("Then", { exact: true }).getByRole("option", { name: "Redact it" })).toHaveCount(0);
+  await page.getByLabel("Looks for").selectOption("prohibited_content");
+  await expect(page.getByText("List the words or phrases to look for.").first()).toBeVisible();
+  await page.getByLabel("Words or phrases").fill("project falcon\nmerger");
+  await expect(page.getByText("List the words or phrases to look for.")).toHaveCount(0);
+  await page.getByLabel("Then", { exact: true }).selectOption("redact");
+  await expectAccessible(page);
+  await page.getByLabel("Looks for").selectOption("personal_information");
+  await page.getByLabel("Email addresses").check();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Save revision 2" }).click();
+  await expect(page.getByText("Saved revision 2")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Email addresses")).toBeChecked();
+});
+
 test("two people editing cannot silently overwrite each other", async ({ page, context }) => {
   await signUp(page);
   await createHarness(page, "Shared");

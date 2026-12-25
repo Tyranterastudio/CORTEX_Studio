@@ -1,8 +1,40 @@
 import type { HarnessConfig } from "@/api/client";
-import { CheckField, SelectField, TextField } from "../fields";
+import { CheckField, LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
+import { useDraft } from "../draft";
 import { AddButton, freshName, ListItem, replaceAt, useModule } from "./list";
 
 type Policy = HarnessConfig["guardrails"]["policies"][number];
+
+const NO_SETTINGS: Policy["settings"] = { personal_data: [], terms: [], topics: [], min_citations: 1 };
+
+const PERSONAL_DATA: [Policy["settings"]["personal_data"][number], string][] = [
+  ["email", "Email addresses"],
+  ["phone", "Phone numbers"],
+  ["payment_card", "Payment card numbers"],
+  ["ip_address", "IP addresses"],
+];
+
+const ENFORCEMENTS: [Policy["enforcement"], string][] = [
+  ["block", "Block the run"],
+  ["redact", "Redact it"],
+  ["warn", "Warn and continue"],
+  ["require_approval", "Ask a person"],
+  ["escalate", "Escalate"],
+  ["log", "Only log it"],
+];
+
+const CAN_REDACT: Policy["kind"][] = ["personal_information", "secret_leakage", "prohibited_content"];
+const OUTPUT_ONLY: Policy["kind"][] = ["required_citations", "unsupported_claims"];
+
+/** Drops what the new kind cannot use, so no hidden setting is left behind. */
+function withKind(policy: Policy, kind: Policy["kind"]): Partial<Policy> {
+  return {
+    kind,
+    settings: NO_SETTINGS,
+    stage: OUTPUT_ONLY.includes(kind) ? "output" : policy.stage,
+    enforcement: policy.enforcement === "redact" && !CAN_REDACT.includes(kind) ? "block" : policy.enforcement,
+  };
+}
 
 const KINDS: [Policy["kind"], string][] = [
   ["prompt_injection", "Prompt injection"],
@@ -34,7 +66,7 @@ export function GuardrailsEditor() {
                   label="Looks for"
                   value={policy.kind}
                   options={KINDS}
-                  onChange={(kind) => change(kind === "required_citations" ? { kind, stage: "output" } : { kind })}
+                  onChange={(kind) => change(withKind(policy, kind))}
                 />
                 <SelectField
                   path={`${path}.stage`}
@@ -47,7 +79,7 @@ export function GuardrailsEditor() {
                   path={`${path}.enforcement`}
                   label="Then"
                   value={policy.enforcement}
-                  options={[["block", "Block the run"], ["redact", "Redact it"], ["warn", "Warn and continue"], ["require_approval", "Ask a person"], ["escalate", "Escalate"], ["log", "Only log it"]]}
+                  options={ENFORCEMENTS.filter(([key]) => key !== "redact" || key === policy.enforcement || CAN_REDACT.includes(policy.kind))}
                   onChange={(enforcement) => change({ enforcement })}
                 />
                 <SelectField
@@ -58,6 +90,7 @@ export function GuardrailsEditor() {
                   onChange={(severity) => change({ severity })}
                 />
               </div>
+              <PolicySettings path={`${path}.settings`} policy={policy} onChange={(settings) => change({ settings: { ...policy.settings, ...settings } })} />
               <CheckField path={`${path}.enabled`} label="Turned on" value={policy.enabled} onChange={(enabled) => change({ enabled })} />
             </ListItem>
           );
@@ -68,7 +101,7 @@ export function GuardrailsEditor() {
           patch({
             policies: [
               ...policies,
-              { id: freshName("policy", policies.map((p) => p.id)), kind: "prompt_injection", stage: "input", severity: "medium", enforcement: "block", description: "", settings: {}, enabled: true },
+              { id: freshName("policy", policies.map((p) => p.id)), kind: "prompt_injection", stage: "input", severity: "medium", enforcement: "block", description: "", settings: NO_SETTINGS, enabled: true },
             ],
           })
         }
@@ -77,4 +110,39 @@ export function GuardrailsEditor() {
       </AddButton>
     </section>
   );
+}
+
+function PolicySettings({ path, policy, onChange }: { path: string; policy: Policy; onChange: (settings: Partial<Policy["settings"]>) => void }) {
+  const { canEdit } = useDraft();
+  const { settings } = policy;
+  switch (policy.kind) {
+    case "personal_information":
+      return (
+        <fieldset className="field" disabled={!canEdit}>
+          <legend>Which personal information</legend>
+          <div>
+            {PERSONAL_DATA.map(([key, label]) => (
+              <label key={key} className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={settings.personal_data.includes(key)}
+                  onChange={(e) => onChange({ personal_data: PERSONAL_DATA.map(([k]) => k).filter((k) => (k === key ? e.target.checked : settings.personal_data.includes(k))) })}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="hint">None ticked means all of them.</p>
+          <PathIssues path={`${path}.personal_data`} deep />
+        </fieldset>
+      );
+    case "prohibited_content":
+      return <LinesField path={`${path}.terms`} label="Words or phrases" hint="One per line." value={settings.terms} onChange={(terms) => onChange({ terms })} />;
+    case "domain_restriction":
+      return <LinesField path={`${path}.topics`} label="Allowed subjects" hint="One per line. Requests about anything else are off-topic." value={settings.topics} onChange={(topics) => onChange({ topics })} />;
+    case "required_citations":
+      return <NumberField path={`${path}.min_citations`} label="Citations needed" min={1} max={100} value={settings.min_citations} onChange={(min_citations) => onChange({ min_citations })} />;
+    default:
+      return null;
+  }
 }

@@ -31,7 +31,7 @@ def test_minimal_ready_config_has_no_issues():
     "bad",
     [
         {"unknown": 1},
-        {"schema_version": 2},
+        {"schema_version": 1},
         {"instructions": {"variables": [{"name": "Not Valid"}]}},
         {"models": {"bindings": [{**MODEL, "parameters": {"temperature": 3}}]}},
         {"limits": {"max_steps": 0}},
@@ -198,3 +198,41 @@ def test_diff_reports_reordering():
 def test_load_rejects_unknown_schema_version():
     with pytest.raises(ValueError, match="schema_version"):
         load_config({"schema_version": 99})
+
+
+@pytest.mark.parametrize(
+    ("policy", "expected"),
+    [
+        ({"kind": "prohibited_content"}, ("settings.terms", "missing")),
+        ({"kind": "domain_restriction"}, ("settings.topics", "missing")),
+        ({"kind": "unsupported_claims"}, ("stage", "stage_mismatch")),
+        (
+            {"kind": "prompt_injection", "enforcement": "redact"},
+            ("enforcement", "nothing_to_redact"),
+        ),
+        (
+            {"kind": "secret_leakage", "settings": {"terms": ["x"]}},
+            ("settings.terms", "setting_unused"),
+        ),
+        ({"kind": "personal_information", "settings": {"personal_data": ["email"]}}, None),
+    ],
+)
+def test_guardrail_settings(policy: dict, expected: tuple[str, str] | None):
+    config = HarnessConfig.model_validate(
+        {"guardrails": {"policies": [{"id": "p", "stage": "input", **policy}]}}
+    )
+    found = [(i.path, i.code) for i in validate(config) if i.module == "guardrails"]
+    assert found == ([(f"guardrails.policies[0].{expected[0]}", expected[1])] if expected else [])
+
+
+def test_version_1_configs_are_upgraded_without_changing_the_stored_copy():
+    policy = {"id": "p", "kind": "prompt_injection", "stage": "input"}
+    stored = {
+        "schema_version": 1,
+        "guardrails": {"policies": [{**policy, "settings": {"anything": 1}}]},
+    }
+    loaded = load_config(stored)
+    assert loaded.schema_version == 2
+    assert loaded.guardrails.policies[0].settings.terms == []
+    assert stored["guardrails"]["policies"][0]["settings"] == {"anything": 1}
+    assert load_config({"schema_version": 1}) == HarnessConfig()

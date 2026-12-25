@@ -892,12 +892,7 @@
             "type": "string"
           },
           "settings": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "default": {},
-            "title": "Settings",
-            "type": "object"
+            "$ref": "#/components/schemas/GuardrailSettings-Input"
           },
           "severity": {
             "default": "medium",
@@ -968,12 +963,7 @@
             "type": "string"
           },
           "settings": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "default": {},
-            "title": "Settings",
-            "type": "object"
+            "$ref": "#/components/schemas/GuardrailSettings-Output"
           },
           "severity": {
             "default": "medium",
@@ -1001,6 +991,108 @@
           "enabled"
         ],
         "title": "Guardrail",
+        "type": "object"
+      },
+      "GuardrailSettings-Input": {
+        "additionalProperties": false,
+        "description": "What a policy looks for. `validation.py` says which kind uses which setting.",
+        "properties": {
+          "min_citations": {
+            "default": 1,
+            "description": "required_citations: the fewest to accept.",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Min Citations",
+            "type": "integer"
+          },
+          "personal_data": {
+            "default": [],
+            "description": "personal_information: what to find. Empty is all.",
+            "items": {
+              "$ref": "#/components/schemas/PersonalData"
+            },
+            "title": "Personal Data",
+            "type": "array"
+          },
+          "terms": {
+            "default": [],
+            "description": "prohibited_content: words or phrases to find.",
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Terms",
+            "type": "array"
+          },
+          "topics": {
+            "default": [],
+            "description": "domain_restriction: the subjects that are allowed.",
+            "items": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "title": "GuardrailSettings",
+        "type": "object"
+      },
+      "GuardrailSettings-Output": {
+        "additionalProperties": false,
+        "description": "What a policy looks for. `validation.py` says which kind uses which setting.",
+        "properties": {
+          "min_citations": {
+            "default": 1,
+            "description": "required_citations: the fewest to accept.",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Min Citations",
+            "type": "integer"
+          },
+          "personal_data": {
+            "default": [],
+            "description": "personal_information: what to find. Empty is all.",
+            "items": {
+              "$ref": "#/components/schemas/PersonalData"
+            },
+            "title": "Personal Data",
+            "type": "array"
+          },
+          "terms": {
+            "default": [],
+            "description": "prohibited_content: words or phrases to find.",
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Terms",
+            "type": "array"
+          },
+          "topics": {
+            "default": [],
+            "description": "domain_restriction: the subjects that are allowed.",
+            "items": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "personal_data",
+          "terms",
+          "topics",
+          "min_citations"
+        ],
+        "title": "GuardrailSettings",
         "type": "object"
       },
       "GuardrailStage": {
@@ -1082,8 +1174,8 @@
             "$ref": "#/components/schemas/Reliability-Input"
           },
           "schema_version": {
-            "const": 1,
-            "default": 1,
+            "const": 2,
+            "default": 2,
             "title": "Schema Version",
             "type": "integer"
           },
@@ -1128,8 +1220,8 @@
             "$ref": "#/components/schemas/Reliability-Output"
           },
           "schema_version": {
-            "const": 1,
-            "default": 1,
+            "const": 2,
+            "default": 2,
             "title": "Schema Version",
             "type": "integer"
           },
@@ -2476,6 +2568,16 @@
           "audit:read"
         ],
         "title": "Permission",
+        "type": "string"
+      },
+      "PersonalData": {
+        "enum": [
+          "email",
+          "phone",
+          "payment_card",
+          "ip_address"
+        ],
+        "title": "PersonalData",
         "type": "string"
       },
       "PreviewIn": {
