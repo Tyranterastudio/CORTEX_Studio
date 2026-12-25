@@ -1,0 +1,317 @@
+"""The canonical harness configuration, schema version 1.
+
+This is the contract every other part of the Studio builds on: the Builder edits it, revisions
+store it, and the runtime will execute it. It is strict (unknown keys are rejected) and fully
+defaulted, so `HarnessConfig()` is a valid empty draft.
+
+Structural rules live here. Rules that span fields or modules live in `validation.py`, because a
+draft is allowed to be saved while it is still incomplete.
+
+Changing the shape: add a new `schema_version`, and an upgrade step in `load_config`.
+"""
+
+from enum import StrEnum
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
+
+CURRENT_SCHEMA_VERSION = 1
+
+Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+Slug = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+Text = Annotated[str, StringConstraints(max_length=100_000)]
+ShortText = Annotated[str, StringConstraints(max_length=2_000)]
+StopSequence = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+JsonSchema = dict[str, JsonValue]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+        # Responses always carry every field, and the generated client types should say so.
+        json_schema_serialization_defaults_required=True,
+    )
+
+
+class Module(StrEnum):
+    instructions = "instructions"
+    behaviour = "behaviour"
+    context = "context"
+    models = "models"
+    tools = "tools"
+    output = "output"
+    guardrails = "guardrails"
+    reliability = "reliability"
+    limits = "limits"
+    evaluation = "evaluation"
+    observability = "observability"
+
+
+# Instructions
+
+
+class VariableSource(StrEnum):
+    request = "request"
+    application = "application"
+    session = "session"
+
+
+class Variable(Strict):
+    name: Identifier
+    type: Literal["string", "number", "boolean", "object", "array"] = "string"
+    description: ShortText = ""
+    source: VariableSource = VariableSource.request
+    required: bool = True
+    default: JsonValue = None
+    sensitive: bool = Field(
+        default=False, description="Redacted from previews and traces, and barred from prompts."
+    )
+
+
+class Instructions(Strict):
+    system: Text = ""
+    developer: Text = ""
+    task: Text = ""
+    variables: Annotated[list[Variable], Field(max_length=100)] = []
+
+
+# Behaviour
+
+
+class Behaviour(Strict):
+    """Behavioural policy. Sampling parameters belong to a model binding, not here."""
+
+    tone: Literal["neutral", "warm", "direct", "formal", "playful"] = "neutral"
+    verbosity: Literal["brief", "balanced", "detailed"] = "balanced"
+    uncertainty: Literal["state_uncertainty", "ask_clarifying_question", "decline"] = (
+        "state_uncertainty"
+    )
+    refusal: Literal["explain", "brief", "redirect"] = "explain"
+    citations: Literal["off", "when_available", "required"] = "off"
+    languages: Annotated[
+        list[Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]],
+        Field(max_length=50, description="BCP 47 tags. Empty means follow the user."),
+    ] = []
+    domain_constraints: Annotated[list[ShortText], Field(max_length=50)] = []
+    custom: Text = ""
+
+
+# Context
+
+
+class ContextSourceKind(StrEnum):
+    user_input = "user_input"
+    conversation_history = "conversation_history"
+    variables = "variables"
+    retrieved_documents = "retrieved_documents"
+    tool_results = "tool_results"
+    session_memory = "session_memory"
+
+
+class ContextSource(Strict):
+    kind: ContextSourceKind
+    enabled: bool = True
+    priority: Annotated[int, Field(ge=1, le=100)] = 50
+    max_tokens: Annotated[int, Field(ge=1, le=10_000_000)] | None = None
+    truncation: Literal["drop_oldest", "drop_newest", "truncate_end", "reject"] = "drop_oldest"
+
+
+def _default_sources() -> list[ContextSource]:
+    return [
+        ContextSource(kind=ContextSourceKind.user_input, priority=100, truncation="reject"),
+        ContextSource(kind=ContextSourceKind.conversation_history, priority=50),
+    ]
+
+
+class Context(Strict):
+    """Listed order is assembly order. Priority decides what is dropped first."""
+
+    sources: Annotated[list[ContextSource], Field(max_length=20)] = Field(
+        default_factory=_default_sources
+    )
+
+
+# Models
+
+
+class Provider(StrEnum):
+    """Adapter families a binding can name. No adapter executes yet; see docs/roadmap.md."""
+
+    anthropic = "anthropic"
+    openai_compatible = "openai_compatible"
+    google_gemini = "google_gemini"
+    azure = "azure"
+    self_hosted = "self_hosted"
+
+
+class ModelParameters(Strict):
+    """None means "do not send this parameter", never "send a default"."""
+
+    max_output_tokens: Annotated[int, Field(ge=1, le=10_000_000)] | None = None
+    temperature: Annotated[float, Field(ge=0, le=2)] | None = None
+    top_p: Annotated[float, Field(gt=0, le=1)] | None = None
+    stop: Annotated[list[StopSequence], Field(max_length=16)] = []
+    seed: int | None = None
+    frequency_penalty: Annotated[float, Field(ge=-2, le=2)] | None = None
+    presence_penalty: Annotated[float, Field(ge=-2, le=2)] | None = None
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
+
+
+class ModelBinding(Strict):
+    id: Slug = Field(description="Local name that routes and fallbacks refer to.")
+    provider: Provider
+    model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    parameters: ModelParameters = Field(default_factory=ModelParameters)
+
+
+class RoutingRule(Strict):
+    variable: Identifier
+    operator: Literal["equals", "not_equals", "in", "greater_than", "less_than"]
+    value: JsonValue
+    use: Slug
+
+
+class Models(Strict):
+    strategy: Literal["fixed", "ordered_fallback", "rules"] = Field(
+        default="fixed",
+        description=(
+            "fixed: the first binding. ordered_fallback: bindings in order, on failure. "
+            "rules: the first matching rule, otherwise the first binding."
+        ),
+    )
+    bindings: Annotated[list[ModelBinding], Field(max_length=20)] = []
+    rules: Annotated[list[RoutingRule], Field(max_length=100)] = []
+
+
+# Tools
+
+
+class Tool(Strict):
+    name: Identifier
+    description: ShortText = ""
+    input_schema: JsonSchema = {"type": "object", "properties": {}}
+    output_schema: JsonSchema | None = None
+    effect: Literal["read", "write", "consequential"] = "read"
+    approval: Literal["never", "always"] = "never"
+    timeout_seconds: Annotated[float, Field(gt=0, le=600)] = 15
+    max_attempts: Annotated[int, Field(ge=1, le=10)] = 1
+    idempotent: bool = False
+    enabled: bool = True
+
+
+class Tools(Strict):
+    items: Annotated[list[Tool], Field(max_length=100)] = []
+
+
+# Output
+
+
+class Output(Strict):
+    format: Literal["text", "json"] = "text"
+    json_schema: JsonSchema | None = None
+    on_invalid: Literal["retry_with_feedback", "fallback_model", "fail"] = "fail"
+    max_repair_attempts: Annotated[int, Field(ge=0, le=5)] = 0
+
+
+# Guardrails
+
+
+class GuardrailStage(StrEnum):
+    input = "input"
+    context = "context"
+    tool = "tool"
+    output = "output"
+
+
+class Guardrail(Strict):
+    id: Slug
+    kind: Literal[
+        "prompt_injection",
+        "personal_information",
+        "secret_leakage",
+        "prohibited_content",
+        "domain_restriction",
+        "unsupported_claims",
+        "required_citations",
+    ]
+    stage: GuardrailStage
+    severity: Literal["low", "medium", "high", "critical"] = "medium"
+    enforcement: Literal["block", "warn", "redact", "require_approval", "escalate", "log"] = "block"
+    description: ShortText = ""
+    settings: dict[str, JsonValue] = {}
+    enabled: bool = True
+
+
+class Guardrails(Strict):
+    policies: Annotated[list[Guardrail], Field(max_length=100)] = []
+
+
+# Reliability, limits, evaluation, observability
+
+
+class RetryableError(StrEnum):
+    rate_limited = "rate_limited"
+    provider_timeout = "provider_timeout"
+    provider_unavailable = "provider_unavailable"
+    network = "network"
+
+
+class Reliability(Strict):
+    max_attempts: Annotated[int, Field(ge=1, le=10)] = 3
+    initial_backoff_ms: Annotated[int, Field(ge=0, le=60_000)] = 500
+    max_backoff_ms: Annotated[int, Field(ge=0, le=300_000)] = 8_000
+    jitter: bool = True
+    attempt_timeout_seconds: Annotated[float, Field(gt=0, le=3_600)] = 60
+    retry_on: list[RetryableError] = Field(default_factory=lambda: list(RetryableError))
+    failure_message: ShortText = ""
+
+
+class Limits(Strict):
+    max_input_tokens: Annotated[int, Field(ge=1, le=10_000_000)] = 32_000
+    max_output_tokens: Annotated[int, Field(ge=1, le=10_000_000)] = 4_096
+    max_steps: Annotated[int, Field(ge=1, le=200)] = 8
+    max_tool_calls: Annotated[int, Field(ge=0, le=500)] = 16
+    max_wall_clock_seconds: Annotated[float, Field(gt=0, le=3_600)] = 120
+    max_cost_usd: Annotated[float, Field(gt=0, le=10_000)] | None = None
+    warn_at_percent: Annotated[int, Field(ge=1, le=100)] = 80
+
+
+class Evaluation(Strict):
+    min_pass_rate: Annotated[float, Field(ge=0, le=1)] | None = None
+    max_regressions: Annotated[int, Field(ge=0)] | None = None
+    max_p95_latency_ms: Annotated[int, Field(ge=1)] | None = None
+
+
+class Observability(Strict):
+    capture_content: bool = Field(
+        default=False, description="Store prompts and responses in traces, after redaction."
+    )
+    retention_days: Annotated[int, Field(ge=1, le=365)] = 30
+
+
+class HarnessConfig(Strict):
+    schema_version: Literal[1] = 1
+    instructions: Instructions = Field(default_factory=Instructions)
+    behaviour: Behaviour = Field(default_factory=Behaviour)
+    context: Context = Field(default_factory=Context)
+    models: Models = Field(default_factory=Models)
+    tools: Tools = Field(default_factory=Tools)
+    output: Output = Field(default_factory=Output)
+    guardrails: Guardrails = Field(default_factory=Guardrails)
+    reliability: Reliability = Field(default_factory=Reliability)
+    limits: Limits = Field(default_factory=Limits)
+    evaluation: Evaluation = Field(default_factory=Evaluation)
+    observability: Observability = Field(default_factory=Observability)
+
+    def canonical(self) -> dict[str, Any]:
+        """The fully expanded JSON form that is stored, hashed and compared."""
+        return self.model_dump(mode="json")
+
+
+def load_config(stored: dict[str, Any]) -> HarnessConfig:
+    """Read a stored configuration. Upgrades from older schema versions are applied here."""
+    version = stored.get("schema_version")
+    if version != CURRENT_SCHEMA_VERSION:
+        raise ValueError(f"unsupported harness schema_version: {version!r}")
+    return HarnessConfig.model_validate(stored)

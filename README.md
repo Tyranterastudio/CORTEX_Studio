@@ -1,3 +1,81 @@
 # Tyrantera
 
-An AI model engineering platform. Its first product is the Model Harness Studio.
+Tyrantera is an AI model engineering platform. Its first product is the **Model Harness Studio**,
+where you engineer the control layer around a model: what it sees, how it behaves, what it may do,
+what happens when it fails, and how you know it works.
+
+**Status: Phase 1 of 8.** You can create, configure, validate, version and compare harnesses, with
+workspaces, roles and an audit log. Harnesses cannot run yet. See the [roadmap](docs/roadmap.md).
+
+## Run it
+
+With Docker:
+
+```sh
+docker compose up --build    # then open http://localhost:8000
+```
+
+For development you need Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22.22+ and Postgres 16:
+
+```sh
+docker compose up -d db
+
+cd backend
+uv sync
+uv run alembic upgrade head
+uv run uvicorn tyrantera.app:create_app --factory --reload    # API on :8000, docs at /docs
+
+cd frontend
+npm ci
+npm run dev                                                    # app on :5173
+```
+
+## Check it
+
+Tests use a real Postgres, in databases of their own. The backend tests drop and recreate every
+table in theirs, so never point them at data you want to keep.
+
+```sh
+docker compose exec db createdb -U tyrantera tyrantera_test
+docker compose exec db createdb -U tyrantera tyrantera_e2e
+
+cd backend  && uv run ruff check . && uv run mypy && uv run pytest
+cd frontend && npm run lint && npm test && npm run build && npm run e2e
+```
+
+`npm run e2e` drives the production build through the real API. It needs Chromium once:
+`npx playwright install chromium`.
+
+## Change the API
+
+The frontend's types are generated from the API, and CI fails when they drift. After changing a
+route or the harness configuration:
+
+```sh
+cd backend  && uv run python -m tyrantera.openapi > ../frontend/openapi.json
+cd frontend && npm run api:types
+```
+
+After changing a table: `cd backend && uv run alembic revision --autogenerate -m "what changed"`.
+
+## Configure it
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TYR_ENVIRONMENT` | `development` | `production` refuses to start without secure cookies |
+| `TYR_DATABASE_URL` | local Postgres | `postgresql+psycopg://user:password@host/db` |
+| `TYR_ALLOWED_ORIGINS` | localhost | JSON list of origins whose browsers may make changes |
+| `TYR_COOKIE_SECURE` | `false` | Must be `true` in production |
+| `TYR_ALLOW_SIGNUP` | `true` | Whether anyone can create an account |
+| `TYR_SESSION_TTL_HOURS` | `168` | How long a sign-in lasts |
+| `TYR_LOGIN_MAX_FAILURES` | `8` | Failed sign-ins per email before a pause |
+| `TYR_LOGIN_WINDOW_MINUTES` | `15` | Length of that pause |
+| `TYR_MAX_REQUEST_BYTES` | `1000000` | Largest request accepted |
+| `TYR_STATIC_DIR` | unset | Built frontend to serve; set in the Docker image |
+
+## Read more
+
+- [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
+- [Roadmap](docs/roadmap.md): what each phase delivers
+- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md)
+- [CLAUDE.md](CLAUDE.md): the full product specification

@@ -1,0 +1,133 @@
+import { useMemo } from "react";
+import type { HarnessConfig } from "@/api/client";
+import { CodeEditor } from "@/components/CodeEditor";
+import { useDraft, useIssuesAt } from "../draft";
+import { CheckField, JsonField, PathIssues, SelectField, TextField } from "../fields";
+import { AddButton, freshName, ListItem, replaceAt, useModule } from "./list";
+
+type Variable = HarnessConfig["instructions"]["variables"][number];
+
+const BUILTIN = ["user_message", "conversation_history", "retrieved_context"];
+
+const PROMPTS = [
+  { key: "system", label: "System instructions", hint: "Who the model is and the rules it always follows.", lines: 10 },
+  { key: "developer", label: "Developer instructions", hint: "Rules from your application, below the system instructions in authority.", lines: 5 },
+  { key: "task", label: "Task template", hint: "How each request is phrased. Leave empty to send the user message as it is.", lines: 5 },
+] as const;
+
+export function InstructionsEditor() {
+  const { value, patch } = useModule("instructions");
+  const names = value.variables.map((v) => v.name).join(" ");
+  const known = useMemo(() => new Set([...BUILTIN, ...names.split(" ")]), [names]);
+
+  return (
+    <>
+      {PROMPTS.map(({ key, ...prompt }) => (
+        <PromptField
+          key={key}
+          {...prompt}
+          path={`instructions.${key}`}
+          value={value[key]}
+          known={known}
+          onChange={(text) => patch({ [key]: text })}
+        />
+      ))}
+      <section className="block">
+        <h3>Variables</h3>
+        <p className="hint">
+          Write <code>{"{{name}}"}</code> in a prompt to use one. <code>{"{{user_message}}"}</code>,{" "}
+          <code>{"{{conversation_history}}"}</code> and <code>{"{{retrieved_context}}"}</code> are built in.
+        </p>
+        <ul className="items">
+          {value.variables.map((variable, index) => (
+            <VariableItem
+              key={index}
+              variable={variable}
+              index={index}
+              count={value.variables.length}
+              onChange={(changes) => patch({ variables: replaceAt(value.variables, index, changes) })}
+              onRemove={() => patch({ variables: value.variables.filter((_, i) => i !== index) })}
+            />
+          ))}
+        </ul>
+        <AddButton
+          onClick={() =>
+            patch({
+              variables: [
+                ...value.variables,
+                {
+                  name: freshName("variable", value.variables.map((v) => v.name)),
+                  type: "string",
+                  description: "",
+                  source: "request",
+                  required: true,
+                  default: null,
+                  sensitive: false,
+                },
+              ],
+            })
+          }
+        >
+          Add variable
+        </AddButton>
+      </section>
+    </>
+  );
+}
+
+function PromptField(props: { path: string; label: string; hint: string; lines: number; value: string; known: ReadonlySet<string>; onChange: (text: string) => void }) {
+  const { path } = props;
+  const { canEdit } = useDraft();
+  const invalid = useIssuesAt(path).some((i) => i.severity === "error");
+  return (
+    <div className="field prompt">
+      <span className="field-label">{props.label}</span>
+      <p className="hint">{props.hint}</p>
+      <CodeEditor
+        label={props.label}
+        value={props.value}
+        onChange={props.onChange}
+        variables={props.known}
+        readOnly={!canEdit}
+        invalid={invalid}
+        describedBy={`${path}-issues`}
+        minLines={props.lines}
+      />
+      <PathIssues path={path} id={`${path}-issues`} />
+    </div>
+  );
+}
+
+function VariableItem(props: { variable: Variable; index: number; count: number; onChange: (changes: Partial<Variable>) => void; onRemove: () => void }) {
+  const { variable, onChange } = props;
+  const path = `instructions.variables[${props.index}]`;
+  return (
+    <ListItem title={variable.name || "Unnamed variable"} path={path} index={props.index} count={props.count} onRemove={props.onRemove}>
+      <div className="grid">
+        <TextField path={`${path}.name`} label="Name" code value={variable.name} onChange={(name) => onChange({ name })} />
+        <SelectField
+          path={`${path}.type`}
+          label="Type"
+          value={variable.type}
+          options={[["string", "Text"], ["number", "Number"], ["boolean", "True or false"], ["object", "Object"], ["array", "List"]]}
+          onChange={(type) => onChange({ type })}
+        />
+        <SelectField
+          path={`${path}.source`}
+          label="Comes from"
+          value={variable.source}
+          options={[["request", "Each request"], ["application", "Your application"], ["session", "The session"]]}
+          onChange={(source) => onChange({ source })}
+        />
+      </div>
+      <TextField path={`${path}.description`} label="Description" value={variable.description} onChange={(description) => onChange({ description })} />
+      <div className="grid">
+        <CheckField path={`${path}.required`} label="Required" hint="A run without it is refused." value={variable.required} onChange={(required) => onChange({ required, default: required ? null : variable.default })} />
+        <CheckField path={`${path}.sensitive`} label="Sensitive" hint="Never sent to a model or shown in traces." value={variable.sensitive} onChange={(sensitive) => onChange({ sensitive })} />
+      </div>
+      {!variable.required && (
+        <JsonField path={`${path}.default`} label="Default value" hint={'As JSON: "text", 12, true, or null for none.'} minLines={1} value={variable.default} onChange={(value) => onChange({ default: value })} />
+      )}
+    </ListItem>
+  );
+}

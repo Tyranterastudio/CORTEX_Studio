@@ -1,0 +1,152 @@
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronDown, LogOut, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { call, errorMessage, http, type Workspace } from "@/api/client";
+import { meQuery, useMe } from "@/api/queries";
+import { Dialog } from "@/components/Dialog";
+import { EmptyState } from "@/components/feedback";
+import { Mark } from "./Mark";
+import { WorkspaceContext, type WorkspaceAccess } from "./workspace";
+
+const LAST_WORKSPACE = "tyr.workspace";
+
+export function RequireUser() {
+  const { data: me } = useSuspenseQuery(meQuery);
+  const location = useLocation();
+  if (!me) return <Navigate to={`/sign-in?next=${encodeURIComponent(location.pathname)}`} replace />;
+  return <Outlet />;
+}
+
+export function HomeRedirect() {
+  const { workspaces } = useMe();
+  const last = localStorage.getItem(LAST_WORKSPACE);
+  const target = workspaces.find((w) => w.id === last) ?? workspaces[0];
+  if (target) return <Navigate to={`/w/${target.id}`} replace />;
+  return (
+    <>
+      <TopBar workspace={null} />
+      <main className="page" id="main">
+        <EmptyState title="You are not in a workspace">Create one from the workspace menu, or ask someone to add you to theirs.</EmptyState>
+      </main>
+    </>
+  );
+}
+
+export function WorkspaceRoute() {
+  const { workspaceId } = useParams();
+  const me = useMe();
+  const workspace = me.workspaces.find((w) => w.id === workspaceId);
+  const access = useMemo<WorkspaceAccess | null>(
+    () => workspace ? { workspace, can: (p) => workspace.permissions.includes(p) } : null,
+    [workspace],
+  );
+  if (!access) {
+    return (
+      <>
+        <TopBar workspace={null} />
+        <main className="page" id="main">
+          <EmptyState title="Workspace not found" action={<Link className="button" to="/">Go to your workspace</Link>}>
+            It does not exist, or you are not a member.
+          </EmptyState>
+        </main>
+      </>
+    );
+  }
+  localStorage.setItem(LAST_WORKSPACE, access.workspace.id);
+  return (
+    <WorkspaceContext value={access}>
+      <TopBar workspace={access.workspace} />
+      <Outlet key={access.workspace.id} />
+    </WorkspaceContext>
+  );
+}
+
+function TopBar({ workspace }: { workspace: Workspace | null }) {
+  const me = useMe();
+  const inHarness = useParams().harnessId !== undefined;
+  const client = useQueryClient();
+  const [creating, setCreating] = useState(false);
+  const signOut = useMutation({
+    mutationFn: () => call(http.POST("/v1/auth/logout")),
+    onSuccess: () => {
+      client.clear();
+      window.location.assign("/sign-in");
+    },
+  });
+  const closeMenu = (event: React.MouseEvent<HTMLDetailsElement>) => {
+    if ((event.target as Element).closest("a, button")) event.currentTarget.removeAttribute("open");
+  };
+  return (
+    <header className="topbar">
+      <a className="skip" href="#main">Skip to content</a>
+      <Link to="/" aria-label="Tyrantera home"><Mark /></Link>
+      <details className="menu" onClick={closeMenu}>
+        <summary>
+          <span>{workspace?.name ?? "Choose a workspace"}</span> <ChevronDown size={14} aria-hidden />
+        </summary>
+        <div className="menu-items start">
+          {me.workspaces.map((w) => (
+            <Link key={w.id} to={`/w/${w.id}`} aria-current={w.id === workspace?.id || undefined}>
+              {w.name}
+            </Link>
+          ))}
+          <button type="button" onClick={() => setCreating(true)}>
+            <Plus size={15} aria-hidden /> New workspace
+          </button>
+        </div>
+      </details>
+      {workspace && (
+        <nav aria-label="Workspace">
+          <NavLink to={`/w/${workspace.id}`} end className={({ isActive }) => (isActive || inHarness ? "active" : "")}>Harnesses</NavLink>
+          <NavLink to={`/w/${workspace.id}/settings`}>Settings</NavLink>
+        </nav>
+      )}
+      <details className="menu user-menu" onClick={closeMenu}>
+        <summary><span>{me.name}</span> <ChevronDown size={14} aria-hidden /></summary>
+        <div className="menu-items">
+          <span className="menu-note">{me.email}</span>
+          <button type="button" onClick={() => signOut.mutate()}>
+            <LogOut size={15} aria-hidden /> Sign out
+          </button>
+        </div>
+      </details>
+      {creating && <NewWorkspaceDialog onClose={() => setCreating(false)} />}
+    </header>
+  );
+}
+
+function NewWorkspaceDialog({ onClose }: { onClose: () => void }) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const create = useMutation({
+    mutationFn: () => call(http.POST("/v1/workspaces", { body: { name } })),
+    onSuccess: async (workspace) => {
+      await client.invalidateQueries({ queryKey: meQuery.queryKey });
+      onClose();
+      void navigate(`/w/${workspace.id}`);
+    },
+  });
+  return (
+    <Dialog title="New workspace" onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          create.mutate();
+        }}
+      >
+        <div className="field">
+          <label htmlFor="workspace-name">Name</label>
+          <input id="workspace-name" autoFocus required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+          <p className="hint">Harnesses and members are kept separate between workspaces.</p>
+        </div>
+        {create.error && <p className="form-error" role="alert">{errorMessage(create.error)}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="button" onClick={onClose}>Cancel</button>
+          <button type="submit" className="button primary" disabled={create.isPending || !name.trim()}>Create workspace</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

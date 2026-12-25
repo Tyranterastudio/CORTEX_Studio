@@ -1,0 +1,4635 @@
+{
+  "components": {
+    "schemas": {
+      "AuditEventOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_label": {
+            "title": "Target Label",
+            "type": "string"
+          },
+          "target_type": {
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "actor_name",
+          "action",
+          "target_type",
+          "target_id",
+          "target_label",
+          "details"
+        ],
+        "title": "AuditEventOut",
+        "type": "object"
+      },
+      "AuditPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEventOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "AuditPage",
+        "type": "object"
+      },
+      "Behaviour-Input": {
+        "additionalProperties": false,
+        "description": "Behavioural policy. Sampling parameters belong to a model binding, not here.",
+        "properties": {
+          "citations": {
+            "default": "off",
+            "enum": [
+              "off",
+              "when_available",
+              "required"
+            ],
+            "title": "Citations",
+            "type": "string"
+          },
+          "custom": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Custom",
+            "type": "string"
+          },
+          "domain_constraints": {
+            "default": [],
+            "items": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Domain Constraints",
+            "type": "array"
+          },
+          "languages": {
+            "default": [],
+            "description": "BCP 47 tags. Empty means follow the user.",
+            "items": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Languages",
+            "type": "array"
+          },
+          "refusal": {
+            "default": "explain",
+            "enum": [
+              "explain",
+              "brief",
+              "redirect"
+            ],
+            "title": "Refusal",
+            "type": "string"
+          },
+          "tone": {
+            "default": "neutral",
+            "enum": [
+              "neutral",
+              "warm",
+              "direct",
+              "formal",
+              "playful"
+            ],
+            "title": "Tone",
+            "type": "string"
+          },
+          "uncertainty": {
+            "default": "state_uncertainty",
+            "enum": [
+              "state_uncertainty",
+              "ask_clarifying_question",
+              "decline"
+            ],
+            "title": "Uncertainty",
+            "type": "string"
+          },
+          "verbosity": {
+            "default": "balanced",
+            "enum": [
+              "brief",
+              "balanced",
+              "detailed"
+            ],
+            "title": "Verbosity",
+            "type": "string"
+          }
+        },
+        "title": "Behaviour",
+        "type": "object"
+      },
+      "Behaviour-Output": {
+        "additionalProperties": false,
+        "description": "Behavioural policy. Sampling parameters belong to a model binding, not here.",
+        "properties": {
+          "citations": {
+            "default": "off",
+            "enum": [
+              "off",
+              "when_available",
+              "required"
+            ],
+            "title": "Citations",
+            "type": "string"
+          },
+          "custom": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Custom",
+            "type": "string"
+          },
+          "domain_constraints": {
+            "default": [],
+            "items": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Domain Constraints",
+            "type": "array"
+          },
+          "languages": {
+            "default": [],
+            "description": "BCP 47 tags. Empty means follow the user.",
+            "items": {
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Languages",
+            "type": "array"
+          },
+          "refusal": {
+            "default": "explain",
+            "enum": [
+              "explain",
+              "brief",
+              "redirect"
+            ],
+            "title": "Refusal",
+            "type": "string"
+          },
+          "tone": {
+            "default": "neutral",
+            "enum": [
+              "neutral",
+              "warm",
+              "direct",
+              "formal",
+              "playful"
+            ],
+            "title": "Tone",
+            "type": "string"
+          },
+          "uncertainty": {
+            "default": "state_uncertainty",
+            "enum": [
+              "state_uncertainty",
+              "ask_clarifying_question",
+              "decline"
+            ],
+            "title": "Uncertainty",
+            "type": "string"
+          },
+          "verbosity": {
+            "default": "balanced",
+            "enum": [
+              "brief",
+              "balanced",
+              "detailed"
+            ],
+            "title": "Verbosity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tone",
+          "verbosity",
+          "uncertainty",
+          "refusal",
+          "citations",
+          "languages",
+          "domain_constraints",
+          "custom"
+        ],
+        "title": "Behaviour",
+        "type": "object"
+      },
+      "Change": {
+        "properties": {
+          "after": {
+            "title": "After"
+          },
+          "before": {
+            "title": "Before"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChangeKind"
+          },
+          "module": {
+            "$ref": "#/components/schemas/Module"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "module",
+          "path",
+          "kind"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
+      "ChangeKind": {
+        "enum": [
+          "added",
+          "removed",
+          "changed",
+          "reordered"
+        ],
+        "title": "ChangeKind",
+        "type": "string"
+      },
+      "Comparison": {
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "integer"
+          },
+          "before": {
+            "title": "Before",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "changes"
+        ],
+        "title": "Comparison",
+        "type": "object"
+      },
+      "ConfigReport": {
+        "description": "What the server makes of a configuration, saved or not.",
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "modules": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModuleStatus"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Module"
+            },
+            "title": "Modules",
+            "type": "object"
+          },
+          "pipeline": {
+            "items": {
+              "$ref": "#/components/schemas/Stage"
+            },
+            "title": "Pipeline",
+            "type": "array"
+          }
+        },
+        "required": [
+          "issues",
+          "modules",
+          "pipeline"
+        ],
+        "title": "ConfigReport",
+        "type": "object"
+      },
+      "ConfigSave": {
+        "properties": {
+          "base_revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Input"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_revision",
+          "config"
+        ],
+        "title": "ConfigSave",
+        "type": "object"
+      },
+      "Context-Input": {
+        "additionalProperties": false,
+        "description": "Listed order is assembly order. Priority decides what is dropped first.",
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ContextSource-Input"
+            },
+            "maxItems": 20,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "title": "Context",
+        "type": "object"
+      },
+      "Context-Output": {
+        "additionalProperties": false,
+        "description": "Listed order is assembly order. Priority decides what is dropped first.",
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ContextSource-Output"
+            },
+            "maxItems": 20,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "title": "Context",
+        "type": "object"
+      },
+      "ContextSource-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContextSourceKind"
+          },
+          "max_tokens": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens"
+          },
+          "priority": {
+            "default": 50,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "truncation": {
+            "default": "drop_oldest",
+            "enum": [
+              "drop_oldest",
+              "drop_newest",
+              "truncate_end",
+              "reject"
+            ],
+            "title": "Truncation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ContextSource",
+        "type": "object"
+      },
+      "ContextSource-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContextSourceKind"
+          },
+          "max_tokens": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens"
+          },
+          "priority": {
+            "default": 50,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "truncation": {
+            "default": "drop_oldest",
+            "enum": [
+              "drop_oldest",
+              "drop_newest",
+              "truncate_end",
+              "reject"
+            ],
+            "title": "Truncation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "enabled",
+          "priority",
+          "max_tokens",
+          "truncation"
+        ],
+        "title": "ContextSource",
+        "type": "object"
+      },
+      "ContextSourceKind": {
+        "enum": [
+          "user_input",
+          "conversation_history",
+          "variables",
+          "retrieved_documents",
+          "tool_results",
+          "session_memory"
+        ],
+        "title": "ContextSourceKind",
+        "type": "string"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "title": "Details"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "Evaluation-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "max_p95_latency_ms": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max P95 Latency Ms"
+          },
+          "max_regressions": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Regressions"
+          },
+          "min_pass_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Pass Rate"
+          }
+        },
+        "title": "Evaluation",
+        "type": "object"
+      },
+      "Evaluation-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "max_p95_latency_ms": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max P95 Latency Ms"
+          },
+          "max_regressions": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Regressions"
+          },
+          "min_pass_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Pass Rate"
+          }
+        },
+        "required": [
+          "min_pass_rate",
+          "max_regressions",
+          "max_p95_latency_ms"
+        ],
+        "title": "Evaluation",
+        "type": "object"
+      },
+      "Guardrail-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "enforcement": {
+            "default": "block",
+            "enum": [
+              "block",
+              "warn",
+              "redact",
+              "require_approval",
+              "escalate",
+              "log"
+            ],
+            "title": "Enforcement",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "prompt_injection",
+              "personal_information",
+              "secret_leakage",
+              "prohibited_content",
+              "domain_restriction",
+              "unsupported_claims",
+              "required_citations"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {},
+            "title": "Settings",
+            "type": "object"
+          },
+          "severity": {
+            "default": "medium",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/GuardrailStage"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "stage"
+        ],
+        "title": "Guardrail",
+        "type": "object"
+      },
+      "Guardrail-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "enforcement": {
+            "default": "block",
+            "enum": [
+              "block",
+              "warn",
+              "redact",
+              "require_approval",
+              "escalate",
+              "log"
+            ],
+            "title": "Enforcement",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "prompt_injection",
+              "personal_information",
+              "secret_leakage",
+              "prohibited_content",
+              "domain_restriction",
+              "unsupported_claims",
+              "required_citations"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {},
+            "title": "Settings",
+            "type": "object"
+          },
+          "severity": {
+            "default": "medium",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/GuardrailStage"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "stage",
+          "severity",
+          "enforcement",
+          "description",
+          "settings",
+          "enabled"
+        ],
+        "title": "Guardrail",
+        "type": "object"
+      },
+      "GuardrailStage": {
+        "enum": [
+          "input",
+          "context",
+          "tool",
+          "output"
+        ],
+        "title": "GuardrailStage",
+        "type": "string"
+      },
+      "Guardrails-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "policies": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Guardrail-Input"
+            },
+            "maxItems": 100,
+            "title": "Policies",
+            "type": "array"
+          }
+        },
+        "title": "Guardrails",
+        "type": "object"
+      },
+      "Guardrails-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "policies": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Guardrail-Output"
+            },
+            "maxItems": 100,
+            "title": "Policies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "policies"
+        ],
+        "title": "Guardrails",
+        "type": "object"
+      },
+      "HarnessConfig-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "behaviour": {
+            "$ref": "#/components/schemas/Behaviour-Input"
+          },
+          "context": {
+            "$ref": "#/components/schemas/Context-Input"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/Evaluation-Input"
+          },
+          "guardrails": {
+            "$ref": "#/components/schemas/Guardrails-Input"
+          },
+          "instructions": {
+            "$ref": "#/components/schemas/Instructions-Input"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits-Input"
+          },
+          "models": {
+            "$ref": "#/components/schemas/Models-Input"
+          },
+          "observability": {
+            "$ref": "#/components/schemas/Observability-Input"
+          },
+          "output": {
+            "$ref": "#/components/schemas/Output-Input"
+          },
+          "reliability": {
+            "$ref": "#/components/schemas/Reliability-Input"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "tools": {
+            "$ref": "#/components/schemas/Tools-Input"
+          }
+        },
+        "title": "HarnessConfig",
+        "type": "object"
+      },
+      "HarnessConfig-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "behaviour": {
+            "$ref": "#/components/schemas/Behaviour-Output"
+          },
+          "context": {
+            "$ref": "#/components/schemas/Context-Output"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/Evaluation-Output"
+          },
+          "guardrails": {
+            "$ref": "#/components/schemas/Guardrails-Output"
+          },
+          "instructions": {
+            "$ref": "#/components/schemas/Instructions-Output"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits-Output"
+          },
+          "models": {
+            "$ref": "#/components/schemas/Models-Output"
+          },
+          "observability": {
+            "$ref": "#/components/schemas/Observability-Output"
+          },
+          "output": {
+            "$ref": "#/components/schemas/Output-Output"
+          },
+          "reliability": {
+            "$ref": "#/components/schemas/Reliability-Output"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "tools": {
+            "$ref": "#/components/schemas/Tools-Output"
+          }
+        },
+        "required": [
+          "schema_version",
+          "instructions",
+          "behaviour",
+          "context",
+          "models",
+          "tools",
+          "output",
+          "guardrails",
+          "reliability",
+          "limits",
+          "evaluation",
+          "observability"
+        ],
+        "title": "HarnessConfig",
+        "type": "object"
+      },
+      "HarnessCreate": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Input"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "HarnessCreate",
+        "type": "object"
+      },
+      "HarnessOut": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Output"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "head_revision": {
+            "title": "Head Revision",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ConfigReport"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "description",
+          "head_revision",
+          "created_at",
+          "updated_at",
+          "archived_at",
+          "content_hash",
+          "config",
+          "report"
+        ],
+        "title": "HarnessOut",
+        "type": "object"
+      },
+      "HarnessPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "HarnessPage",
+        "type": "object"
+      },
+      "HarnessPatch": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "HarnessPatch",
+        "type": "object"
+      },
+      "HarnessSummary": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "head_revision": {
+            "title": "Head Revision",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "modules": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModuleStatus"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Module"
+            },
+            "title": "Modules",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "head_revision",
+          "created_at",
+          "updated_at",
+          "archived_at",
+          "error_count",
+          "warning_count",
+          "models",
+          "modules"
+        ],
+        "title": "HarnessSummary",
+        "type": "object"
+      },
+      "Instructions-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "developer": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Developer",
+            "type": "string"
+          },
+          "system": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "System",
+            "type": "string"
+          },
+          "task": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Task",
+            "type": "string"
+          },
+          "variables": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Variable-Input"
+            },
+            "maxItems": 100,
+            "title": "Variables",
+            "type": "array"
+          }
+        },
+        "title": "Instructions",
+        "type": "object"
+      },
+      "Instructions-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "developer": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Developer",
+            "type": "string"
+          },
+          "system": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "System",
+            "type": "string"
+          },
+          "task": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Task",
+            "type": "string"
+          },
+          "variables": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Variable-Output"
+            },
+            "maxItems": 100,
+            "title": "Variables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "system",
+          "developer",
+          "task",
+          "variables"
+        ],
+        "title": "Instructions",
+        "type": "object"
+      },
+      "Issue": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "module": {
+            "$ref": "#/components/schemas/Module"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          }
+        },
+        "required": [
+          "module",
+          "path",
+          "severity",
+          "code",
+          "message"
+        ],
+        "title": "Issue",
+        "type": "object"
+      },
+      "JsonValue": {},
+      "Limits-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "max_cost_usd": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Cost Usd"
+          },
+          "max_input_tokens": {
+            "default": 32000,
+            "maximum": 10000000.0,
+            "minimum": 1.0,
+            "title": "Max Input Tokens",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "default": 4096,
+            "maximum": 10000000.0,
+            "minimum": 1.0,
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "max_steps": {
+            "default": 8,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Max Steps",
+            "type": "integer"
+          },
+          "max_tool_calls": {
+            "default": 16,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Max Tool Calls",
+            "type": "integer"
+          },
+          "max_wall_clock_seconds": {
+            "default": 120,
+            "exclusiveMinimum": 0.0,
+            "maximum": 3600.0,
+            "title": "Max Wall Clock Seconds",
+            "type": "number"
+          },
+          "warn_at_percent": {
+            "default": 80,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Warn At Percent",
+            "type": "integer"
+          }
+        },
+        "title": "Limits",
+        "type": "object"
+      },
+      "Limits-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "max_cost_usd": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Cost Usd"
+          },
+          "max_input_tokens": {
+            "default": 32000,
+            "maximum": 10000000.0,
+            "minimum": 1.0,
+            "title": "Max Input Tokens",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "default": 4096,
+            "maximum": 10000000.0,
+            "minimum": 1.0,
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "max_steps": {
+            "default": 8,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Max Steps",
+            "type": "integer"
+          },
+          "max_tool_calls": {
+            "default": 16,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Max Tool Calls",
+            "type": "integer"
+          },
+          "max_wall_clock_seconds": {
+            "default": 120,
+            "exclusiveMinimum": 0.0,
+            "maximum": 3600.0,
+            "title": "Max Wall Clock Seconds",
+            "type": "number"
+          },
+          "warn_at_percent": {
+            "default": 80,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Warn At Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_input_tokens",
+          "max_output_tokens",
+          "max_steps",
+          "max_tool_calls",
+          "max_wall_clock_seconds",
+          "max_cost_usd",
+          "warn_at_percent"
+        ],
+        "title": "Limits",
+        "type": "object"
+      },
+      "LoginIn": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 200,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginIn",
+        "type": "object"
+      },
+      "MeOut": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "workspaces": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceOut"
+            },
+            "title": "Workspaces",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "workspaces"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
+      "MemberIn": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "MemberIn",
+        "type": "object"
+      },
+      "MemberOut": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "name",
+          "role",
+          "joined_at"
+        ],
+        "title": "MemberOut",
+        "type": "object"
+      },
+      "ModelBinding-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Local name that routes and fallbacks refer to.",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/ModelParameters-Input"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "model"
+        ],
+        "title": "ModelBinding",
+        "type": "object"
+      },
+      "ModelBinding-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Local name that routes and fallbacks refer to.",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/ModelParameters-Output"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "model",
+          "parameters"
+        ],
+        "title": "ModelBinding",
+        "type": "object"
+      },
+      "ModelParameters-Input": {
+        "additionalProperties": false,
+        "description": "None means \"do not send this parameter\", never \"send a default\".",
+        "properties": {
+          "frequency_penalty": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": -2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency Penalty"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "presence_penalty": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": -2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presence Penalty"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "stop": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Stop",
+            "type": "array"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "top_p": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top P"
+          }
+        },
+        "title": "ModelParameters",
+        "type": "object"
+      },
+      "ModelParameters-Output": {
+        "additionalProperties": false,
+        "description": "None means \"do not send this parameter\", never \"send a default\".",
+        "properties": {
+          "frequency_penalty": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": -2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency Penalty"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "presence_penalty": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": -2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presence Penalty"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "stop": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Stop",
+            "type": "array"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "top_p": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top P"
+          }
+        },
+        "required": [
+          "max_output_tokens",
+          "temperature",
+          "top_p",
+          "stop",
+          "seed",
+          "frequency_penalty",
+          "presence_penalty",
+          "reasoning_effort"
+        ],
+        "title": "ModelParameters",
+        "type": "object"
+      },
+      "Models-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "bindings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ModelBinding-Input"
+            },
+            "maxItems": 20,
+            "title": "Bindings",
+            "type": "array"
+          },
+          "rules": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RoutingRule"
+            },
+            "maxItems": 100,
+            "title": "Rules",
+            "type": "array"
+          },
+          "strategy": {
+            "default": "fixed",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.",
+            "enum": [
+              "fixed",
+              "ordered_fallback",
+              "rules"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "title": "Models",
+        "type": "object"
+      },
+      "Models-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "bindings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ModelBinding-Output"
+            },
+            "maxItems": 20,
+            "title": "Bindings",
+            "type": "array"
+          },
+          "rules": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RoutingRule"
+            },
+            "maxItems": 100,
+            "title": "Rules",
+            "type": "array"
+          },
+          "strategy": {
+            "default": "fixed",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.",
+            "enum": [
+              "fixed",
+              "ordered_fallback",
+              "rules"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy",
+          "bindings",
+          "rules"
+        ],
+        "title": "Models",
+        "type": "object"
+      },
+      "Module": {
+        "enum": [
+          "instructions",
+          "behaviour",
+          "context",
+          "models",
+          "tools",
+          "output",
+          "guardrails",
+          "reliability",
+          "limits",
+          "evaluation",
+          "observability"
+        ],
+        "title": "Module",
+        "type": "string"
+      },
+      "ModuleStatus": {
+        "enum": [
+          "configured",
+          "default",
+          "needs_attention",
+          "invalid"
+        ],
+        "title": "ModuleStatus",
+        "type": "string"
+      },
+      "Observability-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_content": {
+            "default": false,
+            "description": "Store prompts and responses in traces, after redaction.",
+            "title": "Capture Content",
+            "type": "boolean"
+          },
+          "retention_days": {
+            "default": 30,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Retention Days",
+            "type": "integer"
+          }
+        },
+        "title": "Observability",
+        "type": "object"
+      },
+      "Observability-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_content": {
+            "default": false,
+            "description": "Store prompts and responses in traces, after redaction.",
+            "title": "Capture Content",
+            "type": "boolean"
+          },
+          "retention_days": {
+            "default": 30,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Retention Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "capture_content",
+          "retention_days"
+        ],
+        "title": "Observability",
+        "type": "object"
+      },
+      "Output-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "default": "text",
+            "enum": [
+              "text",
+              "json"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "json_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Schema"
+          },
+          "max_repair_attempts": {
+            "default": 0,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Max Repair Attempts",
+            "type": "integer"
+          },
+          "on_invalid": {
+            "default": "fail",
+            "enum": [
+              "retry_with_feedback",
+              "fallback_model",
+              "fail"
+            ],
+            "title": "On Invalid",
+            "type": "string"
+          }
+        },
+        "title": "Output",
+        "type": "object"
+      },
+      "Output-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "default": "text",
+            "enum": [
+              "text",
+              "json"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "json_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Schema"
+          },
+          "max_repair_attempts": {
+            "default": 0,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Max Repair Attempts",
+            "type": "integer"
+          },
+          "on_invalid": {
+            "default": "fail",
+            "enum": [
+              "retry_with_feedback",
+              "fallback_model",
+              "fail"
+            ],
+            "title": "On Invalid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "json_schema",
+          "on_invalid",
+          "max_repair_attempts"
+        ],
+        "title": "Output",
+        "type": "object"
+      },
+      "Permission": {
+        "enum": [
+          "harness:read",
+          "harness:write",
+          "harness:archive",
+          "workspace:manage",
+          "members:manage",
+          "audit:read"
+        ],
+        "title": "Permission",
+        "type": "string"
+      },
+      "Provider": {
+        "description": "Adapter families a binding can name. No adapter executes yet; see docs/roadmap.md.",
+        "enum": [
+          "anthropic",
+          "openai_compatible",
+          "google_gemini",
+          "azure",
+          "self_hosted"
+        ],
+        "title": "Provider",
+        "type": "string"
+      },
+      "RegisterIn": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 200,
+            "minLength": 10,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "name",
+          "password"
+        ],
+        "title": "RegisterIn",
+        "type": "object"
+      },
+      "Reliability-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_timeout_seconds": {
+            "default": 60,
+            "exclusiveMinimum": 0.0,
+            "maximum": 3600.0,
+            "title": "Attempt Timeout Seconds",
+            "type": "number"
+          },
+          "failure_message": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Failure Message",
+            "type": "string"
+          },
+          "initial_backoff_ms": {
+            "default": 500,
+            "maximum": 60000.0,
+            "minimum": 0.0,
+            "title": "Initial Backoff Ms",
+            "type": "integer"
+          },
+          "jitter": {
+            "default": true,
+            "title": "Jitter",
+            "type": "boolean"
+          },
+          "max_attempts": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "max_backoff_ms": {
+            "default": 8000,
+            "maximum": 300000.0,
+            "minimum": 0.0,
+            "title": "Max Backoff Ms",
+            "type": "integer"
+          },
+          "retry_on": {
+            "items": {
+              "$ref": "#/components/schemas/RetryableError"
+            },
+            "title": "Retry On",
+            "type": "array"
+          }
+        },
+        "title": "Reliability",
+        "type": "object"
+      },
+      "Reliability-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_timeout_seconds": {
+            "default": 60,
+            "exclusiveMinimum": 0.0,
+            "maximum": 3600.0,
+            "title": "Attempt Timeout Seconds",
+            "type": "number"
+          },
+          "failure_message": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Failure Message",
+            "type": "string"
+          },
+          "initial_backoff_ms": {
+            "default": 500,
+            "maximum": 60000.0,
+            "minimum": 0.0,
+            "title": "Initial Backoff Ms",
+            "type": "integer"
+          },
+          "jitter": {
+            "default": true,
+            "title": "Jitter",
+            "type": "boolean"
+          },
+          "max_attempts": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "max_backoff_ms": {
+            "default": 8000,
+            "maximum": 300000.0,
+            "minimum": 0.0,
+            "title": "Max Backoff Ms",
+            "type": "integer"
+          },
+          "retry_on": {
+            "items": {
+              "$ref": "#/components/schemas/RetryableError"
+            },
+            "title": "Retry On",
+            "type": "array"
+          }
+        },
+        "required": [
+          "max_attempts",
+          "initial_backoff_ms",
+          "max_backoff_ms",
+          "jitter",
+          "attempt_timeout_seconds",
+          "retry_on",
+          "failure_message"
+        ],
+        "title": "Reliability",
+        "type": "object"
+      },
+      "RetryableError": {
+        "enum": [
+          "rate_limited",
+          "provider_timeout",
+          "provider_unavailable",
+          "network"
+        ],
+        "title": "RetryableError",
+        "type": "string"
+      },
+      "RevisionOut": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Output"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "message",
+          "created_at",
+          "content_hash",
+          "config"
+        ],
+        "title": "RevisionOut",
+        "type": "object"
+      },
+      "RevisionPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "required": [
+          "items",
+          "next_before"
+        ],
+        "title": "RevisionPage",
+        "type": "object"
+      },
+      "RevisionRestore": {
+        "properties": {
+          "base_revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_revision"
+        ],
+        "title": "RevisionRestore",
+        "type": "object"
+      },
+      "RevisionSummary": {
+        "properties": {
+          "author_name": {
+            "title": "Author Name",
+            "type": "string"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "restored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restored From"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "message",
+          "author_name",
+          "created_at",
+          "content_hash",
+          "restored_from",
+          "error_count",
+          "warning_count"
+        ],
+        "title": "RevisionSummary",
+        "type": "object"
+      },
+      "Role": {
+        "enum": [
+          "owner",
+          "admin",
+          "developer",
+          "evaluator",
+          "operator",
+          "viewer"
+        ],
+        "title": "Role",
+        "type": "string"
+      },
+      "RoleIn": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "RoleIn",
+        "type": "object"
+      },
+      "RoutingRule": {
+        "additionalProperties": false,
+        "properties": {
+          "operator": {
+            "enum": [
+              "equals",
+              "not_equals",
+              "in",
+              "greater_than",
+              "less_than"
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "use": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Use",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "variable": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variable",
+          "operator",
+          "value",
+          "use"
+        ],
+        "title": "RoutingRule",
+        "type": "object"
+      },
+      "Severity": {
+        "enum": [
+          "error",
+          "warning"
+        ],
+        "title": "Severity",
+        "type": "string"
+      },
+      "Stage": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/StageMode"
+          },
+          "module": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Module"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "module",
+          "mode",
+          "summary"
+        ],
+        "title": "Stage",
+        "type": "object"
+      },
+      "StageMode": {
+        "enum": [
+          "always",
+          "conditional",
+          "off"
+        ],
+        "title": "StageMode",
+        "type": "string"
+      },
+      "Tool-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "approval": {
+            "default": "never",
+            "enum": [
+              "never",
+              "always"
+            ],
+            "title": "Approval",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "effect": {
+            "default": "read",
+            "enum": [
+              "read",
+              "write",
+              "consequential"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "idempotent": {
+            "default": false,
+            "title": "Idempotent",
+            "type": "boolean"
+          },
+          "input_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {
+              "properties": {},
+              "type": "object"
+            },
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "max_attempts": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "timeout_seconds": {
+            "default": 15,
+            "exclusiveMinimum": 0.0,
+            "maximum": 600.0,
+            "title": "Timeout Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Tool",
+        "type": "object"
+      },
+      "Tool-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "approval": {
+            "default": "never",
+            "enum": [
+              "never",
+              "always"
+            ],
+            "title": "Approval",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "effect": {
+            "default": "read",
+            "enum": [
+              "read",
+              "write",
+              "consequential"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "idempotent": {
+            "default": false,
+            "title": "Idempotent",
+            "type": "boolean"
+          },
+          "input_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {
+              "properties": {},
+              "type": "object"
+            },
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "max_attempts": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "timeout_seconds": {
+            "default": 15,
+            "exclusiveMinimum": 0.0,
+            "maximum": 600.0,
+            "title": "Timeout Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "input_schema",
+          "output_schema",
+          "effect",
+          "approval",
+          "timeout_seconds",
+          "max_attempts",
+          "idempotent",
+          "enabled"
+        ],
+        "title": "Tool",
+        "type": "object"
+      },
+      "Tools-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Tool-Input"
+            },
+            "maxItems": 100,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "Tools",
+        "type": "object"
+      },
+      "Tools-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Tool-Output"
+            },
+            "maxItems": 100,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Tools",
+        "type": "object"
+      },
+      "ValidationOut": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Output",
+            "description": "The input with every default filled in."
+          },
+          "report": {
+            "$ref": "#/components/schemas/ConfigReport"
+          }
+        },
+        "required": [
+          "config",
+          "report"
+        ],
+        "title": "ValidationOut",
+        "type": "object"
+      },
+      "Variable-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "sensitive": {
+            "default": false,
+            "description": "Redacted from previews and traces, and barred from prompts.",
+            "title": "Sensitive",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/VariableSource",
+            "default": "request"
+          },
+          "type": {
+            "default": "string",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "object",
+              "array"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Variable",
+        "type": "object"
+      },
+      "Variable-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "sensitive": {
+            "default": false,
+            "description": "Redacted from previews and traces, and barred from prompts.",
+            "title": "Sensitive",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/VariableSource",
+            "default": "request"
+          },
+          "type": {
+            "default": "string",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "object",
+              "array"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "description",
+          "source",
+          "required",
+          "default",
+          "sensitive"
+        ],
+        "title": "Variable",
+        "type": "object"
+      },
+      "VariableSource": {
+        "enum": [
+          "request",
+          "application",
+          "session"
+        ],
+        "title": "VariableSource",
+        "type": "string"
+      },
+      "WorkspaceIn": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "WorkspaceIn",
+        "type": "object"
+      },
+      "WorkspaceOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "permissions"
+        ],
+        "title": "WorkspaceOut",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Tyrantera API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Healthz Healthz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Readyz Readyz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Readyz",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "operationId": "login_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Login",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "logout_v1_auth_logout_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Logout",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/register": {
+      "post": {
+        "operationId": "register_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Register",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/harness-config/schema": {
+      "get": {
+        "description": "The JSON Schema of a harness configuration, for editors and external tooling.",
+        "operationId": "config_schema_v1_harness_config_schema_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Config Schema V1 Harness Config Schema Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Config Schema",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/harness-config/validate": {
+      "post": {
+        "description": "Check a configuration without saving it.",
+        "operationId": "validate_config_v1_harness_config_validate_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessConfig-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Validate Config",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "me_v1_me_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Me",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/workspaces": {
+      "post": {
+        "operationId": "create_workspace_v1_workspaces_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Create Workspace",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}": {
+      "patch": {
+        "operationId": "rename_workspace_v1_workspaces__workspace_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Rename Workspace",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/audit-events": {
+      "get": {
+        "operationId": "list_audit_events_v1_workspaces__workspace_id__audit_events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Audit Events",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses": {
+      "get": {
+        "operationId": "list_harnesses_v1_workspaces__workspace_id__harnesses_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 80,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Archived",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Harnesses",
+        "tags": [
+          "harnesses"
+        ]
+      },
+      "post": {
+        "operationId": "create_harness_v1_workspaces__workspace_id__harnesses_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Create Harness",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}": {
+      "get": {
+        "operationId": "get_harness_v1_workspaces__workspace_id__harnesses__harness_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Get Harness",
+        "tags": [
+          "harnesses"
+        ]
+      },
+      "patch": {
+        "operationId": "update_harness_v1_workspaces__workspace_id__harnesses__harness_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Update Harness",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/archive": {
+      "post": {
+        "operationId": "archive_harness_v1_workspaces__workspace_id__harnesses__harness_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Archive Harness",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/compare": {
+      "get": {
+        "operationId": "compare_revisions_v1_workspaces__workspace_id__harnesses__harness_id__compare_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Before",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Compare Revisions",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/config": {
+      "put": {
+        "description": "Save the configuration as a new revision. Saving identical content adds nothing.",
+        "operationId": "save_config_v1_workspaces__workspace_id__harnesses__harness_id__config_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Save Config",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/revisions": {
+      "get": {
+        "operationId": "list_revisions_v1_workspaces__workspace_id__harnesses__harness_id__revisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Revisions",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/revisions/{number}": {
+      "get": {
+        "operationId": "get_revision_v1_workspaces__workspace_id__harnesses__harness_id__revisions__number__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Get Revision",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/revisions/{number}/restore": {
+      "post": {
+        "description": "Copy an earlier configuration into a new revision. History is never rewritten.",
+        "operationId": "restore_revision_v1_workspaces__workspace_id__harnesses__harness_id__revisions__number__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Restore Revision",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/unarchive": {
+      "post": {
+        "operationId": "unarchive_harness_v1_workspaces__workspace_id__harnesses__harness_id__unarchive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Unarchive Harness",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/members": {
+      "get": {
+        "operationId": "list_members_v1_workspaces__workspace_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberOut"
+                  },
+                  "title": "Response List Members V1 Workspaces  Workspace Id  Members Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Members",
+        "tags": [
+          "workspaces"
+        ]
+      },
+      "post": {
+        "operationId": "add_member_v1_workspaces__workspace_id__members_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Add Member",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/members/{user_id}": {
+      "delete": {
+        "operationId": "remove_member_v1_workspaces__workspace_id__members__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Remove Member",
+        "tags": [
+          "workspaces"
+        ]
+      },
+      "patch": {
+        "operationId": "change_role_v1_workspaces__workspace_id__members__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Change Role",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    }
+  }
+}

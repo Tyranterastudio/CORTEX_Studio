@@ -1,0 +1,77 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+
+from tyrantera.audit.api import router as audit_router
+from tyrantera.core.config import Settings, get_settings
+from tyrantera.core.db import SessionDep, make_engine, make_sessionmaker
+from tyrantera.core.errors import ErrorResponse, NotFound, install_error_handlers
+from tyrantera.core.logging import configure_logging
+from tyrantera.core.middleware import RequestGuard
+from tyrantera.harness.api import router as harness_router
+from tyrantera.identity.api import router as identity_router
+
+_ERRORS: dict[int | str, dict[str, Any]] = {
+    "4XX": {"model": ErrorResponse, "description": "The request was refused"},
+}
+
+# CodeMirror injects its styles at runtime, hence 'unsafe-inline' for styles only.
+_CSP = (
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = make_engine(settings.database_url)
+        app.state.sessionmaker = make_sessionmaker(engine)
+        yield
+        await engine.dispose()
+
+    app = FastAPI(title="Tyrantera API", version="0.1.0", lifespan=lifespan)
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.add_middleware(
+        RequestGuard,
+        max_bytes=settings.max_request_bytes,
+        allowed_origins=settings.allowed_origins,
+    )
+    install_error_handlers(app)
+    for router in (identity_router, harness_router, audit_router):
+        app.include_router(router, responses=_ERRORS)
+
+    @app.get("/healthz", tags=["operations"])
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz", tags=["operations"])
+    async def readyz(session: SessionDep) -> dict[str, str]:
+        await session.execute(text("SELECT 1"))
+        return {"status": "ready"}
+
+    if settings.static_dir:
+        _serve_frontend(app, settings.static_dir)
+    return app
+
+
+def _serve_frontend(app: FastAPI, static_dir: Path) -> None:
+    app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str) -> FileResponse:
+        if path == "v1" or path.startswith("v1/"):
+            raise NotFound("No such endpoint.")
+        return FileResponse(
+            static_dir / "index.html",
+            headers={"Cache-Control": "no-cache", "Content-Security-Policy": _CSP},
+        )

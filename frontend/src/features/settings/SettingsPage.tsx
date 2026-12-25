@@ -1,0 +1,246 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { call, errorMessage, http, type AuditEvent, type Member, type Role } from "@/api/client";
+import { meQuery, useMe } from "@/api/queries";
+import { ConfirmDialog } from "@/components/Dialog";
+import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
+import { useToast } from "@/components/Toast";
+import { useWorkspace } from "@/features/shell/workspace";
+
+const ROLES: { value: Role; label: string }[] = [
+  { value: "owner", label: "Owner" },
+  { value: "admin", label: "Admin" },
+  { value: "developer", label: "Developer" },
+  { value: "evaluator", label: "Evaluator" },
+  { value: "operator", label: "Operator" },
+  { value: "viewer", label: "Viewer" },
+];
+
+export function SettingsPage() {
+  const { workspace, can } = useWorkspace();
+  return (
+    <main className="page settings" id="main">
+      <title>Settings · Tyrantera</title>
+      <header className="page-head">
+        <h1>Workspace settings</h1>
+      </header>
+      {can("workspace:manage") && <NameSection key={workspace.name} />}
+      <MembersSection />
+      {can("audit:read") && <AuditSection />}
+    </main>
+  );
+}
+
+function NameSection() {
+  const { workspace } = useWorkspace();
+  const client = useQueryClient();
+  const toast = useToast();
+  const [name, setName] = useState(workspace.name);
+  const rename = useMutation({
+    mutationFn: () =>
+      call(http.PATCH("/v1/workspaces/{workspace_id}", { params: { path: { workspace_id: workspace.id } }, body: { name } })),
+    onSuccess: () => {
+      toast("Workspace renamed");
+      void client.invalidateQueries({ queryKey: meQuery.queryKey });
+      void client.invalidateQueries({ queryKey: ["audit", workspace.id] });
+    },
+  });
+  return (
+    <section>
+      <h2>Name</h2>
+      <form
+        className="inline-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          rename.mutate();
+        }}
+      >
+        <input aria-label="Workspace name" value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="button" disabled={rename.isPending || !name.trim() || name === workspace.name}>
+          Rename
+        </button>
+      </form>
+      {rename.error && <p className="form-error" role="alert">{errorMessage(rename.error)}</p>}
+    </section>
+  );
+}
+
+function MembersSection() {
+  const { workspace, can } = useWorkspace();
+  const me = useMe();
+  const client = useQueryClient();
+  const toast = useToast();
+  const manage = can("members:manage");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<Role>("developer");
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const members = useQuery({
+    queryKey: ["members", workspace.id],
+    queryFn: () => call(http.GET("/v1/workspaces/{workspace_id}/members", { params: { path: { workspace_id: workspace.id } } })),
+  });
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ["members", workspace.id] });
+    void client.invalidateQueries({ queryKey: ["audit", workspace.id] });
+    void client.invalidateQueries({ queryKey: meQuery.queryKey });
+  };
+  const add = useMutation({
+    mutationFn: () =>
+      call(http.POST("/v1/workspaces/{workspace_id}/members", { params: { path: { workspace_id: workspace.id } }, body: { email, role } })),
+    onSuccess: (member) => {
+      setEmail("");
+      toast(`Added ${member.name}`);
+      refresh();
+    },
+  });
+  const memberPath = (userId: string) => ({ params: { path: { workspace_id: workspace.id, user_id: userId } } });
+  const change = useMutation({
+    mutationFn: (next: { userId: string; role: Role }) =>
+      call(http.PATCH("/v1/workspaces/{workspace_id}/members/{user_id}", { ...memberPath(next.userId), body: { role: next.role } })),
+    onSuccess: (member) => {
+      toast(`${member.name} is now ${member.role}`);
+      refresh();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (userId: string) => call(http.DELETE("/v1/workspaces/{workspace_id}/members/{user_id}", memberPath(userId))),
+    onSuccess: () => {
+      setRemoving(null);
+      toast("Member removed");
+      refresh();
+    },
+  });
+  const isOwner = workspace.role === "owner";
+  const assignable = ROLES.filter((r) => isOwner || r.value !== "owner");
+
+  return (
+    <section>
+      <h2>Members</h2>
+      <p className="hint">
+        Owners and admins manage everything. Developers edit harnesses. Evaluators, operators and viewers can only read for now.
+      </p>
+      {members.isPending ? (
+        <Loading rows={2} />
+      ) : members.isError ? (
+        <ErrorState error={members.error} onRetry={() => void members.refetch()} />
+      ) : (
+        <ul className="members">
+          {members.data.map((m) => {
+            const editable = manage && (isOwner || m.role !== "owner");
+            return (
+              <li key={m.user_id}>
+                <span>
+                  <strong>{m.name}{m.user_id === me.id && " (you)"}</strong>
+                  <span className="hint">{m.email}</span>
+                </span>
+                {editable ? (
+                  <>
+                    <select aria-label={`Role for ${m.name}`} value={m.role} disabled={change.isPending} onChange={(e) => change.mutate({ userId: m.user_id, role: e.target.value as Role })}>
+                      {assignable.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                    </select>
+                    <button type="button" className="button quiet" aria-label={`Remove ${m.name}`} onClick={() => setRemoving(m)}>Remove</button>
+                  </>
+                ) : (
+                  <span>{ROLES.find((r) => r.value === m.role)?.label}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {change.error && <p className="form-error" role="alert">{errorMessage(change.error)}</p>}
+      {manage && (
+        <form
+          className="inline-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            add.mutate();
+          }}
+        >
+          <input type="email" required aria-label="Email of the person to add" placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <select aria-label="Role for the new member" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            {assignable.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </select>
+          <button type="submit" className="button" disabled={add.isPending}>Add member</button>
+        </form>
+      )}
+      {add.error && <p className="form-error" role="alert">{errorMessage(add.error)}</p>}
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.name}?`}
+          body="They lose access to this workspace straight away. Their revisions stay in the history."
+          confirm="Remove"
+          danger
+          busy={remove.isPending}
+          error={remove.error ? errorMessage(remove.error) : undefined}
+          onConfirm={() => remove.mutate(removing.user_id)}
+          onClose={() => {
+            remove.reset();
+            setRemoving(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+const ACTIONS: Record<string, string> = {
+  "workspace.created": "created workspace",
+  "workspace.renamed": "renamed the workspace to",
+  "member.added": "added",
+  "member.role_changed": "changed the role of",
+  "member.removed": "removed",
+  "harness.created": "created harness",
+  "harness.updated": "updated the details of",
+  "harness.config_changed": "changed",
+  "harness.revision_restored": "restored a revision of",
+  "harness.archived": "archived",
+  "harness.unarchived": "restored from archive",
+};
+
+function detail({ details }: AuditEvent): string {
+  const { revision, modules, role, previous } = details as { revision?: number; modules?: string[]; role?: string; previous?: string };
+  if (revision) return `Revision ${revision}${modules?.length ? `: ${modules.join(", ")}` : ""}`;
+  if (role) return previous ? `${previous} to ${role}` : `as ${role}`;
+  return previous ? `was ${previous}` : "";
+}
+
+function AuditSection() {
+  const { workspace } = useWorkspace();
+  const log = useInfiniteQuery({
+    queryKey: ["audit", workspace.id],
+    queryFn: ({ pageParam }) =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/audit-events", {
+          params: { path: { workspace_id: workspace.id }, query: { limit: 20, ...(pageParam && { cursor: pageParam }) } },
+        }),
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.next_cursor,
+    staleTime: 0,
+  });
+  return (
+    <section>
+      <h2>Audit log</h2>
+      {log.isPending ? (
+        <Loading />
+      ) : log.isError ? (
+        <ErrorState error={log.error} onRetry={() => void log.refetch()} />
+      ) : (
+        <ol className="audit">
+          {log.data.pages.flatMap((p) => p.items).map((e) => (
+            <li key={e.id}>
+              <span>
+                {e.actor_name} {ACTIONS[e.action] ?? e.action} <strong>{e.target_label}</strong>
+              </span>
+              <span className="hint">{detail(e)}</span>
+              <TimeAgo iso={e.created_at} />
+            </li>
+          ))}
+        </ol>
+      )}
+      {log.hasNextPage && (
+        <button type="button" className="button" disabled={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>Show more</button>
+      )}
+    </section>
+  );
+}

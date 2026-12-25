@@ -1,0 +1,85 @@
+import type { HarnessConfig } from "@/api/client";
+import { CheckField, JsonField, NumberField, SelectField, TextField } from "../fields";
+import { AddButton, freshName, ListItem, replaceAt, useModule } from "./list";
+
+type Tool = HarnessConfig["tools"]["items"][number];
+
+export function ToolsEditor() {
+  const { value, patch } = useModule("tools");
+  const { items } = value;
+  return (
+    <section className="block">
+      <h3>Registered tools</h3>
+      {items.length === 0 && <p className="hint">No tools. The model can only reply with text.</p>}
+      <ul className="items">
+        {items.map((tool, index) => (
+          <ToolItem
+            key={index}
+            tool={tool}
+            index={index}
+            count={items.length}
+            onChange={(changes) => patch({ items: replaceAt(items, index, changes) })}
+            onRemove={() => patch({ items: items.filter((_, i) => i !== index) })}
+          />
+        ))}
+      </ul>
+      <AddButton
+        onClick={() =>
+          patch({
+            items: [
+              ...items,
+              {
+                name: freshName("tool", items.map((t) => t.name)),
+                description: "",
+                input_schema: { type: "object", properties: {} },
+                output_schema: null,
+                effect: "read",
+                approval: "never",
+                timeout_seconds: 15,
+                max_attempts: 1,
+                idempotent: false,
+                enabled: true,
+              },
+            ],
+          })
+        }
+      >
+        Add tool
+      </AddButton>
+    </section>
+  );
+}
+
+function ToolItem(props: { tool: Tool; index: number; count: number; onChange: (changes: Partial<Tool>) => void; onRemove: () => void }) {
+  const { tool, onChange } = props;
+  const path = `tools.items[${props.index}]`;
+  return (
+    <ListItem title={tool.name || "Unnamed tool"} path={path} index={props.index} count={props.count} onRemove={props.onRemove}>
+      <TextField path={`${path}.name`} label="Name" code value={tool.name} onChange={(name) => onChange({ name })} />
+      <TextField path={`${path}.description`} label="Description" hint="The model reads this to decide when to call the tool." lines={2} value={tool.description} onChange={(description) => onChange({ description })} />
+      <JsonField path={`${path}.input_schema`} label="Input schema" minLines={7} schemaObject value={tool.input_schema} onChange={(schema) => onChange({ input_schema: schema as Tool["input_schema"] })} />
+      <div className="grid">
+        <SelectField
+          path={`${path}.effect`}
+          label="What it does"
+          value={tool.effect}
+          options={[["read", "Reads data"], ["write", "Changes data"], ["consequential", "Cannot be undone"]]}
+          onChange={(effect) => onChange(effect === "consequential" ? { effect, approval: "always" } : { effect })}
+        />
+        <SelectField
+          path={`${path}.approval`}
+          label="A person approves"
+          value={tool.approval}
+          options={[["never", "Never"], ["always", "Every call"]]}
+          onChange={(approval) => onChange({ approval })}
+        />
+        <NumberField path={`${path}.timeout_seconds`} label="Timeout" unit="seconds" min={0} max={600} step="any" value={tool.timeout_seconds} onChange={(timeout_seconds) => onChange({ timeout_seconds })} />
+        <NumberField path={`${path}.max_attempts`} label="Attempts" min={1} max={10} value={tool.max_attempts} onChange={(max_attempts) => onChange({ max_attempts })} />
+      </div>
+      <div className="grid">
+        <CheckField path={`${path}.idempotent`} label="Safe to repeat" hint="Calling it twice has the same effect as once." value={tool.idempotent} onChange={(idempotent) => onChange({ idempotent })} />
+        <CheckField path={`${path}.enabled`} label="Available to the model" value={tool.enabled} onChange={(enabled) => onChange({ enabled })} />
+      </div>
+    </ListItem>
+  );
+}
