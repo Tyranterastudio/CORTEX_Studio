@@ -1731,6 +1731,37 @@ export interface components {
          * @enum {string}
          */
         PersonalData: "email" | "phone" | "payment_card" | "ip_address";
+        /**
+         * PolicyEvent
+         * @description What one policy decided. Stored, so it counts what was found and never quotes it.
+         */
+        PolicyEvent: {
+            /**
+             * At Ms
+             * @default 0
+             */
+            at_ms: number;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "passed" | "blocked" | "redacted" | "warned" | "logged";
+            /** Detail */
+            detail: string;
+            /** Kind */
+            kind: string;
+            /** Policy */
+            policy: string;
+            /** Severity */
+            severity: string;
+            stage: components["schemas"]["GuardrailStage"];
+            /**
+             * Type
+             * @default policy
+             * @constant
+             */
+            type: "policy";
+        };
         /** PreviewIn */
         PreviewIn: {
             config: components["schemas"]["HarnessConfig-Input"];
@@ -1986,7 +2017,7 @@ export interface components {
          * RunEventLine
          * @description One line of the response.
          */
-        RunEventLine: components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
+        RunEventLine: components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
         /** RunIn */
         RunIn: {
             /**
@@ -2051,7 +2082,7 @@ export interface components {
             started_at: string;
             status: components["schemas"]["RunState"];
             /** Steps */
-            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"])[];
+            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"])[];
         };
         /**
          * RunState

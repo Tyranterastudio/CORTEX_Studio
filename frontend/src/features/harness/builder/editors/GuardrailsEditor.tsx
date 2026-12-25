@@ -46,6 +46,17 @@ const KINDS: [Policy["kind"], string][] = [
   ["required_citations", "Missing citations"],
 ];
 
+/** What the server does for each kind, so nobody relies on more than that. */
+const REACH: Record<Policy["kind"], string> = {
+  prompt_injection: "Needs a model to judge the text, so a harness with this turned on cannot run yet.",
+  domain_restriction: "Needs a model to judge the text, so a harness with this turned on cannot run yet.",
+  unsupported_claims: "Needs a model to judge the text, so a harness with this turned on cannot run yet.",
+  personal_information: "Found by its shape. Details spelled out in words are missed, and some long numbers are taken for phone numbers.",
+  secret_leakage: "Finds private keys, common API key formats, and values labelled as a password or key.",
+  prohibited_content: "Finds these as whole words, in upper or lower case. Other spellings are missed.",
+  required_citations: "Counts different sources cited as [1] or as a link. It does not check that they are right.",
+};
+
 export function GuardrailsEditor() {
   const { value, patch } = useModule("guardrails");
   const { policies } = value;
@@ -90,6 +101,7 @@ export function GuardrailsEditor() {
                   onChange={(severity) => change({ severity })}
                 />
               </div>
+              <p className="hint policy-reach">{REACH[policy.kind]}</p>
               <PolicySettings path={`${path}.settings`} policy={policy} onChange={(settings) => change({ settings: { ...policy.settings, ...settings } })} />
               <CheckField path={`${path}.enabled`} label="Turned on" value={policy.enabled} onChange={(enabled) => change({ enabled })} />
             </ListItem>

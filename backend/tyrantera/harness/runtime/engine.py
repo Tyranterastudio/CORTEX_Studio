@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from tyrantera.harness.domain.budget import characters_per_token, output_tokens
 from tyrantera.harness.domain.config import HarnessConfig, ModelBinding
 from tyrantera.harness.domain.config import Provider as ProviderName
+from tyrantera.harness.runtime.guardrails import PolicyEvent, review, withholds_output
 from tyrantera.harness.runtime.output import check
 from tyrantera.harness.runtime.prepare import Prepared
 from tyrantera.harness.runtime.provider import (
@@ -44,7 +45,7 @@ class RunState(StrEnum):
 
 _STOPPED = {RunState.failed, RunState.cancelled, RunState.timed_out}
 _NEXT: dict[RunState | None, set[RunState]] = {
-    None: {RunState.assembling_context},
+    None: {RunState.assembling_context, *_STOPPED},
     RunState.assembling_context: {RunState.routing, *_STOPPED},
     RunState.routing: {RunState.running, *_STOPPED},
     RunState.running: {RunState.running, RunState.validating_output, RunState.completed, *_STOPPED},
@@ -86,7 +87,7 @@ class ResetEvent(BaseModel):
     type: Literal["reset"] = "reset"
 
 
-Step = StageEvent | FailureEvent
+Step = StageEvent | FailureEvent | PolicyEvent
 Emit = Callable[[Step | DeltaEvent | ResetEvent], None]
 
 
@@ -120,17 +121,24 @@ class Engine:
         self._config = config
         self._providers = providers
         self._emit = emit
+        self._withhold = withholds_output(config)
         self._started = time.monotonic()
         self._state: RunState | None = None
         self.outcome = Outcome()
 
     async def run(
-        self, prepared: Prepared, candidates: Sequence[ModelBinding], reason: str
+        self,
+        prepared: Prepared,
+        candidates: Sequence[ModelBinding],
+        reason: str,
+        decisions: Sequence[PolicyEvent] = (),
     ) -> Outcome:
+        """`decisions` are those already made about the request, which `prepared` reflects."""
         limits = self._config.limits
         out = self.outcome
         try:
             async with asyncio.timeout(limits.max_wall_clock_seconds):
+                self._decided(decisions)
                 self._enter(RunState.assembling_context, _context_summary(prepared))
                 self._enter(RunState.routing, f"{candidates[0].model}: {reason}.")
                 out.output = await self._answer(prepared, candidates)
@@ -170,6 +178,12 @@ class Engine:
         self.outcome.error_message = message
         self._enter(state, message)
 
+    def _decided(self, decisions: Sequence[PolicyEvent]) -> None:
+        for decision in decisions:
+            self._step(decision.model_copy(update={"at_ms": self._now()}))
+            if decision.decision == "blocked":
+                raise _Stop("policy_blocked", f"Blocked by “{decision.policy}”. {decision.detail}")
+
     def _failed(
         self,
         binding: ModelBinding,
@@ -200,8 +214,23 @@ class Engine:
                     raise _Stop(error.kind, error.message) from None
                 continue
             if accepted is not None:
-                return accepted
+                return await self._reviewed(accepted)
         raise RuntimeError("the last candidate neither answered nor stopped the run")
+
+    async def _reviewed(self, text: str) -> str:
+        """The response after the output policies. Raises `_Stop` when one blocks it."""
+        kept, decisions = await asyncio.to_thread(review, self._config, text)
+        self._decided(decisions)
+        out = self._config.output
+        if kept != text and out.format == "json" and out.json_schema is not None:
+            problems = await asyncio.to_thread(check, kept, out.json_schema)
+            if problems:
+                raise _Stop(
+                    "policy_blocked",
+                    "Redacting the response left it not matching its schema, so it was refused. "
+                    + " ".join(problems),
+                )
+        return kept
 
     async def _ask(self, binding: ModelBinding, prepared: Prepared, *, last: bool) -> str | None:
         """The accepted response, or None when it is invalid and the next model should try."""
@@ -261,7 +290,8 @@ class Engine:
                 )
             self.outcome.model_calls += 1
             again = f", attempt {attempt} of {rel.max_attempts}" if attempt > 1 else ""
-            self._enter(RunState.running, f"Asking {binding.model}{again}.")
+            held = " Its text is held back until the policies pass." if self._withhold else ""
+            self._enter(RunState.running, f"Asking {binding.model}{again}.{held}")
             try:
                 return await self._attempt(request)
             except ProviderError as error:
@@ -290,7 +320,8 @@ class Engine:
                             out.first_token_ms = self._now()
                         if not part.thinking:
                             parts.append(part.text)
-                        self._emit(DeltaEvent(text=part.text, thinking=part.thinking))
+                        if not self._withhold:
+                            self._emit(DeltaEvent(text=part.text, thinking=part.thinking))
                     elif isinstance(part, Finished):
                         out.input_tokens = _add(out.input_tokens, part.input_tokens)
                         out.output_tokens = _add(out.output_tokens, part.output_tokens)

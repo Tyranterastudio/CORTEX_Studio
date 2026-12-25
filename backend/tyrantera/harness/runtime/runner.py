@@ -25,6 +25,7 @@ from tyrantera.harness.runtime.engine import (
     StageEvent,
     Step,
 )
+from tyrantera.harness.runtime.guardrails import PolicyEvent
 from tyrantera.harness.runtime.prepare import Prepared
 from tyrantera.harness.runtime.provider import Provider
 
@@ -63,7 +64,7 @@ class ResultEvent(BaseModel):
     failure_message: str = Field(description="What the harness says to its user on failure.")
 
 
-RunEvent = StageEvent | FailureEvent | DeltaEvent | ResetEvent | ResultEvent
+RunEvent = StageEvent | FailureEvent | PolicyEvent | DeltaEvent | ResetEvent | ResultEvent
 
 
 class RunRequest(BaseModel):
@@ -77,6 +78,7 @@ class RunRequest(BaseModel):
     prepared: Prepared
     candidates: Sequence[ModelBinding]
     reason: str
+    decisions: Sequence[PolicyEvent] = ()
 
 
 class Runner:
@@ -147,7 +149,9 @@ class Runner:
         started = datetime.now(UTC)
         engine = Engine(request.config, self.providers, events.put_nowait)
         try:
-            out = await engine.run(request.prepared, request.candidates, request.reason)
+            out = await engine.run(
+                request.prepared, request.candidates, request.reason, request.decisions
+            )
         except Exception:
             logger.exception("run failed unexpectedly")
             out = engine.outcome

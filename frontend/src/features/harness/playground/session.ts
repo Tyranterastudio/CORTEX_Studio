@@ -48,6 +48,7 @@ export function applyEvents(exchange: Exchange, events: readonly RunEvent[]): Ex
     switch (event.type) {
       case "stage":
       case "failure":
+      case "policy":
         next.steps.push(event);
         break;
       case "delta":

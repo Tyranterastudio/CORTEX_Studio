@@ -2823,6 +2823,62 @@
         "title": "PersonalData",
         "type": "string"
       },
+      "PolicyEvent": {
+        "description": "What one policy decided. Stored, so it counts what was found and never quotes it.",
+        "properties": {
+          "at_ms": {
+            "default": 0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "decision": {
+            "enum": [
+              "passed",
+              "blocked",
+              "redacted",
+              "warned",
+              "logged"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/GuardrailStage"
+          },
+          "type": {
+            "const": "policy",
+            "default": "policy",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy",
+          "kind",
+          "stage",
+          "severity",
+          "decision",
+          "detail"
+        ],
+        "title": "PolicyEvent",
+        "type": "object"
+      },
       "PreviewIn": {
         "properties": {
           "config": {
@@ -3332,6 +3388,9 @@
             "$ref": "#/components/schemas/FailureEvent"
           },
           {
+            "$ref": "#/components/schemas/PolicyEvent"
+          },
+          {
             "$ref": "#/components/schemas/DeltaEvent"
           },
           {
@@ -3502,6 +3561,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/FailureEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/PolicyEvent"
                 }
               ]
             },

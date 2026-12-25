@@ -237,9 +237,9 @@ async def test_leaving_stops_the_model_and_is_recorded(
         (config(tools={"items": [{"name": "t", "description": "d"}]}), "tools.items"),
         (
             config(
-                guardrails={"policies": [{"id": "p", "kind": "secret_leakage", "stage": "input"}]}
+                guardrails={"policies": [{"id": "p", "kind": "prompt_injection", "stage": "input"}]}
             ),
-            "guardrails.policies",
+            "guardrails.policies[0].kind",
         ),
         (
             config(

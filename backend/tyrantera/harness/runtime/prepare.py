@@ -11,6 +11,7 @@ from tyrantera.harness.domain.budget import estimate
 from tyrantera.harness.domain.condition import effective_value, matches
 from tyrantera.harness.domain.config import (
     ContextSourceKind,
+    GuardrailStage,
     HarnessConfig,
     ModelBinding,
     Module,
@@ -23,6 +24,7 @@ from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.runtime.provider import Message
 
 EXECUTABLE_PROVIDERS = frozenset({Provider.ollama})
+_NEEDS_JUDGEMENT = ("prompt_injection", "domain_restriction", "unsupported_claims")
 MAX_PROMPT_CHARACTERS = 1_000_000
 
 
@@ -86,13 +88,27 @@ def _blockers(config: HarnessConfig) -> Iterator[Issue]:
             "tools_not_executable",
             "Tools cannot run yet. Turn them off.",
         )
-    if any(p.enabled for p in config.guardrails.policies):
-        yield blocker(
-            Module.guardrails,
-            "guardrails.policies",
-            "guardrails_not_enforced",
-            "Guardrails are not enforced yet. Turn them off to run without them.",
-        )
+    for index, policy in enumerate(config.guardrails.policies):
+        # Tools cannot be on, so a policy for them has nothing to check.
+        if not policy.enabled or policy.stage == GuardrailStage.tool:
+            continue
+        path = f"guardrails.policies[{index}]"
+        if policy.kind in _NEEDS_JUDGEMENT:
+            yield blocker(
+                Module.guardrails,
+                f"{path}.kind",
+                "policy_not_enforced",
+                f"“{policy.id}” needs a model to judge the text, which cannot run yet. "
+                "Turn it off to run without it.",
+            )
+        elif policy.enforcement in ("require_approval", "escalate"):
+            yield blocker(
+                Module.guardrails,
+                f"{path}.enforcement",
+                "enforcement_not_available",
+                f"“{policy.id}” hands over to a person, which cannot happen yet. "
+                "Choose another action or turn it off.",
+            )
     if config.output.format == "json" and _has_pattern(config.output.json_schema):
         # Python's regular expressions cannot be interrupted, so a bad one would stall the server.
         yield blocker(

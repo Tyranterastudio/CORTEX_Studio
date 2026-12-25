@@ -49,13 +49,16 @@ are saved and reported, because a draft has to be allowed to be unfinished.
 line. The last event is always the result.
 
 1. The server checks the role and the revision. It refuses a harness with errors, or one that asks
-   for something it cannot do yet (tools, guardrails, other providers), instead of leaving it out.
-2. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
-3. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
+   for something it cannot do yet (tools, other providers, some guardrails), instead of leaving it out.
+2. `runtime/guardrails.py` applies the input and context policies to every value and earlier turn.
+   If one blocks, no model is called.
+3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
+4. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
    retries only the kinds of failure the harness allows, then falls back if configured. It moves
    through fixed states and refuses any other transition.
-4. A JSON response is checked against the schema. Text streamed before that is marked provisional.
-5. The run is recorded: states, failures, timings and token counts as the provider reported them.
+5. A JSON response is checked against the schema, then the output policies apply. Text streamed before
+   that is marked provisional. When a policy can block or redact, nothing is streamed.
+6. The run is recorded: states, failures, policy decisions, timings and token counts as the provider reported them.
    Prompts and responses are not stored. Runs older than the harness's retention are deleted when it
    next runs.
 
@@ -87,8 +90,12 @@ Every failure has the same body. `code` is stable; `message` is for people.
 
 ## Known limits
 
-- **Only Ollama models run.** Harnesses with tools or guardrails turned on are refused, because
-  neither is enforced yet. Release bars and the cost cap are stored but not enforced.
+- **Only Ollama models run.** Harnesses with tools turned on are refused.
+- **Guardrails find text by its shape or spelling.** They cover personal information, secrets,
+  prohibited phrases and a count of citations, and can be got past by rewording. Policies that need
+  a model to judge (prompt injection, off-topic requests, unsupported claims) or a person to decide
+  stop the harness from running until they exist.
+- **Release bars and the cost cap** are stored but not enforced.
 - **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
   The limit on concurrent runs is per process.
 - **Schemas with `pattern` cannot be run**, because checking one could stall the server.

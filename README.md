@@ -6,7 +6,8 @@ what happens when it fails, and how you know it works.
 
 **Status: Phases 2 to 4 of 8, in progress.** You can create, configure, validate, version and compare
 harnesses, with workspaces, roles and an audit log, and run them in the Playground on models
-installed in [Ollama](https://ollama.com). Other providers, tools and guardrails do not run yet. See the [roadmap](docs/roadmap.md).
+installed in [Ollama](https://ollama.com). Guardrails that look for
+specific text are enforced. Other providers and tools do not run yet. See the [roadmap](docs/roadmap.md).
 
 ## Run it
 
