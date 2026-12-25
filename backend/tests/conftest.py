@@ -16,7 +16,7 @@ from tyrantera.core.loop import new_event_loop
 
 DATABASE_URL = os.environ.get(
     "TYR_TEST_DATABASE_URL",
-    "postgresql+psycopg://tyrantera:tyrantera@localhost:5432/tyrantera_test",
+    "postgresql+psycopg://tyrantera:tyrantera@localhost:15432/tyrantera_test",
 )
 PASSWORD = "correct horse battery"
 

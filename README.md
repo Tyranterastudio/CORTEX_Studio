@@ -31,6 +31,10 @@ npm ci
 npm run dev                                                    # app on :5173
 ```
 
+The database listens on port 15432, so it does not clash with a Postgres you already have. To use
+another one, put `TYR_DATABASE_URL=postgresql+psycopg://user:password@host:port/name` in
+`backend/.env`.
+
 The `--loop` option matters on Windows, where the default event loop does not work with the Postgres
 driver. The commands are the same in PowerShell, except that Windows PowerShell 5 has no `&&`: run
 each part on its own line. If the project is in OneDrive and `uv sync` fails on hard links, run
