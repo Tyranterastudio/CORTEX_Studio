@@ -65,7 +65,7 @@ async def launch(
 
     screened = await asyncio.to_thread(screen, config, given.values, given.history)
     prepared = prepare(config, screened.values, screened.history)
-    bindings, reason = candidates(config, screened.values)
+    bindings, reason = candidates(config, screened.values, prepared.estimated_tokens)
     # Model calls are slow, so the database connection goes back before the first one.
     await session.close()
     runner: Runner = request.app.state.runner

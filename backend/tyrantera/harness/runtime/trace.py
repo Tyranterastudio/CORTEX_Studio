@@ -67,6 +67,10 @@ def spans(steps: Sequence[Step], duration_ms: int) -> list[Span]:
         match step:
             case StageEvent():
                 _stage(tree, step, duration_ms)
+            case FailureEvent(kind="circuit_open"):
+                # The model was never called, so there is no stage that this ends.
+                tree.close(step.at_ms, tool=True)
+                tree.add("model", step.at_ms, step.at_ms, step.detail, None).failed = True
             case FailureEvent():
                 if tree.stage:
                     # What follows is the wait before another attempt, not this one.

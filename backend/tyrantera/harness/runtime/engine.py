@@ -11,14 +11,19 @@ import random
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
-from contextlib import aclosing
+from contextlib import AbstractContextManager, aclosing, nullcontext
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, Field, JsonValue
 
-from tyrantera.harness.domain.budget import call_cost, characters_per_token, output_tokens
+from tyrantera.harness.domain.budget import (
+    call_cost,
+    characters_per_token,
+    output_tokens,
+    tokens_for,
+)
 from tyrantera.harness.domain.config import (
     JUDGED_KINDS,
     Guardrail,
@@ -197,6 +202,8 @@ Emit = Callable[
 Verdict = Literal["approved", "declined", "unanswered", "nobody"]
 """What came of asking a reviewer. `nobody` is when there is none to ask."""
 Escalate = Callable[[ApprovalEvent], Awaitable[Verdict]]
+Guard = Callable[[ModelBinding, float], AbstractContextManager[None]]
+"""Goes around each model call, given its attempt timeout. It may refuse, as `circuit.py` does."""
 _REVIEWED: dict[Verdict, str] = {
     "approved": "A reviewer let it through.",
     "declined": "A reviewer stopped it.",
@@ -246,6 +253,7 @@ class Engine:
         toolbox: Toolbox,
         approve: Approve,
         escalate: Escalate,
+        guard: Guard | None = None,
     ) -> None:
         self._config = config
         self._providers = providers
@@ -253,6 +261,7 @@ class Engine:
         self._toolbox = toolbox
         self._approve = approve
         self._escalate = escalate
+        self._guard = guard if config.reliability.circuit_breaker else None
         self._deadline = asyncio.timeout(config.limits.max_wall_clock_seconds)
         self._withhold = withholds_output(config)
         self._per_token = characters_per_token(config)
@@ -498,7 +507,10 @@ class Engine:
         talk = _Talk(list(prepared.messages), prepared.estimated_tokens)
         for index, binding in enumerate(candidates):
             last = index == len(candidates) - 1
-            falls_back = not last and self._config.models.strategy == "ordered_fallback"
+            falls_back = not last and self._config.models.strategy in (
+                "ordered_fallback",
+                "cheapest",
+            )
             try:
                 accepted = await self._ask(binding, talk, last=last)
             except ProviderError as error:
@@ -703,7 +715,7 @@ class Engine:
             binding=binding,
             messages=list(talk.messages),
             max_output_tokens=output_tokens(self._config, binding),
-            estimated_input_tokens=talk.estimated,
+            estimated_input_tokens=tokens_for(self._config, binding, talk.estimated),
             tools=tools,
             output_schema=schema,
         )
@@ -714,17 +726,22 @@ class Engine:
                     "step_limit",
                     f"The run reached its limit of {self._config.limits.max_steps} model calls.",
                 )
-            self._afford(request)
-            self.outcome.model_calls += 1
-            self._watch_call(request, answering=judging is None)
             again = f", attempt {attempt} of {rel.max_attempts}" if attempt > 1 else ""
-            if judging is not None:
-                self._enter(RunState.judging, f"Asking {binding.model} about {judging}{again}.")
-            else:
-                held = " Its text is held back until the policies pass." if self._withhold else ""
-                self._enter(RunState.running, f"Asking {binding.model}{again}.{held}")
+            guard = self._guard(binding, rel.attempt_timeout_seconds) if self._guard else None
             try:
-                return await self._attempt(request, answering=judging is None)
+                with guard or nullcontext():
+                    self._afford(request)
+                    self.outcome.model_calls += 1
+                    self._watch_call(request, answering=judging is None)
+                    if judging is not None:
+                        said = f"Asking {binding.model} about {judging}{again}."
+                        self._enter(RunState.judging, said)
+                    else:
+                        said = f"Asking {binding.model}{again}."
+                        if self._withhold:
+                            said += " Its text is held back until the policies pass."
+                        self._enter(RunState.running, said)
+                    return await self._attempt(request, answering=judging is None)
             except ProviderError as error:
                 if attempt >= rel.max_attempts or not error.retryable(rel.retry_on):
                     raise
@@ -791,6 +808,7 @@ class Engine:
         calls: list[ToolCall] = []
         replay: Replay | None = None
         written: int | None = None
+        began = False
         limit = self._config.reliability.attempt_timeout_seconds
         try:
             async with (
@@ -799,6 +817,7 @@ class Engine:
             ):
                 async for given in stream:
                     part = sound(given, request.binding.model)
+                    began = True
                     if isinstance(part, Delta):
                         if answering and out.first_token_ms is None:
                             out.first_token_ms = self._now()
@@ -818,6 +837,8 @@ class Engine:
                 f"{request.binding.model} did not finish within {limit:g} seconds. A large model "
                 "can need longer, above all on its first answer. You can raise the attempt "
                 "timeout under Reliability.",
+                # One that is still writing is slow, not unwell.
+                answered=began,
             ) from None
         text = "".join(parts)
         if answering:

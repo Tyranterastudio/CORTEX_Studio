@@ -118,7 +118,7 @@ export function PlaygroundPage() {
               <p>
                 {reason ??
                   (ready
-                    ? `It runs revision ${harness.head_revision} on ${harness.config.models.bindings[0]?.model}. ${harness.config.observability.capture_content ? "Prompts and accepted responses are stored in its traces." : "Prompts and responses stay in this tab and are not stored."}`
+                    ? `It runs revision ${harness.head_revision} on ${harness.config.models.strategy === "cheapest" ? "the cheapest model that fits" : harness.config.models.bindings[0]?.model}. ${harness.config.observability.capture_content ? "Prompts and accepted responses are stored in its traces." : "Prompts and responses stay in this tab and are not stored."}`
                     : "Fix these in the Builder, then save.")}
               </p>
               {!reason && findings.length > 0 && (

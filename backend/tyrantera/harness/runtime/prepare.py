@@ -21,6 +21,7 @@ from tyrantera.harness.domain.config import (
     Text,
 )
 from tyrantera.harness.domain.context import AssembledContext, SourceStatus, assemble
+from tyrantera.harness.domain.cost import cheapest
 from tyrantera.harness.domain.prompt import Section, SectionKey, ValueState, render, value_problems
 from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.runtime.provider import Message
@@ -48,10 +49,12 @@ class Prepared:
 
 
 def candidates(
-    config: HarnessConfig, values: Mapping[str, JsonValue]
+    config: HarnessConfig, values: Mapping[str, JsonValue], estimated_tokens: int
 ) -> tuple[list[ModelBinding], str]:
     """The models to try, in order, and why the first one was chosen."""
     models = config.models
+    if models.strategy == "cheapest":
+        return cheapest(config, estimated_tokens)
     chosen, reason = models.bindings[0], "the first model"
     if models.strategy == "rules":
         declared = {v.name: v for v in config.instructions.variables}

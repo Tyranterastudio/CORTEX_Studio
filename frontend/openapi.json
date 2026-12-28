@@ -630,7 +630,7 @@
         "type": "object"
       },
       "Budget": {
-        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.",
+        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.\n\nWhen the cheapest model is chosen, the request is sized for the one that has the most room.",
         "properties": {
           "context_window": {
             "anyOf": [
@@ -662,7 +662,7 @@
                 "type": "null"
               }
             ],
-            "description": "List price of one call that uses both limits in full, with none of it cached.",
+            "description": "List price of one call that uses both limits in full, with none of it cached. When the cheapest model is chosen, that of the dearest one.",
             "title": "Max Call Cost Usd"
           },
           "output_reserved": {
@@ -4502,11 +4502,12 @@
           },
           "strategy": {
             "default": "fixed",
-            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.",
             "enum": [
               "fixed",
               "ordered_fallback",
-              "rules"
+              "rules",
+              "cheapest"
             ],
             "title": "Strategy",
             "type": "string"
@@ -4538,11 +4539,12 @@
           },
           "strategy": {
             "default": "fixed",
-            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.",
             "enum": [
               "fixed",
               "ordered_fallback",
-              "rules"
+              "rules",
+              "cheapest"
             ],
             "title": "Strategy",
             "type": "string"
@@ -5278,6 +5280,12 @@
             "title": "Attempt Timeout Seconds",
             "type": "number"
           },
+          "circuit_breaker": {
+            "default": true,
+            "description": "Stop calling a model for a while after several failures in a row, also when that leaves attempts unused. The server's settings say how many and how long.",
+            "title": "Circuit Breaker",
+            "type": "boolean"
+          },
           "failure_message": {
             "default": "",
             "maxLength": 2000,
@@ -5331,6 +5339,12 @@
             "title": "Attempt Timeout Seconds",
             "type": "number"
           },
+          "circuit_breaker": {
+            "default": true,
+            "description": "Stop calling a model for a while after several failures in a row, also when that leaves attempts unused. The server's settings say how many and how long.",
+            "title": "Circuit Breaker",
+            "type": "boolean"
+          },
           "failure_message": {
             "default": "",
             "maxLength": 2000,
@@ -5378,6 +5392,7 @@
           "jitter",
           "attempt_timeout_seconds",
           "retry_on",
+          "circuit_breaker",
           "failure_message"
         ],
         "title": "Reliability",

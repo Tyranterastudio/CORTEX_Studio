@@ -279,11 +279,13 @@ class RoutingRule(Condition):
 
 
 class Models(Strict):
-    strategy: Literal["fixed", "ordered_fallback", "rules"] = Field(
+    strategy: Literal["fixed", "ordered_fallback", "rules", "cheapest"] = Field(
         default="fixed",
         description=(
             "fixed: the first binding. ordered_fallback: bindings in order, on failure. "
-            "rules: the first matching rule, otherwise the first binding."
+            "rules: the first matching rule, otherwise the first binding. "
+            "cheapest: the binding with the lowest estimated cost that the request fits, and on "
+            "failure the next cheapest. Those without a known price come last, in order."
         ),
     )
     bindings: Annotated[list[ModelBinding], Field(max_length=20)] = []
@@ -418,6 +420,11 @@ class Reliability(Strict):
     jitter: bool = True
     attempt_timeout_seconds: Annotated[float, Field(gt=0, le=3_600)] = 60
     retry_on: list[RetryableError] = Field(default_factory=lambda: list(RetryableError))
+    circuit_breaker: bool = Field(
+        default=True,
+        description="Stop calling a model for a while after several failures in a row, also when "
+        "that leaves attempts unused. The server's settings say how many and how long.",
+    )
     failure_message: ShortText = ""
 
 

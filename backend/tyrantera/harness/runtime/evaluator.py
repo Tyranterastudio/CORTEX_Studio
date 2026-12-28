@@ -171,7 +171,7 @@ class Evaluator:
             history = [Turn(role=t.role, text=t.text) for t in case.history]
             screened = await asyncio.to_thread(screen, config, case.values, history)
             prepared = prepare(config, screened.values, screened.history)
-            bindings, reason = candidates(config, screened.values)
+            bindings, reason = candidates(config, screened.values, prepared.estimated_tokens)
         except Invalid as refused:
             message = refused.message
             if isinstance(refused.details, dict):
@@ -204,6 +204,8 @@ class Evaluator:
         return judgement.model_copy(update={"reason": reason})
 
     def _engine(self, workspace_id: uuid.UUID, config: HarnessConfig) -> Engine:
+        # Without circuits. A case has to show what the harness does by itself, not that the cases
+        # before it failed, and one case at a time does not crowd a provider that is unwell.
         return Engine(
             config,
             self._runner.providers_for(workspace_id),

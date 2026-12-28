@@ -12,6 +12,7 @@ export function Inspector() {
   const errors = issues.filter((i) => i.severity === "error");
   const ordered = [...errors, ...issues.filter((i) => i.severity === "warning")];
   const primary = config.models.bindings[0];
+  const cheapest = config.models.strategy === "cheapest" && config.models.bindings.length > 1;
   const tools = config.tools.items.filter((t) => t.enabled);
   const { limits } = config;
 
@@ -48,7 +49,7 @@ export function Inspector() {
         <h2>In effect</h2>
         <dl className="facts">
           <dt>Model</dt>
-          <dd>{primary ? primary.model : "None"}</dd>
+          <dd>{cheapest ? "The cheapest that fits" : primary ? primary.model : "None"}</dd>
           <dt>Active tools</dt>
           <dd>{tools.length ? tools.map((t) => t.name).join(", ") : "None"}</dd>
           <dt>Output</dt>
@@ -62,7 +63,7 @@ export function Inspector() {
           <dt>Output limit</dt>
           <dd>{plural(limits.max_output_tokens, "token")}</dd>
           <dt>One full call</dt>
-          <dd>{budget.max_call_cost_usd === null ? (primary?.provider === "ollama" ? "Runs locally" : "Price unknown") : `Up to ${usd(budget.max_call_cost_usd)}`}</dd>
+          <dd>{budget.max_call_cost_usd === null ? (primary?.provider === "ollama" && !cheapest ? "Runs locally" : "Price unknown") : `Up to ${usd(budget.max_call_cost_usd)}`}</dd>
           <dt>Run time</dt>
           <dd>{limits.max_wall_clock_seconds} s</dd>
           <dt>Cost cap</dt>

@@ -112,6 +112,7 @@ class Gemini:
             raise ProviderError(
                 FailureKind.provider_unavailable,
                 f"{binding.model} stopped without a usable answer: {_plain(reason)}.",
+                answered=True,
             )
         for function in asked:
             yield ToolCall(str(function.get("name") or ""), function.get("args") or {})

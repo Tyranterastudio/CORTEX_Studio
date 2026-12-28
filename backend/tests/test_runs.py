@@ -352,8 +352,8 @@ def test_rules_choose_the_model():
     cfg = HarnessConfig.model_validate(
         {**cfg.canonical(), "models": {**cfg.canonical()["models"], "rules": [rule]}}
     )
-    assert [b.model for b in candidates(cfg, {"tier": "gold"})[0]] == ["b"]
-    assert [b.model for b in candidates(cfg, {"tier": "free"})[0]] == ["a"]
+    assert [b.model for b in candidates(cfg, {"tier": "gold"}, 10)[0]] == ["b"]
+    assert [b.model for b in candidates(cfg, {"tier": "free"}, 10)[0]] == ["a"]
     assert run_blockers(cfg) == []
 
 
