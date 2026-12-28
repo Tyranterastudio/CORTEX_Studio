@@ -50,6 +50,7 @@ test("a guardrail hands a response to a reviewer, who lets one through and stops
   // It shows up without a reload.
   await expect(reviewer.getByRole("heading", { name: "Let this response through?" })).toBeVisible({ timeout: 10_000 });
   await expect(reviewer.getByRole("link", { name: "Reviews 1 waiting" })).toBeVisible();
+  await expect(reviewer.getByRole("status").filter({ hasText: "1 run to review" })).toHaveCount(1);
   await expect(reviewer.getByLabel("Response", { exact: true })).toContainText("You said: Is my refund on its way?");
   await expect(reviewer.getByText("Started by Ada.")).toBeVisible();
   await expectAccessible(reviewer);

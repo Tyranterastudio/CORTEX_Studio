@@ -1,11 +1,13 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Archive, Download, MoreHorizontal, Pencil } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { NavLink, Outlet, useBlocker, useParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NavLink, Outlet, useBlocker, useLocation, useParams } from "react-router";
 import { call, errorMessage, http, type Harness, type HarnessConfig } from "@/api/client";
 import { harnessQuery, useHarnessMutation } from "@/api/queries";
 import { ConfirmDialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
+import { Menu } from "@/components/Menu";
+import { useCurrentInView } from "@/components/useCurrentInView";
 import { useToast } from "@/components/Toast";
 import { useWorkspace } from "@/features/shell/workspace";
 import { Draft, type DraftContext } from "./builder/draft";
@@ -13,7 +15,7 @@ import { SaveBar } from "./builder/SaveBar";
 import { DetailsDialog } from "./DetailsDialog";
 import { EMPTY_SESSION, type Session } from "./playground/session";
 import { structuralIssues } from "./lib/issues";
-import { MODULES } from "./lib/modules";
+import { MODULES, pageName, plural } from "./lib/modules";
 import { useDebounced } from "./lib/useDebounced";
 
 export function HarnessLayout() {
@@ -22,7 +24,14 @@ export function HarnessLayout() {
   const query = useQuery(harnessQuery(workspace.id, harnessId));
   if (query.isPending) return <Loading rows={6} />;
   // A failed background refresh keeps the page, and any unsaved work, on screen.
-  if (!query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (!query.data) {
+    return (
+      <main id="main">
+        <title>Harness not loaded · Tyrantera</title>
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      </main>
+    );
+  }
   return <LoadedHarness key={query.data.id} harness={query.data} refresh={() => void query.refetch()} />;
 }
 
@@ -118,19 +127,22 @@ function LoadedHarness({ harness, refresh }: { harness: Harness; refresh: () => 
   }, [dirty]);
 
   const base = `/w/${workspace.id}/h/${harness.id}`;
+  const { pathname } = useLocation();
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (nextLocation.pathname === currentLocation.pathname) return false;
     // Text that does not parse lives only in its editor, so even changing module would lose it.
     return hasTextErrors || (dirty && !nextLocation.pathname.startsWith(base));
   });
 
+  const issues = structural.length ? structural : report.issues;
+  const errors = issues.filter((i) => i.severity === "error").length + Object.keys(textErrors).length;
   const context: DraftContext = {
     harness,
     config,
     setModule,
     dirtyModules,
     canEdit,
-    issues: structural.length ? structural : report.issues,
+    issues,
     statuses,
     pipeline: report.pipeline,
     budget: report.budget,
@@ -142,10 +154,11 @@ function LoadedHarness({ harness, refresh }: { harness: Harness; refresh: () => 
 
   return (
     <Draft value={context}>
-      <title>{`${harness.name} · Tyrantera`}</title>
+      <title>{`${pageName(pathname.slice(base.length + 1))} · ${harness.name} · Tyrantera`}</title>
       <div className="harness">
         <HarnessHeader harness={harness} config={config} base={base} />
         <Outlet context={session} />
+        <p className="visually-hidden" role="status">{dirty && canEdit && `You have unsaved changes, with ${errors ? plural(errors, "error") : "no errors"}.`}</p>
         {dirty && canEdit && (
           <SaveBar
             modules={dirtyModules}
@@ -196,6 +209,8 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
   const { workspace, can } = useWorkspace();
   const toast = useToast();
   const [open, setOpen] = useState<"details" | "archive" | null>(null);
+  const tabs = useRef<HTMLElement>(null);
+  useCurrentInView(tabs);
   const archived = harness.archived_at !== null;
   const setArchived = useHarnessMutation(workspace.id, (archive: boolean) => {
     const options = { params: { path: { workspace_id: workspace.id, harness_id: harness.id } } };
@@ -223,7 +238,7 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
           Revision {harness.head_revision}, updated <TimeAgo iso={harness.updated_at} />
         </p>
       </div>
-      <nav className="tabs" aria-label="Harness">
+      <nav ref={tabs} className="tabs" aria-label="Harness">
         <NavLink to={`${base}/build`}>Builder</NavLink>
         <NavLink to={`${base}/playground`}>Playground</NavLink>
         <NavLink to={`${base}/evaluations`}>Evaluations</NavLink>
@@ -231,26 +246,21 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
         <NavLink to={`${base}/revisions`}>Revisions</NavLink>
         <NavLink to={`${base}/releases`}>Releases</NavLink>
       </nav>
-      <details className="menu" onClick={(e) => (e.target as Element).closest("button") && e.currentTarget.removeAttribute("open")}>
-        <summary className="icon-button" aria-label="Harness actions">
-          <MoreHorizontal size={18} />
-        </summary>
-        <div className="menu-items">
-          {can("harness:write") && !archived && (
-            <button type="button" onClick={() => setOpen("details")}>
-              <Pencil size={15} aria-hidden /> Rename or describe
-            </button>
-          )}
-          <button type="button" onClick={download}>
-            <Download size={15} aria-hidden /> Download as JSON
+      <Menu label="Harness actions" summary={<MoreHorizontal size={18} aria-hidden />}>
+        {can("harness:write") && !archived && (
+          <button type="button" onClick={() => setOpen("details")}>
+            <Pencil size={15} aria-hidden /> Rename or describe
           </button>
-          {can("harness:archive") && !archived && (
-            <button type="button" onClick={() => setOpen("archive")}>
-              <Archive size={15} aria-hidden /> Archive
-            </button>
-          )}
-        </div>
-      </details>
+        )}
+        <button type="button" onClick={download}>
+          <Download size={15} aria-hidden /> Download as JSON
+        </button>
+        {can("harness:archive") && !archived && (
+          <button type="button" onClick={() => setOpen("archive")}>
+            <Archive size={15} aria-hidden /> Archive
+          </button>
+        )}
+      </Menu>
       {archived && (
         <div className="banner">
           <span>This harness is archived, so it is read-only.</span>

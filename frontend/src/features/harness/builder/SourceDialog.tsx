@@ -1,10 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
-import { Copy } from "lucide-react";
 import { useState } from "react";
 import { call, errorMessage, http, type HarnessConfig, type Module } from "@/api/client";
 import { CodeEditor } from "@/components/CodeEditor";
+import { CopyButton } from "@/components/CopyButton";
 import { Dialog } from "@/components/Dialog";
-import { useToast } from "@/components/Toast";
 import { structuralIssues } from "../lib/issues";
 import { moduleInfo } from "../lib/modules";
 import { useDraft } from "./draft";
@@ -12,7 +11,6 @@ import { useDraft } from "./draft";
 /** Edits one module as JSON. The server checks it and fills defaults before it reaches the draft. */
 export function SourceDialog({ module, onClose }: { module: Module; onClose: () => void }) {
   const { config, setModule, canEdit } = useDraft();
-  const toast = useToast();
   const [text, setText] = useState(() => JSON.stringify(config[module], null, 2));
   const apply = useMutation({
     mutationFn: async () => {
@@ -51,13 +49,7 @@ export function SourceDialog({ module, onClose }: { module: Module; onClose: () 
         </div>
       )}
       <div className="dialog-actions">
-        <button
-          type="button"
-          className="button quiet"
-          onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}
-        >
-          <Copy size={15} aria-hidden /> Copy
-        </button>
+        <CopyButton text={text} label="Copy" quiet />
         <button type="button" className="button" onClick={onClose}>
           {canEdit ? "Cancel" : "Close"}
         </button>

@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { queryClient } from "./api/queries";
 import { Loading } from "./components/feedback";
+import { PageGuide } from "./components/PageGuide";
 import { ToastProvider } from "./components/Toast";
 import { router } from "./router";
 
@@ -21,6 +22,7 @@ createRoot(root).render(
         <Suspense fallback={<Loading />}>
           <RouterProvider router={router} />
         </Suspense>
+        <PageGuide />
       </ToastProvider>
     </QueryClientProvider>
   </StrictMode>,

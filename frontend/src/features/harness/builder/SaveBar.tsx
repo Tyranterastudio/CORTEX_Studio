@@ -38,6 +38,12 @@ export function SaveBar(props: Props) {
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
+  // The bar comes up as someone types, and on a small screen it can land on the field they are in.
+  useEffect(() => {
+    const field = document.activeElement;
+    if (field?.matches("input, select, textarea")) field.scrollIntoView({ block: "nearest" });
+  }, []);
+
   if (props.conflict !== null) {
     return (
       <section className="save-bar conflict" aria-label="Unsaved changes" role="alert">

@@ -90,7 +90,8 @@ export function PlaygroundPage() {
   const templates = [instructions.system, instructions.developer, instructions.task, ...instructions.conditional.map((c) => c.text)].join("\n");
   const setInput = (name: string, text: string) => setSession((s) => ({ ...s, inputs: { ...s.inputs, [name]: text } }));
   const variables = instructions.variables.filter((v) => !v.sensitive);
-  const current = exchanges.find((e) => e.id === selected) ?? exchanges.at(-1);
+  const latest = exchanges.at(-1);
+  const current = exchanges.find((e) => e.id === selected) ?? latest;
 
   return (
     <div className="playground">
@@ -153,6 +154,7 @@ export function PlaygroundPage() {
             />
           ))}
         </div>
+        <p className="visually-hidden" role="status">{running ? "Running" : latest && `The run ended. ${outcomeOf(latest, harness.config.output.format === "json")}`}</p>
         <Composer
           message={message}
           onMessage={(text) => setSession((s) => ({ ...s, message: text }))}
@@ -190,20 +192,25 @@ export function PlaygroundPage() {
   );
 }
 
-/** Keeps new text in view, unless the reader has scrolled up. */
+/** Keeps the end of the answer in view, unless the reader has scrolled up. The details beside it may be longer. */
 function useFollowEnd(content: unknown) {
   const atEnd = useRef(true);
+  const end = () => [...document.querySelectorAll(".answer-foot")].at(-1);
   useEffect(() => {
-    const page = document.documentElement;
+    let before = window.scrollY;
     const onScroll = () => {
-      atEnd.current = page.scrollHeight - page.scrollTop - page.clientHeight < 80;
+      const top = end()?.getBoundingClientRect().top;
+      const up = window.scrollY < before;
+      before = window.scrollY;
+      // Text may arrive while this page scrolls down to the last of it, which is not someone reading back.
+      if (top === undefined || top < window.innerHeight) atEnd.current = true;
+      else if (up) atEnd.current = false;
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   useEffect(() => {
-    // In one column the details come after the conversation, so its end is not the page's end.
-    if (atEnd.current && window.innerWidth > 1180) window.scrollTo({ top: document.documentElement.scrollHeight });
+    if (atEnd.current) end()?.scrollIntoView({ block: "nearest" });
   }, [content]);
 }
 
@@ -294,7 +301,7 @@ function ExchangeView({ exchange, json, selected, onSelect, onSave }: { exchange
         )}
         <div className="answer-foot">
           <span className={`verdict${accepted !== null ? " ok" : problem ? " bad" : ""}`}>
-            {running ? (waiting ? (exchange.question?.escalated ? "Waiting for a reviewer" : "Waiting for you") : text ? "Not accepted yet" : exchange.calls.some((c) => c.result === null) ? "Using a tool" : "Waiting for the model") : accepted !== null ? (json ? "Accepted, matches the schema" : "Accepted") : text ? "Not accepted" : "No response"}
+            {running ? (waiting ? (exchange.question?.escalated ? "Waiting for a reviewer" : "Waiting for you") : text ? "Not accepted yet" : exchange.calls.some((c) => c.result === null) ? "Using a tool" : "Waiting for the model") : outcomeOf(exchange, json)}
           </span>
           {result && <span>{duration(result.run.duration_ms)}</span>}
           {result?.run.cut_off && <span className="warning">Cut off at the output limit</span>}
@@ -304,6 +311,11 @@ function ExchangeView({ exchange, json, selected, onSelect, onSave }: { exchange
       </div>
     </article>
   );
+}
+
+function outcomeOf({ result, provisional }: Exchange, json: boolean): string {
+  if (result?.output != null) return json ? "Accepted, matches the schema" : "Accepted";
+  return provisional ? "Not accepted" : "No response";
 }
 
 function pretty(text: string): string {
