@@ -122,7 +122,9 @@ have to be entered again.
 
 To replace the server's key, move the old one to `TYR_OLD_SECRET_KEYS=["…"]`, set the new
 `TYR_SECRET_KEY`, restart, and run `uv run python -m tyrantera.harness.rekey` in `backend`. When it
-reports that nothing was unreadable, remove the old one. Use a different key for each environment.
+reports that nothing was unreadable, remove the old one. Wait a day with that if applications send an
+`Idempotency-Key`: a repeat whose answer cannot be read any more is refused with `answer_unreadable`.
+Use a different key for each environment.
 
 ## Have someone else check a run
 
@@ -191,6 +193,30 @@ instead: `delta` events are provisional, and only the last one, `result`, holds 
 
 A guardrail that escalates makes the call wait up to 10 minutes for a reviewer, so set your timeout
 above that. A streamed call gets a `waiting` event then.
+
+To repeat a call safely, for example after a timeout, send an `Idempotency-Key` header: a name of your
+own for this call, such as a UUID, 1 to 255 visible ASCII characters. Send the same one with the same body
+again, and the harness does not run twice:
+
+| The first call | A repeat gets |
+|---|---|
+| Has ended, also if the run failed | The same answer, with the header `Idempotency-Replayed: true` |
+| Is still going | `409` `call_in_progress`. Ask again a little later |
+| Had another body | `422` `idempotency_key_reused` |
+| Was refused before it ran, or the server stopped during it | A run. After a crash this can take a minute |
+
+- Such a run goes on when your connection closes, so that a repeat can get its answer. Without the header,
+  closing the connection stops the run.
+- A repeat with `"stream": true` gets only the `started` and `result` events.
+- The answer is stored, encrypted, for 24 hours, also if the harness stores no content. Without the header
+  it is not. After that, the same name starts a new run.
+- To try a failed run again, use a new name. If the server stopped in the middle of a run, tools may
+  already have been called.
+
+To look up a run later, `GET /v1/harnesses/$HARNESS_ID/runs/$RUN_ID` with the same access key gives the
+same answer. Its `output` is null unless the harness stores content, and only runs that this key started and
+that have ended are found. This does not count as a run. It has a pace of its own: 60 a minute, or the
+key's own if that is higher.
 
 Refusals have a status of their own: `401` for a key that is unknown, expired or revoked, `404` when
 nothing is in the stage, and `429` when the key or the workspace has too many runs. After `rate_limited`,
@@ -261,5 +287,5 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 - [Running Tyrantera](docs/operations.md): settings, upgrades, backups, logs and what to do when something breaks
 - [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
 - [Roadmap](docs/roadmap.md): what each phase delivers
-- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md)
+- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md), [repeated calls](docs/adr/0007-idempotent-calls.md)
 - [CLAUDE.md](CLAUDE.md): the full product specification

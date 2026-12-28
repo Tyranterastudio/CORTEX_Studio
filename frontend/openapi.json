@@ -838,7 +838,7 @@
                 "type": "null"
               }
             ],
-            "description": "The accepted response. With a JSON output contract, it is that JSON as text.",
+            "description": "The accepted response. With a JSON output contract, it is that JSON as text. When you look up a run, null unless the harness stores content.",
             "title": "Output"
           },
           "output_tokens": {
@@ -8259,7 +8259,7 @@
     },
     "/v1/harnesses/{harness_id}/runs": {
       "post": {
-        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined. What a policy escalates\nwaits up to 10 minutes for a reviewer, so allow for that in your timeout.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its\n`run` is what you get without `stream`.",
+        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined. What a policy escalates\nwaits up to 10 minutes for a reviewer, so allow for that in your timeout.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its\n`run` is what you get without `stream`.\n\nWith an `Idempotency-Key`, a repeat of the call within 24 hours gets the answer of the first and\nthe header `Idempotency-Replayed: true`. With `stream` that is only `started` and `result`.\nWhile the first is still going, a repeat gets 409 `call_in_progress`. One with another body gets\n422 `idempotency_key_reused`. The answer is stored for that time, encrypted. Closing the\nconnection does not stop such a run, so you can come back for its answer. If the call was\nrefused, or the server stopped before the run ended, a repeat runs.",
         "operationId": "call_harness_v1_harnesses__harness_id__runs_post",
         "parameters": [
           {
@@ -8270,6 +8270,27 @@
               "format": "uuid",
               "title": "Harness Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Your own name for this call, new for each one, such as a UUID. Send the same one to repeat the call without running it twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "pattern": "^[!-~]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Your own name for this call, new for each one, such as a UUID. Send the same one to repeat the call without running it twice.",
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -8293,7 +8314,15 @@
               },
               "application/x-ndjson": {}
             },
-            "description": "How the run ended. A run that failed is also a 200, so read `status`."
+            "description": "How the run ended. A run that failed is also a 200, so read `status`.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when this is the answer that an earlier call got.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "4XX": {
             "content": {
@@ -8312,6 +8341,65 @@
           }
         ],
         "summary": "Call Harness",
+        "tags": [
+          "for applications"
+        ]
+      }
+    },
+    "/v1/harnesses/{harness_id}/runs/{run_id}": {
+      "get": {
+        "description": "How a run ended that this same access key started. Any other run is a 404.\n\nSo is one that is still going, or older than the harness keeps its runs. `output` is null unless\nthe harness stores content, which is off by default: then `status` still says how it ended.\n\nLooking up runs has a pace of its own, 60 a minute or that of the key if it is higher. It takes\nnothing from the runs the key may start.",
+        "operationId": "look_up_run_v1_harnesses__harness_id__runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "security": [
+          {
+            "Access key": []
+          }
+        ],
+        "summary": "Look Up Run",
         "tags": [
           "for applications"
         ]

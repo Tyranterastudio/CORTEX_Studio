@@ -5,10 +5,11 @@ import logging
 import uuid
 from collections import Counter
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import Literal
+from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 from sqlalchemy import delete
@@ -142,6 +143,15 @@ class _Waiting:
     decided: asyncio.Future[bool]
 
 
+@runtime_checkable
+class Claim(Protocol):
+    """Held by a call that may be repeated, so that it runs once."""
+
+    def held(self) -> AbstractAsyncContextManager[None]: ...
+
+    async def settle(self, session: AsyncSession, result: ResultEvent) -> None: ...
+
+
 class RunRequest(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
 
@@ -149,6 +159,9 @@ class RunRequest(BaseModel):
     harness_id: uuid.UUID
     user_id: uuid.UUID | None = Field(description="Who asked. None when an application did.")
     access_key_id: uuid.UUID | None = None
+    claim: Claim | None = Field(
+        default=None, description="With one, the run goes on when nobody is listening any more."
+    )
     revision: int
     stage: str | None = None
     config: HarnessConfig
@@ -205,14 +218,17 @@ class Runner:
     def start(
         self, request: RunRequest, gone: Callable[[], Awaitable[bool]]
     ) -> AsyncGenerator[RunEvent]:
-        """Start now, and return the events. The run stops when `gone` says nobody is listening."""
+        """Start now, and return the events. The run stops when `gone` says nobody is listening,
+        unless it has a claim: then the caller may come back for the answer."""
         if self._active[request.workspace_id] >= self._max_concurrent:
             raise TooManyRequests(
                 f"This workspace already has {self._max_concurrent} runs going. Wait for one.",
                 code="too_many_runs",
             )
         events: asyncio.Queue[RunEvent | None] = asyncio.Queue()
-        task = asyncio.create_task(self._run(request, events))
+        claim = request.claim
+        run = self._run(request, events) if claim is None else self._claimed(claim, request, events)
+        task = asyncio.create_task(run)
         self._active[request.workspace_id] += 1
         self._tasks.add(task)
 
@@ -224,7 +240,7 @@ class Runner:
                 logger.error("run crashed", exc_info=error)
 
         task.add_done_callback(finished)
-        return self._events(task, events, gone)
+        return self._events(None if claim else task, events, gone)
 
     def decide(
         self,
@@ -269,7 +285,7 @@ class Runner:
 
     async def _events(
         self,
-        task: asyncio.Task[None],
+        to_stop: asyncio.Task[None] | None,
         events: asyncio.Queue[RunEvent | None],
         gone: Callable[[], Awaitable[bool]],
     ) -> AsyncGenerator[RunEvent]:
@@ -286,7 +302,14 @@ class Runner:
                     return
                 yield event
         finally:
-            task.cancel()
+            if to_stop is not None:
+                to_stop.cancel()
+
+    async def _claimed(
+        self, claim: Claim, request: RunRequest, events: asyncio.Queue[RunEvent | None]
+    ) -> None:
+        async with claim.held():
+            await self._run(request, events)
 
     async def _run(self, request: RunRequest, events: asyncio.Queue[RunEvent | None]) -> None:
         started = datetime.now(UTC)
@@ -353,24 +376,33 @@ class Runner:
             content=_content(request, out),
             started_at=started,
         )
-        result = RunOut.build(run)
+        result = ResultEvent(
+            run=RunOut.build(run),
+            recorded=True,
+            output=out.output,
+            failure_message=(
+                "" if out.output is not None else request.config.reliability.failure_message
+            ),
+        )
         # Stopping the run at this moment must not lose its record.
-        record = asyncio.create_task(self._record(run, request.config.observability.retention_days))
-        self._records.add(record)
-        record.add_done_callback(self._records.discard)
-        recorded = await asyncio.shield(record)
-        events.put_nowait(
-            ResultEvent(
-                run=result,
-                recorded=recorded,
-                output=out.output,
-                failure_message=(
-                    "" if out.output is not None else request.config.reliability.failure_message
-                ),
+        record = asyncio.create_task(
+            self._record(
+                run,
+                request.config.observability.retention_days,
+                partial(request.claim.settle, result=result) if request.claim else None,
             )
         )
+        self._records.add(record)
+        record.add_done_callback(self._records.discard)
+        result.recorded = await asyncio.shield(record)
+        events.put_nowait(result)
 
-    async def _record(self, run: HarnessRun, retention_days: int) -> bool:
+    async def _record(
+        self,
+        run: HarnessRun,
+        retention_days: int,
+        settle: Callable[[AsyncSession], Awaitable[None]] | None = None,
+    ) -> bool:
         expired = datetime.now(UTC) - timedelta(days=retention_days)
         try:
             async with asyncio.timeout(RECORD_SECONDS), self._sessionmaker() as session:
@@ -380,6 +412,8 @@ class Runner:
                         HarnessRun.harness_id == run.harness_id, HarnessRun.started_at < expired
                     )
                 )
+                if settle is not None:
+                    await settle(session)
                 await session.commit()
         except Exception:
             # The answer is still worth returning, but the gap in the history is not hidden.

@@ -20,7 +20,7 @@ from tyrantera.harness.models import Harness
 from tyrantera.harness.releases import ReleaseStage, revision_in
 from tyrantera.harness.runtime.guardrails import screen
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare, run_blockers
-from tyrantera.harness.runtime.runner import RunEvent, Runner, RunRequest
+from tyrantera.harness.runtime.runner import Claim, RunEvent, Runner, RunRequest
 
 STREAM_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
 
@@ -45,10 +45,12 @@ async def launch(
     revision: int | None = None,
     user_id: uuid.UUID | None = None,
     access_key_id: uuid.UUID | None = None,
+    claim: Claim | None = None,
 ) -> AsyncGenerator[RunEvent]:
     """Start what is in the stage, or the revision, or else the latest one.
 
-    Whoever calls has checked that the caller may. The run stops when the request is closed.
+    Whoever calls has checked that the caller may. The run stops when the request is closed,
+    unless there is a claim, which keeps the answer for a repeat of the call.
     """
     if harness.archived_at is not None:
         raise Conflict("This harness is archived. Restore it to run it.", code="archived")
@@ -75,6 +77,7 @@ async def launch(
             harness_id=harness.id,
             user_id=user_id,
             access_key_id=access_key_id,
+            claim=claim,
             revision=number,
             stage=stage,
             config=config,
