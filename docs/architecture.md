@@ -245,6 +245,17 @@ so both get the same checks.
 - What needs a person's approval is declined at once. What a policy escalates waits for a reviewer,
   and a streamed call gets a `waiting` event then.
 
+`sdk/typescript` is a client for this route, for servers on Node 20 or later. It has no dependencies.
+
+- A client holds one key with its harness, as the key does. The stage is no option, since the key decides it.
+- A run that failed throws, because its 200 is easy to take for success. The error holds the whole run.
+- It tries again by itself only after refusals that ran nothing, or when an idempotency key makes a
+  repeat harmless.
+- Node's `fetch` gives up after 5 minutes of silence, before a reviewer has to answer. The client lifts
+  that for its own calls, through the connection settings Node has now, so a proxy stays in use.
+- Its types are compared with `frontend/openapi.json` when it is tested. Events of a stream are not all
+  in that document, so `frontend/e2e/sdk.spec.ts` checks those against the real server.
+
 ## Data
 
 | Table | Holds | Notes |
@@ -334,4 +345,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
   added to a workspace.
 - **Isolation is enforced in application code and foreign keys**, not Postgres row-level security.
 - **A harness belongs directly to a workspace.** Projects inside a workspace are not modelled yet.
+- **The TypeScript client is not published**, and there is none for other languages. Applications install
+  it from a file built in this repository.
+- **The client's longer wait relies on how Node's own `fetch` finds its connections**, which Node does not
+  document. It works on Node 20, 22, 24 and 26. A test fails if a later one changes that.
 - **An access key only runs a harness.** The rest of the API works with a signed-in session only.
