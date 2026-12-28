@@ -6,6 +6,8 @@ import { call, errorMessage, http, type Workspace } from "@/api/client";
 import { meQuery, reviewsQuery, useMe } from "@/api/queries";
 import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/feedback";
+import { Menu } from "@/components/Menu";
+import { plural } from "@/features/harness/lib/modules";
 import { Mark } from "./Mark";
 import { WorkspaceContext, type WorkspaceAccess } from "./workspace";
 
@@ -27,7 +29,8 @@ export function HomeRedirect() {
     <>
       <TopBar workspace={null} />
       <main className="page" id="main">
-        <EmptyState title="You are not in a workspace">Create one from the workspace menu, or ask someone to add you to theirs.</EmptyState>
+        <title>Workspaces · Tyrantera</title>
+        <EmptyState page title="You are not in a workspace">Create one from the workspace menu, or ask someone to add you to theirs.</EmptyState>
       </main>
     </>
   );
@@ -46,7 +49,8 @@ export function WorkspaceRoute() {
       <>
         <TopBar workspace={null} />
         <main className="page" id="main">
-          <EmptyState title="Workspace not found" action={<Link className="button" to="/">Go to your workspace</Link>}>
+          <title>Workspace not found · Tyrantera</title>
+          <EmptyState page title="Workspace not found" action={<Link className="button" to="/">Go to your workspace</Link>}>
             It does not exist, or you are not a member.
           </EmptyState>
         </main>
@@ -74,28 +78,20 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
       window.location.assign("/sign-in");
     },
   });
-  const closeMenu = (event: React.MouseEvent<HTMLDetailsElement>) => {
-    if ((event.target as Element).closest("a, button")) event.currentTarget.removeAttribute("open");
-  };
   return (
     <header className="topbar">
       <a className="skip" href="#main">Skip to content</a>
       <Link to="/" aria-label="Tyrantera home"><Mark /></Link>
-      <details className="menu" onClick={closeMenu}>
-        <summary>
-          <span>{workspace?.name ?? "Choose a workspace"}</span> <ChevronDown size={14} aria-hidden />
-        </summary>
-        <div className="menu-items start">
-          {me.workspaces.map((w) => (
-            <Link key={w.id} to={`/w/${w.id}`} aria-current={w.id === workspace?.id || undefined}>
-              {w.name}
-            </Link>
-          ))}
-          <button type="button" onClick={() => setCreating(true)}>
-            <Plus size={15} aria-hidden /> New workspace
-          </button>
-        </div>
-      </details>
+      <Menu start summary={<><span>{workspace?.name ?? "Choose a workspace"}</span> <ChevronDown size={14} aria-hidden /></>}>
+        {me.workspaces.map((w) => (
+          <Link key={w.id} to={`/w/${w.id}`} aria-current={w.id === workspace?.id || undefined}>
+            {w.name}
+          </Link>
+        ))}
+        <button type="button" onClick={() => setCreating(true)}>
+          <Plus size={15} aria-hidden /> New workspace
+        </button>
+      </Menu>
       {workspace && (
         <nav aria-label="Workspace">
           <NavLink to={`/w/${workspace.id}`} end className={({ isActive }) => (isActive || inHarness ? "active" : "")}>Harnesses</NavLink>
@@ -104,15 +100,12 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
           <NavLink to={`/w/${workspace.id}/settings`}>Settings</NavLink>
         </nav>
       )}
-      <details className="menu user-menu" onClick={closeMenu}>
-        <summary><span>{me.name}</span> <ChevronDown size={14} aria-hidden /></summary>
-        <div className="menu-items">
-          <span className="menu-note">{me.email}</span>
-          <button type="button" onClick={() => signOut.mutate()}>
-            <LogOut size={15} aria-hidden /> Sign out
-          </button>
-        </div>
-      </details>
+      <Menu className="user-menu" summary={<><span>{me.name}</span> <ChevronDown size={14} aria-hidden /></>}>
+        <span className="menu-note">{me.email}</span>
+        <button type="button" onClick={() => signOut.mutate()}>
+          <LogOut size={15} aria-hidden /> Sign out
+        </button>
+      </Menu>
       {creating && <NewWorkspaceDialog onClose={() => setCreating(false)} />}
     </header>
   );
@@ -121,9 +114,12 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
 function ReviewsLink({ workspaceId }: { workspaceId: string }) {
   const waiting = useQuery(reviewsQuery(workspaceId)).data?.length ?? 0;
   return (
-    <NavLink to={`/w/${workspaceId}/reviews`}>
-      Reviews{waiting > 0 && <span className="waiting-count">{waiting}<span className="visually-hidden"> waiting</span></span>}
-    </NavLink>
+    <>
+      <NavLink to={`/w/${workspaceId}/reviews`}>
+        Reviews{waiting > 0 && <span className="waiting-count">{waiting}<span className="visually-hidden"> waiting</span></span>}
+      </NavLink>
+      <span className="visually-hidden" role="status">{waiting > 0 && `${plural(waiting, "run")} to review`}</span>
+    </>
   );
 }
 

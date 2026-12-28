@@ -25,10 +25,10 @@ export function Loading({ rows = 4 }: { rows?: number }) {
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+export function EmptyState({ title, page, children, action }: { title: string; /** It is all there is on the page. */ page?: boolean; children: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty">
-      <h2>{title}</h2>
+      {page ? <h1>{title}</h1> : <h2>{title}</h2>}
       <p>{children}</p>
       {action}
     </div>

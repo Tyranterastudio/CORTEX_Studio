@@ -20,7 +20,8 @@ function RouteError() {
 function NotFound() {
   return (
     <main className="page" id="main">
-      <EmptyState title="Page not found" action={<Link className="button" to="/">Go to your workspace</Link>}>
+      <title>Page not found · Tyrantera</title>
+      <EmptyState page title="Page not found" action={<Link className="button" to="/">Go to your workspace</Link>}>
         Check the address, or start from your harness list.
       </EmptyState>
     </main>
