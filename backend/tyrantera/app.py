@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from starlette.middleware.gzip import GZipMiddleware
 
 from tyrantera.audit.api import router as audit_router
 from tyrantera.core.config import Settings, get_settings
@@ -152,7 +153,9 @@ def _with_keys(
 
 
 def _serve_frontend(app: FastAPI, static_dir: Path) -> None:
-    app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+    # Only these files. They hold no secrets, and runs have to be streamed as they are.
+    assets = GZipMiddleware(StaticFiles(directory=static_dir / "assets"))
+    app.mount("/assets", assets, name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str) -> FileResponse:

@@ -4,8 +4,9 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from tyrantera.core.errors import NotFound
 from tyrantera.harness.domain.config import Evaluation as Bars
@@ -52,12 +53,30 @@ async def find_evaluation(
 
 
 async def results_of(session: AsyncSession, evaluation: Evaluation) -> list[EvaluationResult]:
-    rows = await session.scalars(
+    return list(await session.scalars(_results(evaluation)))
+
+
+async def scores_of(session: AsyncSession, evaluation: Evaluation) -> list[EvaluationResult]:
+    """The results with only what `measure` reads, without the texts, which are most of it."""
+    measured = load_only(
+        EvaluationResult.case_id,
+        EvaluationResult.case_hash,
+        EvaluationResult.status,
+        EvaluationResult.duration_ms,
+        EvaluationResult.input_tokens,
+        EvaluationResult.output_tokens,
+        EvaluationResult.cost_usd,
+        raiseload=True,
+    )
+    return list(await session.scalars(_results(evaluation).options(measured)))
+
+
+def _results(evaluation: Evaluation) -> Select[EvaluationResult]:
+    return (
         select(EvaluationResult)
         .where(EvaluationResult.evaluation_id == evaluation.id)
         .order_by(EvaluationResult.position)
     )
-    return list(rows)
 
 
 def measure(

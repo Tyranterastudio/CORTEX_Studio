@@ -21,7 +21,7 @@ from tyrantera.harness.credentials import require_credentials
 from tyrantera.harness.domain.config import HarnessConfig, load_config
 from tyrantera.harness.domain.evaluation import BarResult
 from tyrantera.harness.domain.validation import Severity, validate
-from tyrantera.harness.evaluation_report import measure, results_of
+from tyrantera.harness.evaluation_report import measure, scores_of
 from tyrantera.harness.models import CaseSet, Evaluation, Harness, Release
 from tyrantera.harness.runtime.evaluator import EvaluationStatus
 from tyrantera.harness.runtime.prepare import run_blockers
@@ -145,8 +145,8 @@ async def _evidence(
         baseline = baselines.get(evaluation.set_id)
         measured = measure(
             config.evaluation,
-            await results_of(session, evaluation),
-            await results_of(session, baseline) if baseline else None,
+            await scores_of(session, evaluation),
+            await scores_of(session, baseline) if baseline else None,
         )
         evidence.append(
             Evidence(
