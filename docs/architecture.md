@@ -56,7 +56,7 @@ database. See [ADR 0006](adr/0006-prompt-fragments.md).
 line. The last event is always the result.
 
 1. The server checks the role and the revision. It refuses a harness with errors, or one that asks
-   for something it cannot do yet (handing a guardrail to someone else), instead of leaving it out.
+   for something it cannot do yet (a schema with `pattern`), instead of leaving it out.
 2. `runtime/guardrails.py` applies the input and context policies to every value and earlier turn.
    If one blocks, no model is called. Policies about meaning are judged next, by the model the
    harness names. See below.
@@ -156,8 +156,14 @@ schema, and a repair attempt then holds it to the schema without tools.
 - **A person** decides when the policy says so. The run waits up to 10 minutes for whoever started
   it, who sees the text and the judge's reason. Declining, or no answer, stops the run. Evaluations
   have nobody to ask, so there it always stops.
+- **A reviewer** decides when the policy escalates: an owner, admin or operator other than whoever
+  started the run. `harness/reviews.py` holds the waiting run and `review_api.py` shows it under
+  Reviews. The answer goes into the audit log first and only then reaches the run, so one that cannot
+  be recorded lets nothing through. If the workspace has nobody else to ask, the run stops at once.
+  A run started with an access key can be answered by any reviewer. Testing one tool refuses what a
+  policy would escalate, so a test is no way round a reviewer.
 
-The judge's reason can quote what it read, so it is shown to that person and never stored. At the
+The judge's reason can quote what it read, so it is shown to whoever decides and never stored. At the
 tool stage, a call's input is judged only for its subject, because the model wrote it. The tool's
 answer is judged for injection too. Testing one tool asks no judge and says which policies it skipped.
 
@@ -236,7 +242,8 @@ so both get the same checks.
   permission to release to its stage.
 - The answer leaves out tool calls, policy decisions and reasoning. They are in the trace, which names
   the key.
-- What needs a person's approval is declined at once.
+- What needs a person's approval is declined at once. What a policy escalates waits for a reviewer,
+  and a streamed call gets a `waiting` event then.
 
 ## Data
 
@@ -297,20 +304,22 @@ Every failure has the same body. `code` is stable; `message` is for people.
 - **A key's pace is counted per server process**, like the limit on concurrent runs, which keys share
   with the people in the workspace.
 - **A call that is repeated runs again.** There is no idempotency key yet.
-- **Approvals wait in the server process**, so a restart loses them along with their run.
+- **Approvals and reviews wait in the server process**, so a restart loses them along with their run.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.
 - **A judge can be wrong or be talked round** by the text it judges. How often depends on the model,
   and has not been measured here. Check it with your own test cases before relying on it.
-- **"Escalate" stops a harness from running.** Only the person who started a run can be asked, since
-  there is no way yet to notify and show it to someone else.
+- **A reviewer is not notified** by email or chat. The Reviews link counts what waits while Tyrantera
+  is open. A waiting run also takes up one of the workspace's concurrent runs.
+- **Whoever made an access key can review the runs it starts**, since the server only knows the key.
 - **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
   The limit on concurrent runs is per process.
 - **A warning near a limit changes nothing about the run.** It is in the trace and the Playground, and
   the usage page counts such runs. Nobody is told in another way.
 - **Checking a response gives up after about two seconds** for a schema whose definitions multiply.
 - **Schemas with `pattern` cannot be run**, because checking one could stall the server.
-- **The model registry is a hand-checked list, not a live lookup**, and covers Anthropic only. Other
-  models are reported as unknown rather than guessed at. Update `CHECKED_ON` when you recheck it.
+- **The model registry is a hand-checked list, not a live lookup**, and covers Anthropic, OpenAI and
+  Google. Other models are reported as unknown rather than guessed at. Update `SOURCES` when you
+  recheck it.
 - **Token counts are estimates** from average characters per token. Exact counts need the provider's
   counting endpoint. A finished run shows the provider's own counts.
 - **Behaviour settings are instructions, not enforcement.** The preview shows the text they become.
@@ -320,4 +329,4 @@ Every failure has the same body. `code` is stable; `message` is for people.
   added to a workspace.
 - **Isolation is enforced in application code and foreign keys**, not Postgres row-level security.
 - **A harness belongs directly to a workspace.** Projects inside a workspace are not modelled yet.
-- **There is no public API credential.** The API works with a signed-in session only.
+- **An access key only runs a harness.** The rest of the API works with a signed-in session only.

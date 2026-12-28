@@ -1,9 +1,9 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronDown, LogOut, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { call, errorMessage, http, type Workspace } from "@/api/client";
-import { meQuery, useMe } from "@/api/queries";
+import { meQuery, reviewsQuery, useMe } from "@/api/queries";
 import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/feedback";
 import { Mark } from "./Mark";
@@ -100,6 +100,7 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
         <nav aria-label="Workspace">
           <NavLink to={`/w/${workspace.id}`} end className={({ isActive }) => (isActive || inHarness ? "active" : "")}>Harnesses</NavLink>
           <NavLink to={`/w/${workspace.id}/fragments`}>Fragments</NavLink>
+          {workspace.permissions.includes("run:review") && <ReviewsLink workspaceId={workspace.id} />}
           <NavLink to={`/w/${workspace.id}/settings`}>Settings</NavLink>
         </nav>
       )}
@@ -114,6 +115,15 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
       </details>
       {creating && <NewWorkspaceDialog onClose={() => setCreating(false)} />}
     </header>
+  );
+}
+
+function ReviewsLink({ workspaceId }: { workspaceId: string }) {
+  const waiting = useQuery(reviewsQuery(workspaceId)).data?.length ?? 0;
+  return (
+    <NavLink to={`/w/${workspaceId}/reviews`}>
+      Reviews{waiting > 0 && <span className="waiting-count">{waiting}<span className="visually-hidden"> waiting</span></span>}
+    </NavLink>
   );
 }
 

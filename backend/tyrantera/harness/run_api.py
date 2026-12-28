@@ -184,15 +184,23 @@ async def test_tool(
             not_judged=skipped,
             text=checked.text,
         )
-    if blocking := [d for d in checked.decisions if d.decision == "blocked"]:
-        event = ToolEvent(tool=name, status="refused", detail=blocking[0].detail)
+    # A test is not a way round a reviewer.
+    stops = ("blocked", "escalated")
+    if blocking := [d for d in checked.decisions if d.decision in stops]:
+        event = ToolEvent(tool=name, status="refused", detail=_refusal(blocking[0]))
         return ToolTestOut(event=event, decisions=checked.decisions, not_judged=skipped, text="")
     answer = await toolbox.use(checked, uuid.uuid4(), approved=True)
     decisions = [*checked.decisions, *answer.decisions]
-    held = any(d.decision == "blocked" for d in answer.decisions)
+    held = any(d.decision in stops for d in answer.decisions)
     return ToolTestOut(
         event=answer.event,
         decisions=decisions,
         not_judged=skipped,
         text="" if held else answer.text,
     )
+
+
+def _refusal(decision: PolicyEvent) -> str:
+    if decision.decision == "blocked":
+        return decision.detail
+    return f"{decision.detail} In a run, a reviewer would decide."

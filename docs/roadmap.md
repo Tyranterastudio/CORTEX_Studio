@@ -38,14 +38,12 @@ Models call HTTP tools, with input checks, approvals, protection of private netw
 API keys.
 Harnesses run on local Ollama models, on Claude, OpenAI, Gemini and Azure models with a stored key, and
 on any server that speaks OpenAI's Chat Completions. All get routing, streaming, retries, fallback, repair of invalid
-output, guardrails decided by code, by a model that judges or by the person running it, time, step and cost limits, warnings near them, cancellation and a history of runs without their content.
+output, guardrails decided by code, by a model that judges, by the person running it or by a reviewer, prompt caching for Claude, time, step and cost limits, warnings near them, cancellation and a history of runs without their content.
 
 ## Phase 3, next
 
-1. **Prompt caching** for Claude, which makes long conversations and tool use cheaper.
-2. **A first run on each hosted provider's real API**, once someone has a key for it.
-3. **Escalation** of what a guardrail finds to someone other than the person running it.
-4. **A queue** for runs that must survive a restart. Needs a decision on which one.
+1. **A first run on each hosted provider's real API**, once someone has a key for it.
+2. **A queue** for runs that must survive a restart. Needs a decision on which one.
 
 ## Phase 5, done so far
 

@@ -44,6 +44,16 @@ const ABOUT: Record<Question["stage"], string> = {
 export function PolicyApproval({ question, runId }: { question: Question; runId: string | null }) {
   const [decided, setDecided] = useState(false);
   if (decided) return null;
+  if (question.escalated) {
+    return (
+      <section className="tool-call" aria-label={`Review of ${question.policy}`}>
+        <p className="visually-hidden" role="alert">This run is waiting for a reviewer.</p>
+        <h3>Waiting for a reviewer</h3>
+        <p><code>{question.policy}</code> stopped here. {question.detail}</p>
+        <p className="hint">Another owner, admin or operator can answer under Reviews. The run stops after 10 minutes without an answer.</p>
+      </section>
+    );
+  }
   return (
     <Approval id={question.approval_id} runId={runId} label={`Decide on ${question.policy}`} alert="A policy is waiting for your decision." title={<>Let {ABOUT[question.stage]} through?</>} onDecided={() => setDecided(true)}>
       <p><code>{question.policy}</code> stopped here. {question.detail}</p>

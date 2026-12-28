@@ -61,6 +61,15 @@ export const credentialsQuery = (workspaceId: string) =>
     staleTime: 0,
   });
 
+/** Runs waiting for this person to review them. They wait for minutes, so this keeps looking. */
+export const reviewsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: ["reviews", workspaceId, "list"],
+    queryFn: () => call(http.GET("/v1/workspaces/{workspace_id}/reviews", { params: { path: { workspace_id: workspaceId } } })),
+    staleTime: 0,
+    refetchInterval: 5_000,
+  });
+
 /** Prompt text the workspace's harnesses share, each at its latest revision. */
 export const fragmentsQuery = (workspaceId: string) =>
   queryOptions({

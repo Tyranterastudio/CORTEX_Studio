@@ -7,6 +7,7 @@ import { EvaluationsPage } from "./features/harness/evaluations/EvaluationsPage"
 import { HarnessListPage } from "./features/harness/list/HarnessListPage";
 import { PlaygroundPage } from "./features/harness/playground/PlaygroundPage";
 import { RevisionsPage } from "./features/harness/revisions/RevisionsPage";
+import { ReviewsPage } from "./features/reviews/ReviewsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { TracesPage } from "./features/harness/traces/TracesPage";
 import { HomeRedirect, RequireUser, WorkspaceRoute } from "./features/shell/AppShell";
@@ -42,6 +43,7 @@ export const router = createBrowserRouter([
             element: <WorkspaceRoute />,
             children: [
               { index: true, element: <HarnessListPage /> },
+              { path: "reviews", element: <ReviewsPage /> },
               { path: "settings", element: <SettingsPage /> },
               {
                 path: "fragments/:name?",

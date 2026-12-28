@@ -10,7 +10,7 @@ const STAGES: Record<Run["status"], string> = {
   routing: "Model chosen",
   running: "Model called",
   tool_pending: "Tool asked for",
-  waiting_for_approval: "Waiting for you",
+  waiting_for_approval: "Waiting for a person",
   validating_output: "Response checked",
   completed: "Completed",
   failed: "Failed",
@@ -25,6 +25,7 @@ const DECISIONS = {
   warned: "gave a warning",
   logged: "made a note",
   held: "needs a person",
+  escalated: "needs a reviewer",
   approved: "was let through",
   declined: "was not let through",
 };

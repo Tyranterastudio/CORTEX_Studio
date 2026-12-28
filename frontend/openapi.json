@@ -187,6 +187,11 @@
             "title": "Detail",
             "type": "string"
           },
+          "escalated": {
+            "description": "A reviewer decides, not whoever runs the harness.",
+            "title": "Escalated",
+            "type": "boolean"
+          },
           "policy": {
             "title": "Policy",
             "type": "string"
@@ -213,6 +218,7 @@
         },
         "required": [
           "approval_id",
+          "escalated",
           "policy",
           "stage",
           "detail",
@@ -4779,6 +4785,7 @@
           "harness:read",
           "harness:write",
           "harness:run",
+          "run:review",
           "evaluation:write",
           "release:staging",
           "release:production",
@@ -4817,6 +4824,7 @@
               "warned",
               "logged",
               "held",
+              "escalated",
               "approved",
               "declined"
             ],
@@ -5595,6 +5603,105 @@
         ],
         "title": "RetryableError",
         "type": "string"
+      },
+      "ReviewContent": {
+        "description": "What it is about, which is stored nowhere.",
+        "properties": {
+          "reason": {
+            "description": "Why the model that judged decided this. Empty if none did.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "reason"
+        ],
+        "title": "ReviewContent",
+        "type": "object"
+      },
+      "ReviewOut": {
+        "properties": {
+          "by_application": {
+            "title": "By Application",
+            "type": "boolean"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "harness_id": {
+            "format": "uuid",
+            "title": "Harness Id",
+            "type": "string"
+          },
+          "harness_name": {
+            "title": "Harness Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "policy_stage": {
+            "$ref": "#/components/schemas/GuardrailStage"
+          },
+          "release_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Stage"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seconds_left": {
+            "description": "The run stops when nobody answers by then.",
+            "title": "Seconds Left",
+            "type": "integer"
+          },
+          "started_by": {
+            "description": "A person's name, or the access key an application used.",
+            "title": "Started By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "harness_id",
+          "harness_name",
+          "revision",
+          "release_stage",
+          "started_by",
+          "by_application",
+          "policy",
+          "policy_stage",
+          "detail",
+          "seconds_left"
+        ],
+        "title": "ReviewOut",
+        "type": "object"
       },
       "RevisionOut": {
         "properties": {
@@ -8152,7 +8259,7 @@
     },
     "/v1/harnesses/{harness_id}/runs": {
       "post": {
-        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, and last `result`. Its `run` is what you get without `stream`.",
+        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined. What a policy escalates\nwaits up to 10 minutes for a reviewer, so allow for that in your timeout.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its\n`run` is what you get without `stream`.",
         "operationId": "call_harness_v1_harnesses__harness_id__runs_post",
         "parameters": [
           {
@@ -12484,6 +12591,210 @@
         "summary": "Change Role",
         "tags": [
           "workspaces"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/reviews": {
+      "get": {
+        "description": "Runs waiting for a reviewer, oldest first. Leaves out runs that you started yourself.",
+        "operationId": "list_reviews_v1_workspaces__workspace_id__reviews_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewOut"
+                  },
+                  "title": "Response List Reviews V1 Workspaces  Workspace Id  Reviews Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Reviews",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/reviews/{review_id}": {
+      "get": {
+        "operationId": "get_review_content_v1_workspaces__workspace_id__reviews__review_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewContent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Get Review Content",
+        "tags": [
+          "reviews"
+        ]
+      },
+      "post": {
+        "description": "Let the run go on, or stop it. The first answer counts, and the audit log keeps it.",
+        "operationId": "answer_review_v1_workspaces__workspace_id__reviews__review_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Answer Review",
+        "tags": [
+          "reviews"
         ]
       }
     },

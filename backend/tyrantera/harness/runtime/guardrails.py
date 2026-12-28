@@ -18,7 +18,15 @@ from tyrantera.harness.runtime.detect import Detector, citations, detectors, fin
 from tyrantera.harness.runtime.prepare import Turn
 
 Decision = Literal[
-    "passed", "blocked", "redacted", "warned", "logged", "held", "approved", "declined"
+    "passed",
+    "blocked",
+    "redacted",
+    "warned",
+    "logged",
+    "held",
+    "escalated",
+    "approved",
+    "declined",
 ]
 
 _WHERE = {
@@ -33,6 +41,7 @@ _DECISIONS: dict[str, Decision] = {
     "warn": "warned",
     "log": "logged",
     "require_approval": "held",
+    "escalate": "escalated",
 }
 _JUDGED = {
     "prompt_injection": "attempt to steer the model",
@@ -80,7 +89,7 @@ def withholds_output(config: HarnessConfig) -> bool:
     return any(
         p.enabled
         and p.stage == "output"
-        and p.enforcement in ("block", "redact", "require_approval")
+        and p.enforcement in ("block", "redact", "require_approval", "escalate")
         for p in config.guardrails.policies
     )
 

@@ -133,18 +133,6 @@ def _blockers(config: HarnessConfig, scoring: str | None) -> Iterator[Issue]:
                     "pattern_not_checked",
                     f"“{tool.name}” cannot be checked against “pattern” yet. Remove it.",
                 )
-    for index, policy in enumerate(config.guardrails.policies):
-        if not policy.enabled:
-            continue
-        path = f"guardrails.policies[{index}]"
-        if policy.enforcement == "escalate":
-            yield blocker(
-                Module.guardrails,
-                f"{path}.enforcement",
-                "enforcement_not_available",
-                f"“{policy.id}” hands over to someone else, which cannot happen yet. "
-                "“Ask a person” asks whoever started the run.",
-            )
     if config.output.format == "json" and _has_pattern(config.output.json_schema):
         # Python's regular expressions cannot be interrupted, so a bad one would stall the server.
         yield blocker(

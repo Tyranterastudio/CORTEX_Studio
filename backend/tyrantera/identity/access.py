@@ -23,6 +23,7 @@ class Permission(StrEnum):
     harness_read = "harness:read"
     harness_write = "harness:write"
     harness_run = "harness:run"
+    run_review = "run:review"
     evaluation_write = "evaluation:write"
     release_staging = "release:staging"
     release_production = "release:production"
@@ -43,7 +44,8 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.developer: _RUN
     | {Permission.harness_write, Permission.evaluation_write, Permission.release_staging},
     Role.evaluator: _RUN | {Permission.evaluation_write},
-    Role.operator: _RUN | {Permission.release_staging, Permission.release_production},
+    Role.operator: _RUN
+    | {Permission.run_review, Permission.release_staging, Permission.release_production},
     Role.viewer: _READ,
 }
 

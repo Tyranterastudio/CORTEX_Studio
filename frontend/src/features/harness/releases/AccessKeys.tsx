@@ -83,7 +83,7 @@ function Example() {
       </div>
       <pre tabIndex={0} aria-label="Example request">{text}</pre>
       <p className="hint">
-        Put the key in <code>TYRANTERA_KEY</code> on your server, never in a web page or an app that people install. Nobody is there to approve anything, so tool calls that need approval are declined.
+        Put the key in <code>TYRANTERA_KEY</code> on your server, never in a web page or an app that people install. Nobody is there to approve anything, so tool calls that need approval are declined. A policy that escalates waits up to 10 minutes for a reviewer.
       </p>
     </div>
   );

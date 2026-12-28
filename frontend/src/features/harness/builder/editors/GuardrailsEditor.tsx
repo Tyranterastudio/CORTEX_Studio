@@ -19,7 +19,7 @@ const ENFORCEMENTS: [Policy["enforcement"], string][] = [
   ["redact", "Redact it"],
   ["warn", "Warn and continue"],
   ["require_approval", "Ask a person"],
-  ["escalate", "Escalate"],
+  ["escalate", "Escalate to a reviewer"],
   ["log", "Only log it"],
 ];
 
@@ -134,6 +134,7 @@ export function GuardrailsEditor() {
                 <p className="hint policy-reach">
                   {REACH[policy.kind]}
                   {policy.enforcement === "require_approval" && " The run then waits up to 10 minutes for whoever started it. In an evaluation nobody can answer, so the case is stopped."}
+                  {policy.enforcement === "escalate" && " The run then waits up to 10 minutes for another owner, admin or operator to answer under Reviews. This also works for runs from your applications. In an evaluation nobody can answer, so the case is stopped."}
                 </p>
                 <PolicySettings path={`${path}.settings`} policy={policy} onChange={(settings) => change({ settings: { ...policy.settings, ...settings } })} />
                 <CheckField path={`${path}.enabled`} label="Turned on" value={policy.enabled} onChange={(enabled) => change({ enabled })} />
