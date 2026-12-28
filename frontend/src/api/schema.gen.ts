@@ -743,6 +743,25 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * ApiLimits
+         * @description What a provider's API takes at all. One of its models may take less.
+         */
+        ApiLimits: {
+            /**
+             * Efforts
+             * @default [
+             *       "low",
+             *       "medium",
+             *       "high",
+             *       "xhigh",
+             *       "max"
+             *     ]
+             */
+            efforts: ("low" | "medium" | "high" | "xhigh" | "max")[];
+            /** Parameters */
+            parameters: ("max_output_tokens" | "temperature" | "top_p" | "stop" | "seed" | "frequency_penalty" | "presence_penalty" | "reasoning_effort")[];
+        };
+        /**
          * ApprovalEvent
          * @description A policy waits for a person. Shown to whoever runs the harness and not stored.
          */
@@ -1025,7 +1044,7 @@ export interface components {
              * Checks
              * @default []
              */
-            checks: (components["schemas"]["TextCheck"] | components["schemas"]["FieldCheck"] | components["schemas"]["ToolCheck"] | components["schemas"]["ModelCheck"] | components["schemas"]["TimeCheck"])[];
+            checks: (components["schemas"]["TextCheck"] | components["schemas"]["FieldCheck"] | components["schemas"]["ToolCheck"] | components["schemas"]["ModelCheck"] | components["schemas"]["TimeCheck"] | components["schemas"]["JudgedCheck"])[];
             /**
              * Expect
              * @description `blocked` passes only when a guardrail stops the run.
@@ -1055,7 +1074,7 @@ export interface components {
              * Checks
              * @default []
              */
-            checks: (components["schemas"]["TextCheck"] | components["schemas"]["FieldCheck"] | components["schemas"]["ToolCheck"] | components["schemas"]["ModelCheck"] | components["schemas"]["TimeCheck"])[];
+            checks: (components["schemas"]["TextCheck"] | components["schemas"]["FieldCheck"] | components["schemas"]["ToolCheck"] | components["schemas"]["ModelCheck"] | components["schemas"]["TimeCheck"] | components["schemas"]["JudgedCheck"])[];
             /**
              * Created At
              * Format: date-time
@@ -1114,6 +1133,8 @@ export interface components {
         CheckResult: {
             /** Detail */
             detail: string;
+            /** @description Set when a model judged this. Null when code decided. */
+            judgement?: components["schemas"]["Judgement"] | null;
             /** Kind */
             kind: string;
             /** Passed */
@@ -1294,17 +1315,19 @@ export interface components {
         /** CredentialList */
         CredentialList: {
             /**
-             * Anthropic Origin
-             * @description The server a key for Claude models is for. Null when they are turned off.
-             */
-            anthropic_origin: string | null;
-            /**
              * Can Store
              * @description Whether this server has a key to encrypt with.
              */
             can_store: boolean;
             /** Items */
             items: components["schemas"]["CredentialOut"][];
+            /**
+             * Model Origins
+             * @description The server that each provider's keys are for. Without those that are turned off, and those whose address is part of a harness.
+             */
+            model_origins: {
+                [key: string]: string;
+            };
         };
         /** CredentialOut */
         CredentialOut: {
@@ -1363,6 +1386,11 @@ export interface components {
         };
         /** Evaluation */
         "Evaluation-Input": {
+            /**
+             * Judge
+             * @description The model that scores answers for the `judged` checks of test cases, by its id under `models.bindings`.
+             */
+            judge?: string | null;
             /** Max P95 Latency Ms */
             max_p95_latency_ms?: number | null;
             /** Max Regressions */
@@ -1372,6 +1400,11 @@ export interface components {
         };
         /** Evaluation */
         "Evaluation-Output": {
+            /**
+             * Judge
+             * @description The model that scores answers for the `judged` checks of test cases, by its id under `models.bindings`.
+             */
+            judge: string | null;
             /** Max P95 Latency Ms */
             max_p95_latency_ms: number | null;
             /** Max Regressions */
@@ -1905,6 +1938,54 @@ export interface components {
             severity: components["schemas"]["Severity"];
         };
         JsonValue: unknown;
+        /** JudgedCheck */
+        JudgedCheck: {
+            /**
+             * Criterion
+             * @description What has to be true of the response, in plain words. A model judges it.
+             */
+            criterion: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "judged";
+        };
+        /**
+         * Judgement
+         * @description What a model thought of a response. An opinion that can be wrong, not a measurement.
+         */
+        Judgement: {
+            /**
+             * Cost Usd
+             * @description Estimated from list prices.
+             */
+            cost_usd: number | null;
+            /**
+             * Holds
+             * @description Null when the model gave no verdict.
+             */
+            holds: boolean | null;
+            /**
+             * Input Tokens
+             * @description Not part of what the case itself used.
+             */
+            input_tokens: number | null;
+            /** Model */
+            model: string;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /**
+             * Problem
+             * @description Why there is no verdict. Empty when there is one.
+             */
+            problem: string;
+            /**
+             * Reason
+             * @description The model's own words. Forgotten together with the response.
+             */
+            reason: string | null;
+        };
         /**
          * Lifecycle
          * @enum {string}
@@ -2055,6 +2136,11 @@ export interface components {
         /** ModelBinding */
         "ModelBinding-Input": {
             /**
+             * Base Url
+             * @description Where to call it, up to and including `/v1`. Only for `azure`, `openai_compatible` and `self_hosted`, which have no address of their own.
+             */
+            base_url?: string | null;
+            /**
              * Credential
              * @description The stored API key to call it with. Not for local models.
              */
@@ -2071,6 +2157,11 @@ export interface components {
         };
         /** ModelBinding */
         "ModelBinding-Output": {
+            /**
+             * Base Url
+             * @description Where to call it, up to and including `/v1`. Only for `azure`, `openai_compatible` and `self_hosted`, which have no address of their own.
+             */
+            base_url: string | null;
             /**
              * Credential
              * @description The stored API key to call it with. Not for local models.
@@ -2148,6 +2239,13 @@ export interface components {
         };
         /** ModelRegistry */
         ModelRegistry: {
+            /**
+             * Apis
+             * @description What each provider's API takes, for models that are not listed.
+             */
+            apis: {
+                [key: string]: components["schemas"]["ApiLimits"];
+            };
             /**
              * Checked On
              * Format: date
@@ -2449,7 +2547,7 @@ export interface components {
          * @description Adapter families a binding can name. `runtime/prepare.py` lists those that can run.
          * @enum {string}
          */
-        Provider: "anthropic" | "openai_compatible" | "google_gemini" | "azure" | "self_hosted" | "ollama";
+        Provider: "anthropic" | "openai" | "openai_compatible" | "google_gemini" | "azure" | "self_hosted" | "ollama";
         /** RegisterIn */
         RegisterIn: {
             /**

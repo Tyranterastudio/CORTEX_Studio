@@ -14,6 +14,7 @@ test("create, configure, save, reload, compare and restore a harness", async ({ 
 
   await openModule(page, "Models and routing");
   await page.getByRole("button", { name: "Add model" }).click();
+  await page.getByLabel("Provider").selectOption("anthropic");
   await page.getByLabel("Model ID").fill("claude-opus-5-6");
   await expect(inspector(page)).toContainText("Configuration is complete");
 

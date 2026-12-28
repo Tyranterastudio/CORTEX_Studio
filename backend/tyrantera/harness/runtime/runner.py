@@ -116,7 +116,7 @@ class RunContent(BaseModel):
 
 
 APPROVAL_SECONDS = 600
-Claude = Callable[[Keys], Provider]
+WithKeys = Callable[[Keys], Provider]
 
 
 @dataclass(frozen=True)
@@ -150,12 +150,12 @@ class Runner:
         tools: HttpTools,
         vault: Vault | None,
         max_concurrent: int,
-        claude: Claude | None = None,
+        with_keys: Mapping[ProviderName, WithKeys] | None = None,
     ) -> None:
-        """`providers` serve every workspace. `claude` makes one with a workspace's own keys."""
+        """`providers` serve every workspace. `with_keys` make one with a workspace's own keys."""
         self._sessionmaker = sessionmaker
         self.providers = providers
-        self.claude = claude
+        self.with_keys = with_keys or {}
         self.tools = tools
         self._vault = vault
         self._waiting: dict[uuid.UUID, _Waiting] = {}
@@ -171,10 +171,8 @@ class Runner:
         return Toolbox(config, self.tools, self._keys(workspace_id))
 
     def providers_for(self, workspace_id: uuid.UUID) -> Mapping[ProviderName, Provider]:
-        if self.claude is None:
-            return self.providers
-        claude = self.claude(self._keys(workspace_id))
-        return {**self.providers, ProviderName.anthropic: claude}
+        keys = self._keys(workspace_id)
+        return {**self.providers, **{name: make(keys) for name, make in self.with_keys.items()}}
 
     def start(
         self, request: RunRequest, gone: Callable[[], Awaitable[bool]]

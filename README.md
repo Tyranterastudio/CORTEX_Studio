@@ -5,9 +5,11 @@ where you engineer the control layer around a model: what it sees, how it behave
 what happens when it fails, and how you know it works.
 
 **Status: Phases 2 to 4 of 8, in progress.** You can create, configure, validate, version and compare
-harnesses, with workspaces, roles and an audit log, and run them in the Playground on Claude models
-or on models installed in [Ollama](https://ollama.com). Guardrails that look for
-specific text are enforced, and models can call HTTP tools. Other providers do not run yet. See the [roadmap](docs/roadmap.md).
+harnesses, with workspaces, roles and an audit log, and run them in the Playground on models
+installed in [Ollama](https://ollama.com), on Claude, OpenAI, Gemini and Azure models, or on any
+server that speaks OpenAI's Chat Completions API. Guardrails are enforced on
+the server, by code, by a model that judges or by a person, and models can call HTTP tools. The hosted
+providers are tested against stand-ins only, not yet with real keys. See the [roadmap](docs/roadmap.md).
 
 ## Run it
 
@@ -70,6 +72,19 @@ every test case, so it costs as much as all of them together.
 
 Thinking uses output tokens too. If a run ends before its answer, raise the output limit.
 
+## Run a harness on another provider
+
+OpenAI, Google Gemini and Azure work the same way: store a key for them under **Settings**, then choose
+the provider, a model and the key in the Builder. For Azure, also give your resource's address, such as
+`https://your-resource.openai.azure.com`, and use the deployment's name as the model.
+
+For any other server that speaks OpenAI's Chat Completions, such as vLLM, LM Studio, llama.cpp or a
+gateway, choose **OpenAI-compatible** or **Self-hosted** and give its base URL. The key is optional. An
+address on your own machine or network has to be allowed first, for example with
+`TYR_MODEL_PRIVATE_HOSTS=["127.0.0.1:1234"]` in `backend/.env`.
+
+Their prices are not in the model registry yet, so runs show no cost and a cost limit cannot stop them.
+
 ## Let a model use a tool
 
 Under **Tools**, give a tool a name, a description, its inputs and an HTTP address, then save. The
@@ -110,6 +125,12 @@ save a run from the Playground as one, or import a JSONL file with one case per 
 **Evaluate** runs every case against the saved revision, on the server, one at a time. The report
 compares it with an earlier evaluation and with the release bars set in the Builder. Tools that need
 no approval are really called; calls that need one are declined.
+
+For what no text match can catch, such as tone or whether an answer is complete, use a check of the
+kind **A model judges that**, with a statement like "It apologises and says what happens next". Choose
+the model in the Builder, under **Evaluation**. Any model of the harness will do, including one in
+Ollama. The report shows its reason. It is an opinion and can be wrong, above all from a small model,
+so read some of them before you trust the pass rate.
 
 ## Look back at runs
 
@@ -160,8 +181,11 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_MAX_REQUEST_BYTES` | `1000000` | Largest request accepted |
 | `TYR_OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama is; empty turns it off |
 | `TYR_ANTHROPIC_URL` | `https://api.anthropic.com` | Where Claude models are called; empty turns them off |
+| `TYR_OPENAI_URL` | `https://api.openai.com/v1` | Where OpenAI models are called; empty turns them off |
+| `TYR_GEMINI_URL` | `https://generativelanguage.googleapis.com` | Where Gemini models are called; empty turns them off |
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
 | `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools may call |
+| `TYR_MODEL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that a harness may name as a model server |
 | `TYR_SECRET_KEY` | unset | Encrypts stored API keys; without it none can be stored |
 | `TYR_OLD_SECRET_KEYS` | `[]` | JSON list of earlier keys, while you replace one |
 | `TYR_STATIC_DIR` | unset | Built frontend to serve; set in the Docker image |

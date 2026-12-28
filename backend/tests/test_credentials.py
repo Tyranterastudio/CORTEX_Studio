@@ -16,7 +16,7 @@ from tyrantera.harness.rekey import rekey
 
 __all__ = ["ollama", "server"]
 
-SECRET = 'sk-live-"4f9a\\8c21'
+SECRET = 'sk-live-"zq7w\\8c21'
 
 
 async def store(api: Api, origin: str, **extra):
@@ -70,7 +70,7 @@ async def test_a_tool_sends_the_key_and_nobody_sees_it(
         caplog.text, await everything_stored(app),
     ]  # fmt: skip
     for place in seen:
-        assert "4f9a" not in place
+        assert "zq7w" not in place
 
 
 async def test_a_custom_header_and_replacing_a_key(

@@ -16,6 +16,7 @@ from tyrantera.harness.domain.config import (
     HarnessConfig,
     JsonObject,
     Module,
+    Provider,
     Text,
     load_config,
 )
@@ -121,6 +122,9 @@ class ModelRegistry(BaseModel):
     checked_on: date = Field(description="When these facts were last compared with the source.")
     source: str
     models: list[registry.ModelSpec]
+    apis: dict[Provider, registry.ApiLimits] = Field(
+        description="What each provider's API takes, for models that are not listed."
+    )
 
 
 class HarnessSummary(BaseModel):
@@ -239,7 +243,10 @@ async def preview_context(body: ContextPreviewIn, _: CurrentUser) -> AssembledCo
 async def list_models(_: CurrentUser) -> ModelRegistry:
     """Models whose limits, parameters and list prices are known."""
     return ModelRegistry(
-        checked_on=registry.CHECKED_ON, source=registry.SOURCE, models=list(registry.MODELS)
+        checked_on=registry.CHECKED_ON,
+        source=registry.SOURCE,
+        models=list(registry.MODELS),
+        apis=registry.API_LIMITS,
     )
 
 

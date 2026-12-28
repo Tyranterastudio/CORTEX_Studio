@@ -9,6 +9,9 @@ from pydantic import JsonValue
 
 from tyrantera.harness.domain.config import JsonObject, ModelBinding, RetryableError
 
+# Some providers want a conversation to start with its user, and trimming can take that turn away.
+MISSING_START = "[The start of this conversation was left out.]"
+
 
 class FailureKind(StrEnum):
     # The first four are the errors a harness can choose to retry.

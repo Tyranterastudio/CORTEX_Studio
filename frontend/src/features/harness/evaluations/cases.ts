@@ -8,6 +8,7 @@ export const CHECKS: Record<CheckKind, { label: string; field: string; answerOnl
   not_contains: { label: "Response does not contain", field: "Text", answerOnly: true },
   equals: { label: "Response is exactly", field: "Text", answerOnly: true },
   field_equals: { label: "JSON field is", field: "Value", answerOnly: true },
+  judged: { label: "A model judges that", field: "Statement", answerOnly: true },
   tool_used: { label: "Tool was used", field: "Tool", answerOnly: false },
   tool_not_used: { label: "Tool was not used", field: "Tool", answerOnly: false },
   model_used: { label: "Model that answered", field: "Model", answerOnly: false },
@@ -34,6 +35,8 @@ export function draftOf(check: Check): CheckDraft {
       return { ...draft, value: check.model };
     case "max_duration":
       return { ...draft, value: String(check.ms) };
+    case "judged":
+      return { ...draft, value: check.criterion };
     default:
       return { ...draft, value: check.text };
   }
@@ -54,6 +57,8 @@ export function checkOf({ kind, path, value }: CheckDraft): Check | string {
       const ms = Number(value);
       return Number.isInteger(ms) && ms > 0 ? { kind, ms } : "This has to be a whole number of milliseconds.";
     }
+    case "judged":
+      return { kind, criterion: value.trim() };
     default:
       return { kind, text: value };
   }

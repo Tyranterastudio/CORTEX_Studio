@@ -28,6 +28,7 @@ from tyrantera.harness.domain.config import (
     ModelBinding,
 )
 from tyrantera.harness.domain.config import Provider as ProviderName
+from tyrantera.harness.domain.evaluation import Judgement
 from tyrantera.harness.runtime import judge
 from tyrantera.harness.runtime.guardrails import (
     PolicyEvent,
@@ -202,6 +203,9 @@ class Outcome:
     steps: list[Step] = field(default_factory=list)
 
 
+_NO_VERDICT = "Its answer was not a verdict."
+
+
 class _Stop(Exception):
     def __init__(self, code: str, message: str) -> None:
         self.code = code
@@ -356,28 +360,66 @@ class Engine:
 
     async def _judge(self, policy: Guardrail, data: JsonValue) -> tuple[PolicyEvent, str]:
         """One judgement. When there is none to be had, the policy counts as broken."""
-        chosen = self._config.guardrails.judge
-        binding = next(b for b in self._config.models.bindings if b.id == chosen)
-        messages = judge.ask(policy, data)
-        talk = _Talk(messages, math.ceil(sum(len(m.text) for m in messages) / self._per_token))
-        problem = "Its answer was not a verdict."
-        if talk.estimated > self._config.limits.max_input_tokens:
-            return judged(policy, binding.model, None, "The text is over the input limit."), ""
-        try:
-            provider = self._provider(binding)
-            held = provider.holds_to(judge.VERDICT, with_tools=False)
-            if not held:
-                talk = talk.told(_schema_instruction(judge.VERDICT), self._per_token)
-            reply = await self._call(
-                binding, talk, (), judge.VERDICT if held else None, judging=policy.id
-            )
-        except ProviderError as error:
-            verdict, problem = None, error.message
-        else:
-            verdict = judge.read(reply.text)
+        binding = self._binding(self._config.guardrails.judge)
+        text, problem = await self._opinion(
+            binding, judge.ask(policy, data), judge.VERDICT, f"“{policy.id}”"
+        )
+        verdict = judge.read(text) if text is not None else None
         if verdict is None:
-            return judged(policy, binding.model, None, problem), ""
+            return judged(policy, binding.model, None, problem or _NO_VERDICT), ""
         return judged(policy, binding.model, verdict.breaks), verdict.reason
+
+    async def assess(self, criterion: str, data: JsonValue) -> Judgement:
+        """Have the harness's scoring model judge an answer, within the limits of one run.
+
+        For an engine that runs nothing else, so that scoring never counts as part of the run.
+        """
+        binding = self._binding(self._config.evaluation.judge)
+        verdict = None
+        try:
+            async with self._deadline:
+                text, problem = await self._opinion(
+                    binding, judge.assess(criterion, data), judge.ASSESSMENT, "the answer"
+                )
+            if text is not None:
+                verdict = judge.read_assessment(text)
+                problem = "" if verdict else _NO_VERDICT
+        except _Stop as stop:
+            problem = stop.message
+        except TimeoutError:
+            problem = f"It took over {self._config.limits.max_wall_clock_seconds:g} seconds."
+        return self.assessment(verdict, problem)
+
+    def assessment(self, verdict: tuple[bool, str] | None, problem: str) -> Judgement:
+        """The verdict, with what it took to get it."""
+        return Judgement(
+            model=self._binding(self._config.evaluation.judge).model,
+            holds=verdict[0] if verdict else None,
+            reason=verdict[1] if verdict else None,
+            problem=problem,
+            input_tokens=self.outcome.input_tokens,
+            output_tokens=self.outcome.output_tokens,
+            cost_usd=self.outcome.cost_usd,
+        )
+
+    def _binding(self, chosen: str | None) -> ModelBinding:
+        return next(b for b in self._config.models.bindings if b.id == chosen)
+
+    async def _opinion(
+        self, binding: ModelBinding, messages: list[Message], schema: JsonObject, about: str
+    ) -> tuple[str | None, str]:
+        """What a model that judges wrote, or None and why there is nothing."""
+        talk = _Talk(messages, math.ceil(sum(len(m.text) for m in messages) / self._per_token))
+        if talk.estimated > self._config.limits.max_input_tokens:
+            return None, "The text is over the input limit."
+        try:
+            held = self._provider(binding).holds_to(schema, with_tools=False)
+            if not held:
+                talk = talk.told(_schema_instruction(schema), self._per_token)
+            reply = await self._call(binding, talk, (), schema if held else None, judging=about)
+        except ProviderError as error:
+            return None, error.message
+        return reply.text, ""
 
     def _failed(
         self,
@@ -589,7 +631,7 @@ class Engine:
     ) -> "_Reply":
         """One response, retrying the kinds of failure the harness allows.
 
-        `judging` names the policy when a model judges a text instead of answering the request.
+        `judging` says what about when a model judges a text instead of answering the request.
         """
         rel = self._config.reliability
         request = ModelRequest(
@@ -611,7 +653,7 @@ class Engine:
             self.outcome.model_calls += 1
             again = f", attempt {attempt} of {rel.max_attempts}" if attempt > 1 else ""
             if judging is not None:
-                self._enter(RunState.judging, f"Asking {binding.model} about “{judging}”{again}.")
+                self._enter(RunState.judging, f"Asking {binding.model} about {judging}{again}.")
             else:
                 held = " Its text is held back until the policies pass." if self._withhold else ""
                 self._enter(RunState.running, f"Asking {binding.model}{again}.{held}")

@@ -49,7 +49,7 @@ are saved and reported, because a draft has to be allowed to be unfinished.
 line. The last event is always the result.
 
 1. The server checks the role and the revision. It refuses a harness with errors, or one that asks
-   for something it cannot do yet (other providers, handing a guardrail to someone else), instead of leaving it out.
+   for something it cannot do yet (handing a guardrail to someone else), instead of leaving it out.
 2. `runtime/guardrails.py` applies the input and context policies to every value and earlier turn.
    If one blocks, no model is called. Policies about meaning are judged next, by the model the
    harness names. See below.
@@ -65,8 +65,34 @@ line. The last event is always the result.
    next runs.
 
 No database connection is held while a model works. Closing the connection cancels the run and stops
-the model. The Ollama address is a server setting, never part of a harness, so a harness cannot make
-the server call another address.
+the model.
+
+## How models are called
+
+Each provider has an adapter that translates to and from `runtime/provider.py`. None of them retries,
+so every attempt goes through the engine and is recorded.
+
+| Provider in the Builder | API | Address | Key |
+|---|---|---|---|
+| Ollama | Ollama's own | Server setting | None |
+| Anthropic | Messages | Server setting | Needed |
+| OpenAI | Responses | Server setting | Needed |
+| Google Gemini | `streamGenerateContent` | Server setting | Needed |
+| Azure | Responses, at `/openai/v1` | In the harness | Needed |
+| OpenAI-compatible, Self-hosted | Chat Completions | In the harness | If the server asks |
+
+- **OpenAI gets its Responses API** because its newest models do not use tools through Chat
+  Completions. Almost every other server speaks Chat Completions. An Azure model without the Responses
+  API can be called as OpenAI-compatible, with the same address and `api-key` as the key's header.
+- **An address in a harness is checked** the way a tool's is: `runtime/network.py` refuses one that
+  leads to a private network, and `runtime/wire.py` connects to the address that was checked. Whoever
+  runs the server can allow `host:port` pairs with `TYR_MODEL_PRIVATE_HOSTS`, which also allows http.
+- **A key only opens for the server it was stored for**, whichever provider names it.
+- **Nothing is dropped silently.** A setting the API does not take is an error when saving. Conversations
+  are sent with storage turned off where the API has that choice.
+- **A schema is handed over only when it keeps its meaning** (`runtime/fitting.py`). OpenAI's strict form
+  has no optional properties, so a schema with one is written into the prompt instead. The engine
+  checks the full schema either way.
 
 ## How Claude is called
 
@@ -102,7 +128,8 @@ Retries send the same `Idempotency-Key`. If a fallback model takes over, it is g
 already made, so they are not repeated blindly. A tool's input and answer are streamed to the person
 running it and not stored.
 
-Ollama cannot hold a model to a schema and offer it tools at once. With both, the model is told the
+Ollama, Gemini and compatible servers are not held to a schema while there are tools, since not all of
+their models can do both. With both, the model is told the
 schema, and a repair attempt then holds it to the schema without tools.
 
 ## How a guardrail decides
@@ -147,8 +174,8 @@ database from the runs still kept, by UTC day. Evaluations are not part of it.
 
 ## How an evaluation works
 
-`domain/evaluation.py` holds the checks and the comparison. They are deterministic: the same run gets
-the same verdict. `runtime/evaluator.py` runs the cases one at a time, in the background of the server
+`domain/evaluation.py` holds the checks and the comparison. All but one kind are deterministic: the same run
+gets the same verdict. `runtime/evaluator.py` runs the cases one at a time, in the background of the server
 process that was asked, through the same engine as the Playground.
 
 - **The database holds the state.** An evaluation starts with one pending result per case, each with
@@ -161,6 +188,13 @@ process that was asked, through the same engine as the Playground.
 - **Responses are stored**, unlike those of Playground runs, because a failure cannot be understood
   without one. They are cleared by the first evaluation after the harness's retention time. Verdicts
   stay. Test cases cannot hold values for sensitive variables.
+- **A `judged` check asks a model** whether a statement is true of the response. `evaluation.judge`
+  names the model, which a normal run never calls. It sees the request after the policies, the added
+  context and the response, as data. Each statement is asked in an engine of its own, so it has the
+  limits of one run, and its time, tokens and cost are kept with the check and not counted as the
+  harness's. No verdict counts as not met. The case's hash covers the judge and its settings, so
+  results from different judges are not compared. The reason can quote the response and is cleared
+  with it.
 
 ## Data
 
@@ -186,8 +220,14 @@ Every failure has the same body. `code` is stable; `message` is for people.
 
 ## Known limits
 
-- **Only Claude and Ollama models run.** The Claude adapter is tested against a stand-in that speaks the
-  API's format, not yet against the real API.
+- **No hosted provider has answered a real run yet.** Claude, OpenAI, Azure and Gemini are tested against
+  stand-ins that speak each API's format, since no paid key was available. Google's API accepted the shape
+  of a full request before refusing its test key. The OpenAI adapters also ran against real llama.cpp and
+  Ollama servers, with text and schemas. Those had a tiny untrained model, which cannot ask for tools.
+- **A compatible server that refuses `json_schema`** cannot be used with a JSON response. Its refusal is
+  shown. Use a free text response there.
+- **Prices are only known for Claude models**, so other hosted models show no cost and a cost limit does
+  not stop them.
 - **The cost limit relies on estimated input tokens**, so a run can pass it slightly. It cannot stop a
   model whose price is not in the registry.
 - **The key that encrypts API keys is in the server's settings**, so whoever can read both that file
@@ -197,8 +237,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
 - **What a tool answers can try to steer the model.** A prompt injection policy on tool calls
   has a model look for that, but it can miss some, so give approval to tools that change things.
 - **An evaluation does not resume** after a restart. It reads as interrupted, with what it had.
-- **Nothing judges quality yet.** Checks look at text, fields, tools, models and time. Tone or
-  correctness of free text needs a model as judge.
+- **A score is a yes or no on one statement**, asked once. Asking the same model again can give
+  another answer, and nothing measures how often yet.
 - **Release bars inform, they do not block.** There is no promotion yet for them to block.
 - **Approvals wait in the server process**, so a restart loses them along with their run.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.

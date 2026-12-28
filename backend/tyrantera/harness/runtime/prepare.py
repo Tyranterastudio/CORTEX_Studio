@@ -11,6 +11,7 @@ from tyrantera.harness.domain.budget import estimate
 from tyrantera.harness.domain.condition import effective_value, matches
 from tyrantera.harness.domain.config import (
     JUDGED_KINDS,
+    OWN_ADDRESS,
     ContextSourceKind,
     HarnessConfig,
     JsonObject,
@@ -24,7 +25,10 @@ from tyrantera.harness.domain.prompt import Section, SectionKey, ValueState, ren
 from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.runtime.provider import Message
 
-EXECUTABLE_PROVIDERS = frozenset({Provider.ollama, Provider.anthropic})
+# The others run without a key when their server does not ask for one.
+KEY_NEEDED = frozenset(
+    {Provider.anthropic, Provider.openai, Provider.google_gemini, Provider.azure}
+)
 MAX_PROMPT_CHARACTERS = 1_000_000
 
 
@@ -62,42 +66,51 @@ def candidates(
     return [chosen], reason
 
 
-def reachable(config: HarnessConfig) -> list[tuple[int, ModelBinding]]:
-    """The models a run could call, with where each one is in the list."""
+def reachable(
+    config: HarnessConfig, *, scoring: str | None = None
+) -> list[tuple[int, ModelBinding]]:
+    """The models a run could call, with where each one is in the list.
+
+    `scoring` is the id of a model that judges the answers of an evaluation, which no run calls.
+    """
     single = config.models.strategy == "fixed" and config.output.on_invalid != "fallback_model"
     judges = any(p.enabled and p.kind in JUDGED_KINDS for p in config.guardrails.policies)
     return [
         (index, binding)
         for index, binding in enumerate(config.models.bindings)
-        if index == 0 or not single or (judges and binding.id == config.guardrails.judge)
+        if index == 0
+        or not single
+        or binding.id == scoring
+        or (judges and binding.id == config.guardrails.judge)
     ]
 
 
-def run_blockers(config: HarnessConfig) -> list[Issue]:
+def run_blockers(config: HarnessConfig, *, scoring: str | None = None) -> list[Issue]:
     """What this harness asks for that cannot be done yet.
 
     A run is refused instead of quietly leaving these out: a guardrail that is not enforced or a
     tool that is never offered would make the result misleading.
     """
-    return list(_blockers(config))
+    return list(_blockers(config, scoring))
 
 
-def _blockers(config: HarnessConfig) -> Iterator[Issue]:
+def _blockers(config: HarnessConfig, scoring: str | None) -> Iterator[Issue]:
     def blocker(module: Module, path: str, code: str, message: str) -> Issue:
         return Issue(module=module, path=path, severity=Severity.error, code=code, message=message)
 
-    for index, binding in reachable(config):
-        if binding.provider not in EXECUTABLE_PROVIDERS:
+    for index, binding in reachable(config, scoring=scoring):
+        path = f"models.bindings[{index}]"
+        if binding.provider in OWN_ADDRESS and not binding.base_url:
             yield blocker(
                 Module.models,
-                f"models.bindings[{index}].provider",
-                "provider_not_executable",
-                f"“{binding.id}” cannot run yet. Only Anthropic and Ollama models can.",
+                f"{path}.base_url",
+                "address_missing",
+                f"“{binding.id}” has no address to call. Add it under Models and routing.",
             )
-        elif binding.provider == Provider.anthropic and binding.credential is None:
+        if binding.provider in KEY_NEEDED and binding.credential is None:
             yield blocker(
                 Module.models,
-                f"models.bindings[{index}].credential",
+                f"{path}.credential",
                 "credential_missing",
                 f"“{binding.id}” needs an API key. Choose one under Models and routing.",
             )

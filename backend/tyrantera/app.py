@@ -4,6 +4,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import httpx2
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,14 +18,19 @@ from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
 from tyrantera.harness.api import router as harness_router
 from tyrantera.harness.credential_api import router as credential_router
+from tyrantera.harness.credentials import model_urls
 from tyrantera.harness.domain.config import Provider
 from tyrantera.harness.evaluation_api import router as evaluation_router
 from tyrantera.harness.run_api import router as run_router
 from tyrantera.harness.runtime import anthropic
 from tyrantera.harness.runtime.evaluator import Evaluator
+from tyrantera.harness.runtime.gemini import Gemini
 from tyrantera.harness.runtime.http_tool import HttpTools
+from tyrantera.harness.runtime.network import Network
 from tyrantera.harness.runtime.ollama import Ollama, make_client
-from tyrantera.harness.runtime.runner import Runner
+from tyrantera.harness.runtime.openai import ChatCompletions, Responses
+from tyrantera.harness.runtime.runner import Runner, WithKeys
+from tyrantera.harness.runtime.wire import Wire
 from tyrantera.harness.trace_api import router as trace_router
 from tyrantera.identity.api import router as identity_router
 
@@ -53,15 +59,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             anthropic.make_client() as claude,
         ):
             app.state.ollama = Ollama(client) if settings.ollama_url else None
+            tool_network = Network(settings.tool_private_hosts)
+            model_network = Network(settings.model_private_hosts)
+            app.state.networks = [tool_network, model_network]
+            app.state.wire = Wire(model_network)
             app.state.runner = Runner(
                 app.state.sessionmaker,
                 {Provider.ollama: app.state.ollama} if app.state.ollama else {},
-                tools=HttpTools(settings.tool_private_hosts),
+                tools=HttpTools(tool_network),
                 vault=app.state.vault,
                 max_concurrent=settings.max_concurrent_runs,
-                claude=partial(anthropic.Anthropic, claude, settings.anthropic_url)
-                if settings.anthropic_url
-                else None,
+                with_keys=_with_keys(settings, claude, app.state.wire),
             )
             app.state.evaluator = Evaluator(app.state.sessionmaker, app.state.runner)
             yield
@@ -100,6 +108,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.static_dir:
         _serve_frontend(app, settings.static_dir)
     return app
+
+
+def _with_keys(
+    settings: Settings, claude: httpx2.AsyncClient, wire: Wire
+) -> dict[Provider, WithKeys]:
+    """The providers that call with a workspace's own keys. One without an address is off."""
+    chat = partial(ChatCompletions, wire)
+    providers: dict[Provider, WithKeys] = {
+        Provider.azure: partial(Responses, wire, None),
+        Provider.openai_compatible: chat,
+        Provider.self_hosted: chat,
+    }
+    urls = model_urls(settings)
+    if url := urls.get(Provider.anthropic):
+        providers[Provider.anthropic] = partial(anthropic.Anthropic, claude, url)
+    if url := urls.get(Provider.openai):
+        providers[Provider.openai] = partial(Responses, wire, url)
+    if url := urls.get(Provider.google_gemini):
+        providers[Provider.google_gemini] = partial(Gemini, wire, url)
+    return providers
 
 
 def _serve_frontend(app: FastAPI, static_dir: Path) -> None:

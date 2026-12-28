@@ -9,8 +9,9 @@ test("a harness runs on a Claude model with a stored key and shows what it cost"
   await writePrompt(page, "Be brief.");
   await openModule(page, "Models and routing");
   await page.getByRole("button", { name: "Add model" }).click();
+  await page.getByLabel("Provider").selectOption("anthropic");
   await page.getByLabel("Model ID").fill("claude-opus-5-6");
-  await expect(page.getByText("Claude models need one to run")).toBeVisible();
+  await expect(page.getByText("Needed to run.")).toBeVisible();
   await saveRevision(page, 2);
   await page.getByRole("link", { name: "Playground" }).first().click();
   await expect(page.getByText("needs an API key").first()).toBeVisible();

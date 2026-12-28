@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import case as sql_case
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +15,7 @@ from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
 from tyrantera.harness.credentials import require_credentials
-from tyrantera.harness.domain.config import HarnessConfig, load_config
+from tyrantera.harness.domain.config import HarnessConfig, ModelBinding, load_config
 from tyrantera.harness.domain.evaluation import (
     BarResult,
     CaseChange,
@@ -267,10 +267,12 @@ async def start_evaluation(
     revision = await service.get_revision(session, harness, body.revision or harness.head_revision)
     config = load_config(revision.config)
     errors = [i for i in validate(config) if i.severity == Severity.error]
-    if blocked := errors or run_blockers(config):
-        raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
-    await require_credentials(session, harness.workspace_id, config, settings.anthropic_url)
     cases = await _cases(session, harness)
+    scoring = _scoring(config, cases)
+    chosen = scoring.id if scoring else None
+    if blocked := errors or run_blockers(config, scoring=chosen):
+        raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
+    await require_credentials(session, harness.workspace_id, config, settings, scoring=chosen)
     if not cases:
         raise Conflict("Add a test case first.", code="no_cases")
 
@@ -311,7 +313,7 @@ async def start_evaluation(
             case_id=row.id,
             case_name=row.name,
             case_content=row.content,
-            case_hash=service.content_hash(row.content),
+            case_hash=_case_hash(row, scoring),
             status=ResultStatus.pending,
             checks=[],
             steps=[],
@@ -334,6 +336,43 @@ async def start_evaluation(
     )
 
 
+def _judged(row: EvaluationCase) -> bool:
+    return bool(CaseContent(name=row.name, **row.content).criteria())
+
+
+def _scoring(config: HarnessConfig, cases: list[EvaluationCase]) -> ModelBinding | None:
+    """The model that judges answers, or None when no test case asks for that."""
+    if not any(_judged(row) for row in cases):
+        return None
+    chosen = config.evaluation.judge
+    if chosen is None:
+        raise Invalid(
+            "A test case asks a model to judge the answer. Choose that model in the Builder, under "
+            "Evaluation, and save.",
+            code="no_judge",
+        )
+    # None is a model that was removed, which validation reports.
+    return next((b for b in config.models.bindings if b.id == chosen), None)
+
+
+def _case_hash(row: EvaluationCase, scoring: ModelBinding | None) -> str:
+    """What was asked. Another judge, or the same with other settings, asks something else."""
+    if scoring is None or not _judged(row):
+        return service.content_hash(row.content)
+    judge = scoring.model_dump(mode="json", exclude={"id", "credential"})
+    return service.content_hash({"case": row.content, "judge": judge})
+
+
+# A judge's reasons can quote the response, so they go with it.
+_WITHOUT_REASONS = text("""(
+    SELECT coalesce(jsonb_agg(
+        CASE WHEN jsonb_typeof(item -> 'judgement') = 'object'
+             THEN jsonb_set(item, '{judgement,reason}', 'null') ELSE item END
+        ORDER BY place), '[]')
+    FROM jsonb_array_elements(evaluation_results.checks) WITH ORDINALITY AS c(item, place)
+)""")
+
+
 async def _forget_old_responses(
     session: AsyncSession, harness: Harness, config: HarnessConfig, now: datetime
 ) -> None:
@@ -345,7 +384,7 @@ async def _forget_old_responses(
     await session.execute(
         update(EvaluationResult)
         .where(EvaluationResult.evaluation_id.in_(old), EvaluationResult.output.is_not(None))
-        .values(output=None)
+        .values(output=None, checks=_WITHOUT_REASONS)
     )
 
 

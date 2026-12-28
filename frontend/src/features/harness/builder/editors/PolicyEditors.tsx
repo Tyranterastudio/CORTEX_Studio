@@ -1,6 +1,6 @@
 import type { HarnessConfig } from "@/api/client";
 import { useDraft } from "../draft";
-import { CheckField, NumberField, TextField } from "../fields";
+import { CheckField, NumberField, SelectField, TextField } from "../fields";
 import { useModule } from "./list";
 
 type Retryable = HarnessConfig["reliability"]["retry_on"][number];
@@ -64,12 +64,28 @@ export function LimitsEditor() {
 
 export function EvaluationEditor() {
   const { value, patch } = useModule("evaluation");
+  const { bindings } = useDraft().config.models;
+  const { judge } = value;
   return (
-    <div className="grid">
-      <NumberField path="evaluation.min_pass_rate" label="Lowest pass rate" hint="From 0 to 1, so 0.95 means 95%." optional placeholder="No bar" min={0} max={1} step="any" value={value.min_pass_rate} onChange={(min_pass_rate) => patch({ min_pass_rate })} />
-      <NumberField path="evaluation.max_regressions" label="Regressions allowed" optional placeholder="No bar" min={0} value={value.max_regressions} onChange={(max_regressions) => patch({ max_regressions })} />
-      <NumberField path="evaluation.max_p95_latency_ms" label="Slowest P95 latency" unit="ms" optional placeholder="No bar" min={1} value={value.max_p95_latency_ms} onChange={(max_p95_latency_ms) => patch({ max_p95_latency_ms })} />
-    </div>
+    <>
+      <SelectField
+        path="evaluation.judge"
+        label="Model that scores answers"
+        hint="Asked once for each “A model judges that” check in your test cases, never in a normal run. Its opinion can be wrong. A different model from the one that answers is less likely to agree with itself."
+        value={judge ?? ""}
+        options={[
+          ["", bindings.length ? "None" : "Add one under Models and routing"],
+          ...bindings.map((b) => [b.id, b.model ? `${b.id} (${b.model})` : b.id] as const),
+          ...(judge !== null && !bindings.some((b) => b.id === judge) ? [[judge, `${judge} (missing)`] as const] : []),
+        ]}
+        onChange={(id) => patch({ judge: id || null })}
+      />
+      <div className="grid">
+        <NumberField path="evaluation.min_pass_rate" label="Lowest pass rate" hint="From 0 to 1, so 0.95 means 95%." optional placeholder="No bar" min={0} max={1} step="any" value={value.min_pass_rate} onChange={(min_pass_rate) => patch({ min_pass_rate })} />
+        <NumberField path="evaluation.max_regressions" label="Regressions allowed" optional placeholder="No bar" min={0} value={value.max_regressions} onChange={(max_regressions) => patch({ max_regressions })} />
+        <NumberField path="evaluation.max_p95_latency_ms" label="Slowest P95 latency" unit="ms" optional placeholder="No bar" min={1} value={value.max_p95_latency_ms} onChange={(max_p95_latency_ms) => patch({ max_p95_latency_ms })} />
+      </div>
+    </>
   );
 }
 

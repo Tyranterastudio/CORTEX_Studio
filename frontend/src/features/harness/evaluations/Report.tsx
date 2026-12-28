@@ -163,6 +163,21 @@ function Measure({ label, now, then, show }: { label: string; now: number | null
   );
 }
 
+/** What a model said, and what asking it took. Kept apart from what the harness itself used. */
+function Opinion({ judgement }: { judgement: NonNullable<Result["checks"][number]["judgement"]> }) {
+  const { reason, input_tokens, output_tokens, cost_usd } = judgement;
+  const used = [
+    input_tokens !== null && output_tokens !== null && `${(input_tokens + output_tokens).toLocaleString("en")} tokens`,
+    cost_usd !== null && cost_usd > 0 && `about ${costLabel(cost_usd)}`,
+  ].filter(Boolean);
+  return (
+    <>
+      {reason && <p className="judge-reason">Its reason: {reason}</p>}
+      <p className="hint">A model’s opinion, not a measurement.{used.length > 0 && ` Asking took ${used.join(", ")}, on top of the case.`}</p>
+    </>
+  );
+}
+
 function ResultRow({ result, running }: { result: Result; running: boolean }) {
   const label = result.status === "pending" ? (running ? "Waiting" : "Not run") : result.status === "passed" ? "Passed" : "Failed";
   const failed = result.checks.find((c) => !c.passed);
@@ -196,6 +211,7 @@ function ResultRow({ result, running }: { result: Result; running: boolean }) {
                   {result.checks.map((c, index) => (
                     <li key={index}>
                       <span className={`verdict ${c.passed ? "ok" : "bad"}`}>{c.passed ? <Check size={15} aria-hidden /> : <X size={15} aria-hidden />} {c.passed ? "Holds" : "Does not hold"}</span> {c.detail}
+                      {c.judgement && <Opinion judgement={c.judgement} />}
                     </li>
                   ))}
                 </ul>

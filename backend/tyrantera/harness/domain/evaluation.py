@@ -1,6 +1,7 @@
 """What a test case expects, whether a run met it, and how two evaluations compare.
 
-Every check here is deterministic: the same run always gets the same verdict.
+Every check but `judged` is deterministic: the same run always gets the same verdict. A `judged`
+check carries a model's opinion, which was asked for elsewhere and is always labelled as one.
 """
 
 import json
@@ -56,8 +57,16 @@ class TimeCheck(_Strict):
     ms: Annotated[int, Field(ge=1, le=3_600_000)]
 
 
+class JudgedCheck(_Strict):
+    kind: Literal["judged"]
+    criterion: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2_000)
+    ] = Field(description="What has to be true of the response, in plain words. A model judges it.")
+
+
 Check = Annotated[
-    TextCheck | FieldCheck | ToolCheck | ModelCheck | TimeCheck, Field(discriminator="kind")
+    TextCheck | FieldCheck | ToolCheck | ModelCheck | TimeCheck | JudgedCheck,
+    Field(discriminator="kind"),
 ]
 
 
@@ -75,22 +84,43 @@ class CaseContent(_Strict):
     @model_validator(mode="after")
     def _makes_sense(self) -> Self:
         if self.expect == "blocked" and any(
-            isinstance(c, TextCheck | FieldCheck) for c in self.checks
+            isinstance(c, TextCheck | FieldCheck | JudgedCheck) for c in self.checks
         ):
             raise ValueError("a blocked run has no response, so its response cannot be checked")
         if len(self.model_dump_json()) > MAX_CASE_CHARACTERS:
             raise ValueError(f"a test case can hold {MAX_CASE_CHARACTERS:,} characters")
         return self
 
+    def criteria(self) -> list[str]:
+        """What a model has to judge, each once."""
+        return list(dict.fromkeys(c.criterion for c in self.checks if isinstance(c, JudgedCheck)))
+
     def content(self) -> JsonObject:
         """What decides the verdict. Renaming a case leaves it comparable."""
         return self.model_dump(mode="json", exclude={"name"})
+
+
+class Judgement(BaseModel):
+    """What a model thought of a response. An opinion that can be wrong, not a measurement."""
+
+    model: str
+    holds: bool | None = Field(description="Null when the model gave no verdict.")
+    reason: str | None = Field(
+        description="The model's own words. Forgotten together with the response."
+    )
+    problem: str = Field(description="Why there is no verdict. Empty when there is one.")
+    input_tokens: int | None = Field(description="Not part of what the case itself used.")
+    output_tokens: int | None
+    cost_usd: float | None = Field(description="Estimated from list prices.")
 
 
 class CheckResult(BaseModel):
     kind: str
     passed: bool
     detail: str
+    judgement: Judgement | None = Field(
+        default=None, description="Set when a model judged this. Null when code decided."
+    )
 
 
 @dataclass(frozen=True)
@@ -106,8 +136,13 @@ class Observed:
     duration_ms: int
 
 
-def judge(case: CaseContent, seen: Observed) -> list[CheckResult]:
-    """One result for the outcome and one for each check. The case passes when all do."""
+def judge(
+    case: CaseContent, seen: Observed, judgements: Mapping[str, Judgement] | None = None
+) -> list[CheckResult]:
+    """One result for the outcome and one for each check. The case passes when all do.
+
+    `judgements` holds what a model said about each criterion.
+    """
     if case.expect == "blocked":
         met = seen.error_code == "policy_blocked"
         detail = "A guardrail blocked it."
@@ -117,15 +152,38 @@ def judge(case: CaseContent, seen: Observed) -> list[CheckResult]:
     else:
         detail = "It was answered." if seen.completed else seen.error_message or "It failed."
         outcome = CheckResult(kind="answered", passed=seen.completed, detail=detail)
-    return [outcome, *(_check(c, seen) for c in case.checks)]
+    return [outcome, *(_check(c, seen, judgements or {}) for c in case.checks)]
 
 
-def _check(check: Check, seen: Observed) -> CheckResult:
+def _check(check: Check, seen: Observed, judgements: Mapping[str, Judgement]) -> CheckResult:
+    if isinstance(check, JudgedCheck):
+        return _judged(check, seen, judgements.get(check.criterion))
     passed, detail = _verdict(check, seen)
     return CheckResult(kind=check.kind, passed=passed, detail=detail)
 
 
-def _verdict(check: Check, seen: Observed) -> tuple[bool, str]:
+def _judged(check: JudgedCheck, seen: Observed, judgement: Judgement | None) -> CheckResult:
+    """No verdict counts as not met, so a silent judge never makes a harness look better."""
+    if seen.output is None or judgement is None:
+        detail = "There is no response to check."
+        if seen.output is not None:
+            detail = "No model judged this, so it counts as not met."
+        return CheckResult(kind=check.kind, passed=False, detail=detail)
+    about = _quoted(check.criterion)
+    if judgement.holds is None:
+        detail = f"{judgement.model} gave no verdict on {about}, so it counts as not met."
+        detail += f" {judgement.problem}"
+    else:
+        does = "holds" if judgement.holds else "does not hold"
+        detail = f"{judgement.model} judged that this {does}: {about}"
+    return CheckResult(
+        kind=check.kind, passed=judgement.holds is True, detail=detail, judgement=judgement
+    )
+
+
+def _verdict(
+    check: TextCheck | FieldCheck | ToolCheck | ModelCheck | TimeCheck, seen: Observed
+) -> tuple[bool, str]:
     match check:
         case TextCheck() | FieldCheck() if seen.output is None:
             return False, "There is no response to check."

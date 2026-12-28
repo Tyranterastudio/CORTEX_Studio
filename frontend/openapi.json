@@ -1,6 +1,54 @@
 {
   "components": {
     "schemas": {
+      "ApiLimits": {
+        "description": "What a provider's API takes at all. One of its models may take less.",
+        "properties": {
+          "efforts": {
+            "default": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "items": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "type": "string"
+            },
+            "title": "Efforts",
+            "type": "array"
+          },
+          "parameters": {
+            "items": {
+              "enum": [
+                "max_output_tokens",
+                "temperature",
+                "top_p",
+                "stop",
+                "seed",
+                "frequency_penalty",
+                "presence_penalty",
+                "reasoning_effort"
+              ],
+              "type": "string"
+            },
+            "title": "Parameters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parameters"
+        ],
+        "title": "ApiLimits",
+        "type": "object"
+      },
       "ApprovalEvent": {
         "description": "A policy waits for a person. Shown to whoever runs the harness and not stored.",
         "properties": {
@@ -565,6 +613,7 @@
                   "contains": "#/components/schemas/TextCheck",
                   "equals": "#/components/schemas/TextCheck",
                   "field_equals": "#/components/schemas/FieldCheck",
+                  "judged": "#/components/schemas/JudgedCheck",
                   "max_duration": "#/components/schemas/TimeCheck",
                   "model_used": "#/components/schemas/ModelCheck",
                   "not_contains": "#/components/schemas/TextCheck",
@@ -588,6 +637,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/TimeCheck"
+                },
+                {
+                  "$ref": "#/components/schemas/JudgedCheck"
                 }
               ]
             },
@@ -648,6 +700,7 @@
                   "contains": "#/components/schemas/TextCheck",
                   "equals": "#/components/schemas/TextCheck",
                   "field_equals": "#/components/schemas/FieldCheck",
+                  "judged": "#/components/schemas/JudgedCheck",
                   "max_duration": "#/components/schemas/TimeCheck",
                   "model_used": "#/components/schemas/ModelCheck",
                   "not_contains": "#/components/schemas/TextCheck",
@@ -671,6 +724,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/TimeCheck"
+                },
+                {
+                  "$ref": "#/components/schemas/JudgedCheck"
                 }
               ]
             },
@@ -792,6 +848,17 @@
           "detail": {
             "title": "Detail",
             "type": "string"
+          },
+          "judgement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Judgement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when a model judged this. Null when code decided."
           },
           "kind": {
             "title": "Kind",
@@ -1194,18 +1261,6 @@
       },
       "CredentialList": {
         "properties": {
-          "anthropic_origin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The server a key for Claude models is for. Null when they are turned off.",
-            "title": "Anthropic Origin"
-          },
           "can_store": {
             "description": "Whether this server has a key to encrypt with.",
             "title": "Can Store",
@@ -1217,11 +1272,22 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "model_origins": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The server that each provider's keys are for. Without those that are turned off, and those whose address is part of a harness.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Provider"
+            },
+            "title": "Model Origins",
+            "type": "object"
           }
         },
         "required": [
           "can_store",
-          "anthropic_origin",
+          "model_origins",
           "items"
         ],
         "title": "CredentialList",
@@ -1337,6 +1403,18 @@
       "Evaluation-Input": {
         "additionalProperties": false,
         "properties": {
+          "judge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model that scores answers for the `judged` checks of test cases, by its id under `models.bindings`.",
+            "title": "Judge"
+          },
           "max_p95_latency_ms": {
             "anyOf": [
               {
@@ -1381,6 +1459,18 @@
       "Evaluation-Output": {
         "additionalProperties": false,
         "properties": {
+          "judge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model that scores answers for the `judged` checks of test cases, by its id under `models.bindings`.",
+            "title": "Judge"
+          },
           "max_p95_latency_ms": {
             "anyOf": [
               {
@@ -1422,7 +1512,8 @@
         "required": [
           "min_pass_rate",
           "max_regressions",
-          "max_p95_latency_ms"
+          "max_p95_latency_ms",
+          "judge"
         ],
         "title": "Evaluation",
         "type": "object"
@@ -2561,6 +2652,113 @@
         "type": "object"
       },
       "JsonValue": {},
+      "JudgedCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "description": "What has to be true of the response, in plain words. A model judges it.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Criterion",
+            "type": "string"
+          },
+          "kind": {
+            "const": "judged",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "criterion"
+        ],
+        "title": "JudgedCheck",
+        "type": "object"
+      },
+      "Judgement": {
+        "description": "What a model thought of a response. An opinion that can be wrong, not a measurement.",
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated from list prices.",
+            "title": "Cost Usd"
+          },
+          "holds": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the model gave no verdict.",
+            "title": "Holds"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not part of what the case itself used.",
+            "title": "Input Tokens"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "problem": {
+            "description": "Why there is no verdict. Empty when there is one.",
+            "title": "Problem",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model's own words. Forgotten together with the response.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "model",
+          "holds",
+          "reason",
+          "problem",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd"
+        ],
+        "title": "Judgement",
+        "type": "object"
+      },
       "Lifecycle": {
         "enum": [
           "active",
@@ -2867,6 +3065,19 @@
       "ModelBinding-Input": {
         "additionalProperties": false,
         "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where to call it, up to and including `/v1`. Only for `azure`, `openai_compatible` and `self_hosted`, which have no address of their own.",
+            "title": "Base Url"
+          },
           "credential": {
             "anyOf": [
               {
@@ -2910,6 +3121,19 @@
       "ModelBinding-Output": {
         "additionalProperties": false,
         "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where to call it, up to and including `/v1`. Only for `azure`, `openai_compatible` and `self_hosted`, which have no address of their own.",
+            "title": "Base Url"
+          },
           "credential": {
             "anyOf": [
               {
@@ -2947,7 +3171,8 @@
           "provider",
           "model",
           "parameters",
-          "credential"
+          "credential",
+          "base_url"
         ],
         "title": "ModelBinding",
         "type": "object"
@@ -3212,6 +3437,17 @@
       },
       "ModelRegistry": {
         "properties": {
+          "apis": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApiLimits"
+            },
+            "description": "What each provider's API takes, for models that are not listed.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Provider"
+            },
+            "title": "Apis",
+            "type": "object"
+          },
           "checked_on": {
             "description": "When these facts were last compared with the source.",
             "format": "date",
@@ -3233,7 +3469,8 @@
         "required": [
           "checked_on",
           "source",
-          "models"
+          "models",
+          "apis"
         ],
         "title": "ModelRegistry",
         "type": "object"
@@ -3855,6 +4092,7 @@
         "description": "Adapter families a binding can name. `runtime/prepare.py` lists those that can run.",
         "enum": [
           "anthropic",
+          "openai",
           "openai_compatible",
           "google_gemini",
           "azure",

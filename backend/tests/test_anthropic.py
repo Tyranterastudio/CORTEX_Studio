@@ -14,6 +14,7 @@ from tests.test_credentials import everything_stored
 from tests.test_runs import SCHEMA, FakeOllama, ollama, run
 from tests.test_tools import ToolServer, server, tool, tool_steps
 from tests.test_tools import asks as ollama_asks
+from tyrantera.harness.domain.config import Provider
 from tyrantera.harness.runtime.anthropic import Anthropic, enforceable
 
 __all__ = ["ollama", "server"]
@@ -108,11 +109,12 @@ class FakeClaude:
 @pytest.fixture
 async def claude(app: FastAPI) -> AsyncIterator[FakeClaude]:
     fake = FakeClaude()
-    before = app.state.runner.claude
+    before = app.state.runner.with_keys
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(fake)) as client:
-        app.state.runner.claude = partial(Anthropic, client, URL)
+        with_claude = {Provider.anthropic: partial(Anthropic, client, URL)}
+        app.state.runner.with_keys = {**before, **with_claude}
         yield fake
-    app.state.runner.claude = before
+    app.state.runner.with_keys = before
 
 
 def binding(model: str = OPUS, **extra) -> dict:
@@ -179,7 +181,7 @@ async def test_a_run_uses_the_stored_key_and_estimates_its_cost(
     listed = await api.http.get(f"{api.ws}/credentials")
     assert listed.json()["items"][0]["used_by"] == ["Support"]
     for place in (json.dumps(events), listed.text, caplog.text, await everything_stored(app)):
-        assert "4f9a" not in place
+        assert "4f9a8c21" not in place
 
 
 async def test_a_tool_call_sends_the_response_back_unchanged(

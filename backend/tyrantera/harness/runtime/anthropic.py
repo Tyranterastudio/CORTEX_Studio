@@ -9,7 +9,6 @@ from collections.abc import AsyncGenerator, Iterator
 from contextlib import contextmanager
 from typing import Any, cast
 
-import httpx
 import httpx2
 from anthropic import (
     APIConnectionError,
@@ -24,8 +23,8 @@ from pydantic import JsonValue
 
 from tyrantera.harness.domain.config import JsonObject
 from tyrantera.harness.domain.registry import find_model
-from tyrantera.harness.runtime.http_tool import ToolError, origin_of
 from tyrantera.harness.runtime.provider import (
+    MISSING_START,
     Delta,
     FailureKind,
     Finished,
@@ -36,9 +35,9 @@ from tyrantera.harness.runtime.provider import (
     ToolCall,
 )
 from tyrantera.harness.runtime.toolbox import Keys
+from tyrantera.harness.runtime.wire import required_signature
 
 _REMOVED = "[API key removed]"
-_MISSING_START = "[The start of this conversation was left out.]"
 # Harmless in a schema, and refused by the newest models when they are not standard.
 _NOTES = ("$schema", "$id", "$comment", "title", "examples", "default")
 
@@ -59,7 +58,7 @@ class Anthropic:
         return enforceable(schema) is not None
 
     async def stream(self, request: ModelRequest) -> AsyncGenerator[Delta | ToolCall | Finished]:
-        secret = await self._secret(request)
+        secret = (await required_signature(self._keys, request.binding, self._url)).secret
         claude = AsyncAnthropic(
             api_key=secret,
             base_url=self._url,
@@ -83,18 +82,6 @@ class Anthropic:
         for block in message.content:
             if block.type == "tool_use":
                 yield ToolCall(block.name, cast(JsonValue, block.input))
-
-    async def _secret(self, request: ModelRequest) -> str:
-        name = request.binding.credential
-        if name is None:
-            raise ProviderError(
-                FailureKind.key_not_usable, f"{request.binding.model} has no API key to use."
-            )
-        try:
-            signature = await self._keys(name)(origin_of(httpx.URL(self._url)))
-        except ToolError as error:
-            raise ProviderError(FailureKind.key_not_usable, error.message) from None
-        return signature.secret
 
 
 def _finished(request: ModelRequest, message: ClaudeMessage) -> Finished:
@@ -234,7 +221,7 @@ def _conversation(request: ModelRequest) -> list[dict[str, Any]]:
     for index, message in enumerate(m for m in request.messages if m.role != "system"):
         if index == 0 and message.role != "user":
             # A conversation has to start with its user, and trimming can take that turn away.
-            out.append({"role": "user", "content": _MISSING_START})
+            out.append({"role": "user", "content": MISSING_START})
         if message.role == "tool":
             result = {
                 "type": "tool_result",

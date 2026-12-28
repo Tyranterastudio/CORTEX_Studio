@@ -7,6 +7,7 @@ and one that died with its process is recognised by its heartbeat.
 import asyncio
 import logging
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
@@ -15,8 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tyrantera.core.db import storable
 from tyrantera.core.errors import Invalid
-from tyrantera.harness.domain.config import HarnessConfig
-from tyrantera.harness.domain.evaluation import CaseContent, Observed, ResultStatus, judge
+from tyrantera.harness.domain.config import HarnessConfig, JsonObject
+from tyrantera.harness.domain.evaluation import (
+    CaseContent,
+    Judgement,
+    Observed,
+    ResultStatus,
+    judge,
+)
 from tyrantera.harness.models import Evaluation, EvaluationResult
 from tyrantera.harness.runtime.engine import Engine, Outcome, RunState
 from tyrantera.harness.runtime.guardrails import screen
@@ -27,6 +34,7 @@ from tyrantera.harness.runtime.toolbox import ToolEvent
 logger = logging.getLogger(__name__)
 
 HEARTBEAT_SECONDS = 5
+REASON_CHARACTERS = 2_000
 STALE_AFTER = timedelta(seconds=60)
 
 
@@ -147,14 +155,22 @@ class Evaluator:
             if row is None:
                 return  # The harness was deleted meanwhile.
             case = CaseContent(name=row.case_name, **row.case_content)
-            out = await self._run_case(workspace_id, config, case)
+            out, given = await self._run_case(workspace_id, config, case)
             if out.state == RunState.cancelled:
                 raise asyncio.CancelledError
-            await self._store(result_id, case, out)
+            judgements = {}
+            if out.state == RunState.completed and out.output is not None:
+                data = {**given, "response": out.output}
+                for criterion in case.criteria():
+                    judgements[criterion] = await self._assess(
+                        workspace_id, config, criterion, data
+                    )
+            await self._store(result_id, case, out, judgements)
 
     async def _run_case(
         self, workspace_id: uuid.UUID, config: HarnessConfig, case: CaseContent
-    ) -> Outcome:
+    ) -> tuple[Outcome, JsonObject]:
+        """How the case went, and what the harness was given, after its policies."""
         try:
             history = [Turn(role=t.role, text=t.text) for t in case.history]
             screened = await asyncio.to_thread(screen, config, case.values, history)
@@ -164,24 +180,49 @@ class Evaluator:
             message = refused.message
             if isinstance(refused.details, dict):
                 message += "".join(f" {name}: {why}" for name, why in refused.details.items())
-            return Outcome(state=RunState.failed, error_code=refused.code, error_message=message)
-        engine = Engine(
+            failed = Outcome(state=RunState.failed, error_code=refused.code, error_message=message)
+            return failed, {}
+        engine = self._engine(workspace_id, config)
+        given = dict(prepared.request)
+        if prepared.added is not None:
+            given["added_context"] = prepared.added
+        try:
+            return await engine.run(prepared, bindings, reason, screened.decisions), given
+        except Exception:
+            logger.exception("evaluation case failed unexpectedly")
+            out = engine.outcome
+            out.state, out.output = RunState.failed, None
+            out.error_code, out.error_message = "internal_error", "Something failed on the server."
+            return out, given
+
+    async def _assess(
+        self, workspace_id: uuid.UUID, config: HarnessConfig, criterion: str, data: JsonObject
+    ) -> Judgement:
+        engine = self._engine(workspace_id, config)
+        try:
+            judgement = await engine.assess(criterion, data)
+        except Exception:
+            logger.exception("scoring failed unexpectedly")
+            return engine.assessment(None, "Something failed on the server.")
+        reason = judgement.reason and storable(judgement.reason[:REASON_CHARACTERS])
+        return judgement.model_copy(update={"reason": reason})
+
+    def _engine(self, workspace_id: uuid.UUID, config: HarnessConfig) -> Engine:
+        return Engine(
             config,
             self._runner.providers_for(workspace_id),
             lambda _: None,
             toolbox=self._runner.toolbox(workspace_id, config),
             approve=_nobody_to_ask,
         )
-        try:
-            return await engine.run(prepared, bindings, reason, screened.decisions)
-        except Exception:
-            logger.exception("evaluation case failed unexpectedly")
-            out = engine.outcome
-            out.state, out.output = RunState.failed, None
-            out.error_code, out.error_message = "internal_error", "Something failed on the server."
-            return out
 
-    async def _store(self, result_id: uuid.UUID, case: CaseContent, out: Outcome) -> None:
+    async def _store(
+        self,
+        result_id: uuid.UUID,
+        case: CaseContent,
+        out: Outcome,
+        judgements: Mapping[str, Judgement],
+    ) -> None:
         checks = judge(
             case,
             Observed(
@@ -197,6 +238,7 @@ class Evaluator:
                 ),
                 duration_ms=out.duration_ms,
             ),
+            judgements,
         )
         passed = all(c.passed for c in checks)
         async with self._sessionmaker() as session:

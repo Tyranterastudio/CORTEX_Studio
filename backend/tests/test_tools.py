@@ -14,7 +14,8 @@ from tests.test_runs import SCHEMA, FakeOllama, config, ndjson, ollama, run, say
 from tyrantera.harness.domain.config import HarnessConfig, HttpHandler
 from tyrantera.harness.domain.validation import validate
 from tyrantera.harness.runtime import runner as runner_module
-from tyrantera.harness.runtime.http_tool import HttpTools, ToolError, _is_public
+from tyrantera.harness.runtime.http_tool import HttpTools, ToolError
+from tyrantera.harness.runtime.network import Network, is_public
 
 __all__ = ["ollama"]
 
@@ -52,9 +53,11 @@ async def server(app: FastAPI) -> AsyncIterator[ToolServer]:
     port = listener.sockets[0].getsockname()[1]
     tool_server.base = f"http://127.0.0.1:{port}"
     before = app.state.runner.tools
-    app.state.runner.tools = HttpTools([f"127.0.0.1:{port}"])
+    networks = app.state.networks
+    network = Network([f"127.0.0.1:{port}"])
+    app.state.runner.tools, app.state.networks = HttpTools(network), [network]
     yield tool_server
-    app.state.runner.tools = before
+    app.state.runner.tools, app.state.networks = before, networks
     listener.close()
 
 
@@ -304,18 +307,18 @@ async def test_one_tool_can_be_tested(sign_up: SignUp, server: ToolServer, app: 
     ],
 )
 async def test_private_addresses_are_refused(address: str):
-    assert not _is_public(address)
+    assert not is_public(address)
 
     async def resolve(host: str, port: int) -> list[str]:
         return ["93.184.216.34", address]
 
-    tools = HttpTools([], resolve)
+    tools = HttpTools(Network([], resolve))
     with pytest.raises(ToolError, match="private network"):
         await tools.call(HttpHandler(url="https://innocent.example/x"), {}, call_id="1")
 
 
 def test_public_addresses_are_allowed():
-    assert _is_public("93.184.216.34") and _is_public("2606:2800:220:1::1")
+    assert is_public("93.184.216.34") and is_public("2606:2800:220:1::1")
 
 
 async def test_the_connection_goes_to_the_address_that_was_checked(server: ToolServer):
@@ -327,7 +330,7 @@ async def test_the_connection_goes_to_the_address_that_was_checked(server: ToolS
         asked += 1
         return ["127.0.0.1"]
 
-    tools = HttpTools([f"tool.example:{port}"], resolve)
+    tools = HttpTools(Network([f"tool.example:{port}"], resolve))
     handler = HttpHandler(url=f"http://tool.example:{port}/x")
     assert await tools.call(handler, {}, call_id="1") == '{"ok": true}'
     assert asked == 1
@@ -336,7 +339,7 @@ async def test_the_connection_goes_to_the_address_that_was_checked(server: ToolS
 
 @pytest.mark.parametrize("name", ["..", ".", ""])
 async def test_an_argument_cannot_climb_out_of_its_place(name: str, server: ToolServer):
-    tools = HttpTools([server.base.removeprefix("http://")])
+    tools = HttpTools(Network([server.base.removeprefix("http://")]))
     with pytest.raises(ToolError, match="cannot be used"):
         await tools.call(HttpHandler(url=server.base + "/a/{id}"), {"id": name}, call_id="1")
 

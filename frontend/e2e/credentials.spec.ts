@@ -8,7 +8,7 @@ test("a stored key is sent by a tool and never shown again", async ({ page }) =>
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Store a key" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("What it is for").selectOption("tool");
+  await dialog.getByLabel("What it is for").selectOption("other");
   await dialog.getByLabel("Name").fill("orders-api");
   await dialog.getByLabel("Server").fill("http://api.example.com");
   await dialog.getByLabel("Key", { exact: true }).fill("e2e-orders-key");

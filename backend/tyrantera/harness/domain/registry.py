@@ -9,7 +9,7 @@ Only Anthropic models are listed so far. Prices are the first-party API's list p
 
 from datetime import date
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -79,6 +79,34 @@ class ModelSpec(BaseModel):
 
 
 _ALL_EFFORTS: tuple[Effort, ...] = ("low", "medium", "high", "xhigh", "max")
+_ALL_PARAMETERS: tuple[ParameterName, ...] = get_args(ParameterName)
+
+
+class ApiLimits(BaseModel):
+    """What a provider's API takes at all. One of its models may take less."""
+
+    model_config = ConfigDict(frozen=True)
+
+    parameters: tuple[ParameterName, ...]
+    efforts: tuple[Effort, ...] = _ALL_EFFORTS
+
+
+_RESPONSES_API = ApiLimits(
+    parameters=("max_output_tokens", "temperature", "top_p", "reasoning_effort")
+)
+API_LIMITS: dict[Provider, ApiLimits] = {
+    Provider.anthropic: ApiLimits(parameters=("max_output_tokens", "stop", "reasoning_effort")),
+    Provider.openai: _RESPONSES_API,
+    Provider.azure: _RESPONSES_API,
+    Provider.google_gemini: ApiLimits(
+        parameters=_ALL_PARAMETERS, efforts=("low", "medium", "high", "xhigh")
+    ),
+    Provider.openai_compatible: ApiLimits(parameters=_ALL_PARAMETERS),
+    Provider.self_hosted: ApiLimits(parameters=_ALL_PARAMETERS),
+    Provider.ollama: ApiLimits(
+        parameters=_ALL_PARAMETERS, efforts=("low", "medium", "high", "max")
+    ),
+}
 
 
 def _claude(

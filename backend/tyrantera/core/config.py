@@ -32,9 +32,15 @@ class Settings(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     # Where Claude models are called. Empty turns them off.
     anthropic_url: str = "https://api.anthropic.com"
+    # Where OpenAI's models are called. Empty turns them off.
+    openai_url: str = "https://api.openai.com/v1"
+    # Where Gemini models are called. Empty turns them off.
+    gemini_url: str = "https://generativelanguage.googleapis.com"
     max_concurrent_runs: int = Field(default=4, ge=1, description="Per workspace, per process.")
     # `host:port` pairs on a private network that tools may call. Others there are refused.
     tool_private_hosts: list[str] = []
+    # The same for model servers whose address is in a harness, which may then also use http.
+    model_private_hosts: list[str] = []
     # Encrypts stored API keys. Unset means none can be stored.
     secret_key: SecretStr | None = None
     # Earlier keys, which can still open what they encrypted.
