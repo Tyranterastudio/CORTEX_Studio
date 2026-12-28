@@ -8,10 +8,15 @@ from sqlalchemy import select
 
 from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
-from tyrantera.core.errors import Forbidden
 from tyrantera.harness import releases, service
 from tyrantera.harness.models import Release
-from tyrantera.harness.releases import Evidence, Readiness, ReleaseKind, ReleaseStage
+from tyrantera.harness.releases import (
+    Evidence,
+    Readiness,
+    ReleaseKind,
+    ReleaseStage,
+    require_stage,
+)
 from tyrantera.identity.access import Access, Permission, require
 from tyrantera.identity.models import User
 
@@ -134,7 +139,7 @@ async def promote(
     Production takes only the revision in staging, and only when its latest evaluation on every
     test set it was evaluated on clears its release bars.
     """
-    _allow(access, body.stage)
+    require_stage(access, body.stage)
     release = await releases.promote(
         session,
         access,
@@ -176,17 +181,9 @@ async def withdraw(
     harness_id: uuid.UUID, body: WithdrawIn, access: CanStage, session: SessionDep
 ) -> ReleaseOut:
     """Empty a stage. Requests to run it are refused from then on."""
-    _allow(access, body.stage)
+    require_stage(access, body.stage)
     release = await releases.withdraw(
         session, access, harness_id, body.stage, replaces=body.replaces, note=body.note
     )
     await session.commit()
     return _out(release, access.user.name)
-
-
-def _allow(access: Access, stage: ReleaseStage) -> None:
-    if stage == ReleaseStage.production and not access.can(Permission.release_production):
-        raise Forbidden(
-            f"The {access.role} role cannot change production.",
-            details={"required_permission": Permission.release_production, "role": access.role},
-        )

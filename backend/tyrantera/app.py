@@ -16,12 +16,15 @@ from tyrantera.core.db import SessionDep, make_engine, make_sessionmaker
 from tyrantera.core.errors import ErrorResponse, NotFound, install_error_handlers
 from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
+from tyrantera.core.rate import RateLimit
+from tyrantera.harness.access_key_api import router as access_key_router
 from tyrantera.harness.api import router as harness_router
 from tyrantera.harness.case_api import router as case_router
 from tyrantera.harness.credential_api import router as credential_router
 from tyrantera.harness.credentials import model_urls
 from tyrantera.harness.domain.config import Provider
 from tyrantera.harness.evaluation_api import router as evaluation_router
+from tyrantera.harness.public_api import router as public_router
 from tyrantera.harness.release_api import router as release_router
 from tyrantera.harness.run_api import router as run_router
 from tyrantera.harness.runtime import anthropic
@@ -73,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 max_concurrent=settings.max_concurrent_runs,
                 with_keys=_with_keys(settings, claude, app.state.wire),
             )
+            app.state.access_key_rate = RateLimit()
             app.state.evaluator = Evaluator(app.state.sessionmaker, app.state.runner)
             yield
             await app.state.evaluator.stop()
@@ -96,6 +100,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         evaluation_router,
         release_router,
         credential_router,
+        access_key_router,
+        public_router,
         audit_router,
     ):
         app.include_router(router, responses=_ERRORS)

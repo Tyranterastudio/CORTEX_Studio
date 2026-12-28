@@ -314,7 +314,7 @@
 .schema-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .view-switch { display: flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
 .view-switch button { padding: 4px 12px; border: 0; background: var(--surface); font-size: 14px; }
-.view-switch button:hover:not(:disabled) { background: var(--paper); }
+.view-switch button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--paper); }
 .view-switch button[aria-pressed="true"] { background: var(--pine-800); color: #fff; }
 .view-switch button:disabled { color: var(--ink-2); cursor: not-allowed; }
 .view-switch button:focus-visible { outline-offset: -3px; }
@@ -539,7 +539,7 @@ select.tag-filter { width: auto; max-width: 180px; }
 .members + .button, .settings .hint + .button { margin-top: 4px; }
 
 /* Releases */
-.releases { flex: 1; display: grid; align-content: start; gap: 38px; width: 100%; max-width: 1160px; padding: 28px 32px 80px; }
+.releases { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 38px; width: 100%; max-width: 1160px; padding: 28px 32px 80px; }
 .releases > section > h2 { margin-bottom: 8px; font-size: 19px; }
 .stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .stages > li { position: relative; display: flex; flex-direction: column; padding: 18px 26px 20px; }
@@ -571,4 +571,13 @@ select.tag-filter { width: auto; max-width: 180px; }
   .stages > li + li { border-top: 1px solid var(--line); border-left: 0; }
   .stages > li:last-child:not(.is-empty) { border-radius: 0 0 7px 7px; }
   .stages > li + li > .stage-arrow { top: -15px; left: 26px; transform: rotate(90deg); }
+}
+
+/* Access keys */
+.call-example { margin-top: 22px; }
+.call-example-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.call-example pre { margin-bottom: 8px; padding: 14px 18px; border-radius: var(--radius); background: var(--pine-950); color: var(--pine-100); font: 13.5px/1.6 var(--code); overflow-x: auto; }
+@media (max-width: 800px) {
+  .releases .members li { flex-wrap: wrap; }
+  .releases .members li > span:first-child { flex-basis: 100%; }
 }

@@ -88,6 +88,7 @@ class HarnessRun(IdMixin, Base):
             ["harness_revisions.harness_id", "harness_revisions.number"],
             ondelete="CASCADE",
         ),
+        CheckConstraint("num_nonnulls(user_id, access_key_id) = 1", name="one_caller"),
         Index(None, "harness_id", "started_at"),
     )
 
@@ -96,7 +97,11 @@ class HarnessRun(IdMixin, Base):
     revision: Mapped[int] = mapped_column(Integer)
     # The stage that was asked to run. None when the revision was.
     stage: Mapped[str | None] = mapped_column(String(20))
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # Who asked: a person or an application, never both.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    access_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("access_keys.id", ondelete="CASCADE")
+    )
     status: Mapped[str] = mapped_column(String(20))
     provider: Mapped[str | None] = mapped_column(String(40))
     model: Mapped[str | None] = mapped_column(String(200))
@@ -148,6 +153,36 @@ class Release(IdMixin, Base):
     evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AccessKey(IdMixin, Base):
+    """Lets an application run one stage of one harness. Only the SHA-256 of the key is stored."""
+
+    __tablename__ = "access_keys"
+    __table_args__ = (
+        UniqueConstraint("key_hash"),
+        ForeignKeyConstraint(
+            ["workspace_id", "harness_id"],
+            ["harnesses.workspace_id", "harnesses.id"],
+            ondelete="CASCADE",
+        ),
+        Index(None, "harness_id"),
+    )
+
+    workspace_id: Mapped[uuid.UUID]
+    harness_id: Mapped[uuid.UUID]
+    stage: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(80))
+    key_hash: Mapped[str] = mapped_column(String(64))
+    # The last characters, to tell keys apart.
+    ending: Mapped[str] = mapped_column(String(4))
+    runs_per_minute: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Kept once revoked, so earlier runs still say which key asked for them.
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class CaseSet(IdMixin, Base):

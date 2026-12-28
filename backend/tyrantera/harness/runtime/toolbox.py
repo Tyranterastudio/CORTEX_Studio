@@ -164,9 +164,9 @@ class Toolbox:
 
 def declined(tool: Tool) -> Answer:
     return Answer(
-        "A person declined this call. Do not ask for it again.",
+        "No one approved this call. Do not ask for it again.",
         ToolEvent(
-            tool=tool.name, status="declined", approved=False, detail="A person declined the call."
+            tool=tool.name, status="declined", approved=False, detail="No one approved the call."
         ),
     )
 

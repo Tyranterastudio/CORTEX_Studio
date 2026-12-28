@@ -53,6 +53,9 @@ class RunOut(BaseModel):
     stage: str | None = Field(
         description="The stage that was asked to run. Null when a revision was."
     )
+    access_key_id: uuid.UUID | None = Field(
+        description="The key of the application that asked. Null when a person did."
+    )
     status: RunState
     provider: str | None
     model: str | None
@@ -135,7 +138,8 @@ class RunRequest(BaseModel):
 
     workspace_id: uuid.UUID
     harness_id: uuid.UUID
-    user_id: uuid.UUID
+    user_id: uuid.UUID | None = Field(description="Who asked. None when an application did.")
+    access_key_id: uuid.UUID | None = None
     revision: int
     stage: str | None = None
     config: HarnessConfig
@@ -143,6 +147,11 @@ class RunRequest(BaseModel):
     candidates: Sequence[ModelBinding]
     reason: str
     decisions: Sequence[PolicyEvent] = ()
+
+
+async def nobody_to_ask(_: uuid.UUID) -> bool:
+    """Declines what needs approval, where no person is there to give it."""
+    return False
 
 
 class Runner:
@@ -225,10 +234,10 @@ class Runner:
             waiting.decided.set_result(approved)
 
     async def _wait_for_person(
-        self, request: RunRequest, run_id: uuid.UUID, call_id: uuid.UUID
+        self, workspace_id: uuid.UUID, user_id: uuid.UUID, run_id: uuid.UUID, call_id: uuid.UUID
     ) -> bool:
         decided: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
-        self._waiting[call_id] = _Waiting(request.workspace_id, run_id, request.user_id, decided)
+        self._waiting[call_id] = _Waiting(workspace_id, run_id, user_id, decided)
         try:
             return await asyncio.wait_for(decided, timeout=APPROVAL_SECONDS)
         except TimeoutError:
@@ -266,12 +275,15 @@ class Runner:
         started = datetime.now(UTC)
         run_id = uuid.uuid4()
         events.put_nowait(StartedEvent(run_id=run_id))
+        approve = nobody_to_ask
+        if request.user_id is not None:
+            approve = partial(self._wait_for_person, request.workspace_id, request.user_id, run_id)
         engine = Engine(
             request.config,
             self.providers_for(request.workspace_id),
             events.put_nowait,
             toolbox=self.toolbox(request.workspace_id, request.config),
-            approve=partial(self._wait_for_person, request, run_id),
+            approve=approve,
         )
         try:
             out = await engine.run(
@@ -287,6 +299,7 @@ class Runner:
             workspace_id=request.workspace_id,
             harness_id=request.harness_id,
             user_id=request.user_id,
+            access_key_id=request.access_key_id,
             revision=request.revision,
             stage=request.stage,
             status=out.state,

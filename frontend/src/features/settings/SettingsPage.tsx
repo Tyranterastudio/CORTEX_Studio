@@ -203,6 +203,8 @@ const ACTIONS: Record<string, string> = {
   "test_set.added": "added a test set to",
   "test_set.renamed": "renamed a test set of",
   "test_set.removed": "removed a test set of",
+  "access_key.created": "made an access key for",
+  "access_key.revoked": "revoked an access key of",
   "release.promoted": "released",
   "release.rolled_back": "rolled back",
   "release.withdrawn": "took a stage out of use for",
@@ -215,7 +217,8 @@ const ACTIONS: Record<string, string> = {
 };
 
 function detail({ details }: AuditEvent): string {
-  const { revision, modules, role, previous, origin, stage, replaced } = details as { stage?: string; replaced?: number; revision?: number; modules?: string[]; role?: string; previous?: string; origin?: string };
+  const { revision, modules, role, previous, origin, stage, replaced, key } = details as { stage?: string; key?: string; replaced?: number; revision?: number; modules?: string[]; role?: string; previous?: string; origin?: string };
+  if (key) return `${key}, for ${stage}`;
   if (stage) return revision ? `Revision ${revision} to ${stage}` : `Revision ${replaced} from ${stage}`;
   if (origin) return `for ${origin}`;
   if (revision) return `Revision ${revision}${modules?.length ? `: ${modules.join(", ")}` : ""}`;

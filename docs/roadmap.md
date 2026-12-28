@@ -12,7 +12,7 @@ is tested, not when its screens exist.
 | 4. Playground | End-to-end testing of a harness | First version, for every provider the Builder lists |
 | 5. Evaluation | Repeatable quality measurement | In progress; see below |
 | 6. Observability | Trace explorer and analytics | First version, per harness, with estimated costs |
-| 7. Versions and deployment | Registration, promotion, rollback | Staging, production, release checks and rollback work. API keys are next |
+| 7. Versions and deployment | Registration, promotion, rollback | Staging, production, release checks, rollback and access keys work. An SDK is not started |
 | 8. Hardening | Release candidate | Not started |
 
 ## Phase 2, done so far

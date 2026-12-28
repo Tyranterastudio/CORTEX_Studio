@@ -69,6 +69,7 @@ export const harnessKeys = {
   cases: (workspaceId: string, id: string) => ["harness", workspaceId, id, "cases"] as const,
   evaluations: (workspaceId: string, id: string) => ["harness", workspaceId, id, "evaluations"] as const,
   releases: (workspaceId: string, id: string) => ["harness", workspaceId, id, "releases"] as const,
+  accessKeys: (workspaceId: string, id: string) => ["harness", workspaceId, id, "access-keys"] as const,
 };
 
 export const harnessQuery = (workspaceId: string, id: string) =>
@@ -187,6 +188,19 @@ export const releasesQuery = (workspaceId: string, id: string) =>
         }),
       ),
     // Someone else can release while this page is open.
+    staleTime: 0,
+  });
+
+/** Access keys of a harness, with revoked ones. The server never returns the keys themselves. */
+export const accessKeysQuery = (workspaceId: string, id: string) =>
+  queryOptions({
+    queryKey: harnessKeys.accessKeys(workspaceId, id),
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/access-keys", {
+          params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
     staleTime: 0,
   });
 

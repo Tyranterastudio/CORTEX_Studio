@@ -169,6 +169,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/harnesses/{harness_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call Harness
+         * @description Run whatever is in the stage of the access key. Closing the connection stops the run.
+         *
+         *     Nobody is there to approve anything, so what needs approval is declined.
+         *
+         *     With `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when
+         *     that text is to be thrown away, and last `result`. Its `run` is what you get without `stream`.
+         */
+        post: operations["call_harness_v1_harnesses__harness_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -369,6 +394,50 @@ export interface paths {
         head?: never;
         /** Update Harness */
         patch: operations["update_harness_v1_workspaces__workspace_id__harnesses__harness_id__patch"];
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/access-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Access Keys
+         * @description Newest first, with those that were revoked. The keys themselves are never returned.
+         */
+        get: operations["list_access_keys_v1_workspaces__workspace_id__harnesses__harness_id__access_keys_get"];
+        put?: never;
+        /**
+         * Create Access Key
+         * @description Make a key for one stage. It takes the same role as releasing to that stage.
+         */
+        post: operations["create_access_key_v1_workspaces__workspace_id__harnesses__harness_id__access_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/access-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Access Key
+         * @description Refuse the key from now on. Runs that already started go on. It cannot be undone.
+         */
+        delete: operations["revoke_access_key_v1_workspaces__workspace_id__harnesses__harness_id__access_keys__key_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/archive": {
@@ -871,6 +940,56 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccessKeyIn */
+        AccessKeyIn: {
+            /**
+             * Expires In Days
+             * @description Null for a key that does not expire.
+             */
+            expires_in_days: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Runs Per Minute
+             * @default 60
+             */
+            runs_per_minute: number;
+            stage: components["schemas"]["ReleaseStage"];
+        };
+        /** AccessKeyOut */
+        AccessKeyOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Ending
+             * @description The last characters of the key.
+             */
+            ending: string;
+            /** Expires At */
+            expires_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Last Used At
+             * @description To within a minute.
+             */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Runs Per Minute */
+            runs_per_minute: number;
+            stage: components["schemas"]["ReleaseStage"];
+        };
         /**
          * ApiLimits
          * @description What a provider's API takes at all. One of its models may take less.
@@ -1161,6 +1280,79 @@ export interface components {
             /** Estimated Tokens */
             estimated_tokens: number;
             key: components["schemas"]["BudgetKey"];
+        };
+        /** CallError */
+        CallError: {
+            /** Code */
+            code: string;
+            /**
+             * Message
+             * @description For you, not for your users.
+             */
+            message: string;
+        };
+        /** CallIn */
+        CallIn: {
+            /**
+             * History
+             * @description Earlier turns, oldest first.
+             * @default []
+             */
+            history: components["schemas"]["tyrantera__harness__runtime__prepare__Turn"][];
+            /**
+             * Stream
+             * @description Answer with one JSON event per line while the run goes on.
+             * @default false
+             */
+            stream: boolean;
+            /**
+             * Values
+             * @description Variables, and `user_message`.
+             * @default {}
+             */
+            values: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** CallOut */
+        CallOut: {
+            /**
+             * Cost Usd
+             * @description An estimate from list prices, if known.
+             */
+            cost_usd: number | null;
+            /**
+             * Cut Off
+             * @description The model reached the output limit.
+             */
+            cut_off: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            error: components["schemas"]["CallError"] | null;
+            /**
+             * Failure Message
+             * @description What the harness says to its user on failure. Empty when completed.
+             */
+            failure_message: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /**
+             * Output
+             * @description The accepted response. With a JSON output contract, it is that JSON as text.
+             */
+            output: string | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Revision */
+            revision: number;
+            stage: components["schemas"]["ReleaseStage"];
+            /** @description Only `completed` has an output. */
+            status: components["schemas"]["RunState"];
         };
         /**
          * CaseChange
@@ -2605,6 +2797,15 @@ export interface components {
          * @enum {string}
          */
         ModuleStatus: "configured" | "default" | "needs_attention" | "invalid";
+        /** NewAccessKey */
+        NewAccessKey: {
+            key: components["schemas"]["AccessKeyOut"];
+            /**
+             * Secret
+             * @description The key itself. This is the only time it is returned.
+             */
+            secret: string;
+        };
         /** Observability */
         "Observability-Input": {
             /**
@@ -3175,6 +3376,11 @@ export interface components {
         };
         /** RunOut */
         RunOut: {
+            /**
+             * Access Key Id
+             * @description The key of the application that asked. Null when a person did.
+             */
+            access_key_id: string | null;
             /**
              * Cost Usd
              * @description Estimated from the tokens and list prices, not what was billed. A call that broke off is not in it. Null when a price or a count is not known.
@@ -4180,6 +4386,42 @@ export interface operations {
             };
         };
     };
+    call_harness_v1_harnesses__harness_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallIn"];
+            };
+        };
+        responses: {
+            /** @description How the run ended. A run that failed is also a 200, so read `status`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallOut"];
+                    "application/x-ndjson": unknown;
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     me_v1_me_get: {
         parameters: {
             query?: never;
@@ -4654,6 +4896,111 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HarnessOut"];
                 };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_access_keys_v1_workspaces__workspace_id__harnesses__harness_id__access_keys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessKeyOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_access_key_v1_workspaces__workspace_id__harnesses__harness_id__access_keys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewAccessKey"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_access_key_v1_workspaces__workspace_id__harnesses__harness_id__access_keys__key_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                key_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request was refused */
             "4XX": {

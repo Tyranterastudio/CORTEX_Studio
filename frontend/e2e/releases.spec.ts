@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible, localHarness, openModule, saveRevision, writePrompt } from "./helpers";
 
@@ -87,4 +89,51 @@ test("release a revision, hold back one that misses its bar, and roll back", asy
   await tab(page, "Revisions");
   await expect(page.getByRole("button", { name: /Revision 2, in production/ })).toBeVisible();
   await expectAccessible(page);
+});
+
+test("an application calls production with a key, until the key is revoked", async ({ page }) => {
+  await localHarness(page);
+  await openModule(page, "Instructions");
+  await writePrompt(page, "Be kind.");
+  await saveRevision(page, 2);
+  await tab(page, "Releases");
+  await putInStaging(page, 2);
+  await promote(page);
+  await expect(stage(page, "Production")).toContainText("Revision 2");
+
+  await page.getByRole("button", { name: "Make an access key" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Web shop");
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "Make key" }).click();
+  const key = await dialog.getByLabel("Access key", { exact: true }).inputValue();
+  expect(key).toMatch(/^tyr_/);
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "I have copied it" }).click();
+  await expect(page.getByRole("list", { name: "Access keys" })).toContainText("Not used yet");
+  await expectAccessible(page);
+  expect(await page.content()).not.toContain(key);
+
+  // The examples are run as they are, not only read.
+  const run = promisify(execFile);
+  const example = page.getByLabel("Example request");
+  const env = { ...process.env, TYRANTERA_KEY: key };
+  await page.getByRole("button", { name: "JavaScript" }).click();
+  const script = await example.innerText();
+  expect((await run("node", ["--input-type=module", "-e", script], { env })).stdout).toContain("You said: Hello");
+  if (process.platform !== "win32") {
+    await page.getByRole("button", { name: "curl" }).click();
+    const answer = await run("sh", ["-c", `NO_PROXY=127.0.0.1,localhost; export NO_PROXY; ${await example.innerText()}`], { env });
+    expect(JSON.parse(answer.stdout)).toMatchObject({ status: "completed", revision: 2, stage: "production" });
+  }
+
+  await tab(page, "Traces");
+  await page.getByRole("link", { name: /^Completed/ }).first().click();
+  await expect(page.getByText("Called by an application, with the access key Web shop, for production.")).toBeVisible();
+  await tab(page, "Releases");
+  await expect(page.getByRole("list", { name: "Access keys" })).toContainText("Last used");
+  await page.getByRole("button", { name: "Revoke Web shop" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByRole("list", { name: "Access keys" })).toBeHidden();
+  await expect(run("node", ["--input-type=module", "-e", script], { env })).rejects.toThrow("revoked");
 });
