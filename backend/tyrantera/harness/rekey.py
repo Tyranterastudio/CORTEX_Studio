@@ -16,6 +16,7 @@ from tyrantera.core.loop import new_event_loop
 from tyrantera.core.vault import CannotOpen, Vault
 from tyrantera.harness.credentials import reseal
 from tyrantera.harness.models import Credential
+from tyrantera.identity import models as _identity  # noqa: F401  Its tables are referred to.
 
 
 async def rekey(sessionmaker: async_sessionmaker[AsyncSession], vault: Vault) -> tuple[int, int]:
