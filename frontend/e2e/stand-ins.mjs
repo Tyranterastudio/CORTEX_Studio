@@ -10,7 +10,8 @@ function claude(request, body, response, json) {
     return json(401, { type: "error", error: { type: "authentication_error", message: "invalid key" } });
   }
   const send = (event) => response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-  const message = { id: "msg_1", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1_000, output_tokens: 1 } };
+  const cached = Array.isArray(body.system) && body.system[0].cache_control ? 600 : 0;
+  const message = { id: "msg_1", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1_000 - cached, cache_read_input_tokens: cached, cache_creation_input_tokens: 0, output_tokens: 1 } };
   response.writeHead(200, { "content-type": "text/event-stream" });
   send({ type: "message_start", message });
   send({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });

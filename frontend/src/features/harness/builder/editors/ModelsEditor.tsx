@@ -8,7 +8,7 @@ import { ADDRESSES, compactTokens, EFFORTS, findModel, installed, originOf, pric
 import { useDraft } from "../draft";
 import { ConditionFields } from "../ConditionFields";
 import { KeyField } from "../KeyField";
-import { LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
+import { CheckField, LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
 import { AddButton, freshName, ListItem, moveItem, replaceAt, useModule } from "./list";
 
 type Models = HarnessConfig["models"];
@@ -60,7 +60,7 @@ export function ModelsEditor() {
             patch({
               bindings: [
                 ...bindings,
-                { id: bindings.length ? freshName("model", bindings.map((b) => b.id)) : "primary", provider: bindings.at(-1)?.provider ?? "ollama", model: "", parameters: NO_PARAMETERS, credential: null, base_url: null },
+                { id: bindings.length ? freshName("model", bindings.map((b) => b.id)) : "primary", provider: bindings.at(-1)?.provider ?? "ollama", model: "", parameters: NO_PARAMETERS, credential: null, base_url: null, prompt_cache: false },
               ],
             })
           }
@@ -146,7 +146,7 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
           label="Provider"
           value={binding.provider}
           options={[["ollama", "Ollama, on this machine"], ["anthropic", "Anthropic"], ["openai", "OpenAI"], ["google_gemini", "Google Gemini"], ["azure", "Azure"], ["openai_compatible", "OpenAI-compatible"], ["self_hosted", "Self-hosted"]]}
-          onChange={(provider) => onChange({ provider, credential: null, base_url: null })}
+          onChange={(provider) => onChange({ provider, credential: null, base_url: null, prompt_cache: false })}
         />
         <TextField path={`${path}.model`} label="Model ID" hint={MODEL_HINTS[binding.provider] ?? "Exactly as the provider writes it."} code suggestions={suggestions} value={binding.model} onChange={(model) => onChange({ model })} />
         <TextField path={`${path}.id`} label="Name in this harness" hint="Rules refer to this name." code value={binding.id} onChange={(id) => onChange({ id })} />
@@ -165,6 +165,15 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
       )}
       {isOllama && local.data && <LocalFacts local={local.data} model={binding.model} onPick={(model) => onChange({ model })} />}
       {!isOllama && binding.model && registry.data && <ModelFacts spec={spec} source={registry.data.sources[binding.provider]} />}
+      {(binding.provider === "anthropic" || binding.prompt_cache) && (
+        <CheckField
+          path={`${path}.prompt_cache`}
+          label="Cache the start of the prompt"
+          hint="Claude keeps the instructions, tools and earlier turns for 5 minutes. Keeping them costs a quarter more, and reading them back costs far less. Worth it when runs follow each other closely or call tools."
+          value={binding.prompt_cache}
+          onChange={(prompt_cache) => onChange({ prompt_cache })}
+        />
+      )}
       <details className="more">
         <summary>Parameters ({set ? `${plural(set, "value")} set` : "none set"})</summary>
         <p className="hint">

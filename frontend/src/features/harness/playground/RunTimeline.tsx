@@ -103,6 +103,12 @@ export function RunFacts({ run }: { run: Run }) {
       <dd>{run.steps.filter((s) => s.type === "tool").length}</dd>
       <dt>Input</dt>
       <dd>{run.input_tokens === null ? "Not reported" : plural(run.input_tokens, "token")}</dd>
+      {run.cached_tokens !== null && run.cached_tokens > 0 && (
+        <>
+          <dt>From cache</dt>
+          <dd>{plural(run.cached_tokens, "token")}</dd>
+        </>
+      )}
       <dt>Output</dt>
       <dd>{run.output_tokens === null ? "Not reported" : plural(run.output_tokens, "token")}</dd>
       <dt>Estimated cost</dt>

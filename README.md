@@ -70,6 +70,9 @@ Each run shows an estimated cost, from the tokens the API reported and its list 
 limit under **Execution limits** to stop a run before a call that could pass it. An evaluation runs
 every test case, so it costs as much as all of them together.
 
+If runs follow each other within five minutes or call tools, turn on **Cache the start of the prompt**
+for the model. The run then shows how much of its input came from the cache.
+
 Thinking uses output tokens too. If a run ends before its answer, raise the output limit.
 
 ## Run a harness on another provider

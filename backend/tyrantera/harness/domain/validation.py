@@ -24,6 +24,7 @@ from tyrantera.harness.domain.config import (
     HttpHandler,
     ModelBinding,
     Module,
+    Provider,
     Tool,
     Variable,
 )
@@ -267,6 +268,13 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
                 "over_limit",
                 f"“{binding.id}” asks for {requested:,} output tokens, over the harness limit of "
                 f"{config.limits.max_output_tokens:,}.",
+            )
+        if binding.prompt_cache and binding.provider != Provider.anthropic:
+            yield _warning(
+                m,
+                f"models.bindings[{index}].prompt_cache",
+                "setting_unused",
+                "Only Claude has to be asked to cache, so this has no effect here.",
             )
         yield from _base_url(f"models.bindings[{index}]", binding)
         yield from _registry(config, f"models.bindings[{index}]", binding)

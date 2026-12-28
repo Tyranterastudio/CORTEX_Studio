@@ -44,4 +44,18 @@ test("a harness runs on a Claude model with a stored key and shows what it cost"
   await page.getByRole("link", { name: "Usage" }).click();
   await expect(page.getByRole("row", { name: "Estimated cost About $0.0080" })).toBeVisible();
   await expectAccessible(page);
+
+  await page.goto(harness);
+  await openModule(page, "Models and routing");
+  await page.getByLabel("Cache the start of the prompt").check();
+  await expectAccessible(page);
+  await saveRevision(page, 4);
+  await page.getByRole("link", { name: "Playground" }).first().click();
+  await page.getByRole("textbox", { name: "User message" }).fill("Again");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByText("Claude read: Again")).toBeVisible();
+  const details = page.getByRole("complementary", { name: "Run details" });
+  await expect(details).toContainText("From cache600 tokens");
+  // 400 in at $4, 600 from the cache at $0.20 and 200 out at $20 per million.
+  await expect(details).toContainText("About $0.0057");
 });

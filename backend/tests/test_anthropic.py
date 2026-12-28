@@ -34,8 +34,13 @@ def refuses(status: int, kind: str, message: str) -> httpx2.Response:
     return httpx2.Response(status, json=error)
 
 
-def start(tokens: int = 1_000) -> dict:
-    usage = {"input_tokens": tokens, "output_tokens": 1}
+def start(read: int = 0, kept: int = 0) -> dict:
+    usage = {
+        "input_tokens": 1_000 - read - kept,
+        "cache_read_input_tokens": read,
+        "cache_creation_input_tokens": kept,
+        "output_tokens": 1,
+    }
     message = {
         "id": "msg_1", "type": "message", "role": "assistant", "model": OPUS, "content": [],
         "stop_reason": None, "stop_sequence": None, "usage": usage,
@@ -43,8 +48,15 @@ def start(tokens: int = 1_000) -> dict:
     return {"type": "message_start", "message": message}
 
 
-def answers(*blocks: dict, stop: str = "end_turn", tokens: int = 200, **delta) -> httpx2.Response:
-    events = [start()]
+def answers(
+    *blocks: dict,
+    stop: str = "end_turn",
+    tokens: int = 200,
+    read: int = 0,
+    kept: int = 0,
+    **delta,
+) -> httpx2.Response:
+    events = [start(read, kept)]
     for index, block in enumerate(blocks):
         match block["type"]:
             case "text":
@@ -81,9 +93,9 @@ def says(text: str, **extra) -> httpx2.Response:
 THOUGHT = {"type": "thinking", "thinking": "I should look.", "signature": "c2lnbmVk"}
 
 
-def asks(arguments: object, stop: str = "tool_use") -> httpx2.Response:
+def asks(arguments: object, stop: str = "tool_use", **extra) -> httpx2.Response:
     call = {"type": "tool_use", "id": "toolu_1", "name": "order", "input": arguments}
-    return answers(THOUGHT, call, stop=stop)
+    return answers(THOUGHT, call, stop=stop, **extra)
 
 
 DECLINED = {"type": "refusal", "category": "cyber", "explanation": None}
@@ -172,7 +184,7 @@ async def test_a_run_uses_the_stored_key_and_estimates_its_cost(
     assert asked["stop_sequences"] == ["END"]
     assert asked["thinking"] == {"type": "adaptive", "display": "summarized"}
     assert asked["output_config"] == {"effort": "low"}
-    assert not {"temperature", "top_p", "tools"} & asked.keys()
+    assert not {"temperature", "top_p", "tools", "cache_control"} & asked.keys()
 
     harness = (await api.http.get(f"{api.ws}/harnesses")).json()["items"][0]
     usage = (await api.http.get(f"{api.ws}/harnesses/{harness['id']}/usage")).json()
@@ -208,6 +220,41 @@ async def test_a_tool_call_sends_the_response_back_unchanged(
     [block] = answer["content"]
     assert block["tool_use_id"] == "toolu_1" and block["is_error"] is False
     assert "shipped" in block["content"]
+
+
+KEEP = {"type": "ephemeral"}
+
+
+async def test_a_tool_loop_reads_back_what_it_kept_and_pays_less(
+    sign_up: SignUp, claude: FakeClaude, server: ToolServer
+):
+    api = await with_key(sign_up)
+    claude.script = [asks({"id": "7"}, kept=900), says("Shipped", read=900, kept=50)]
+    cfg = config(binding(prompt_cache=True), tools={"items": [tool(server)]})
+    _, result = await run(api, cfg)
+
+    for asked in claude.asked:
+        [block] = asked["system"]
+        assert block["text"].startswith("Be kind.") and block["cache_control"] == KEEP
+        assert asked["cache_control"] == KEEP
+    assert claude.asked[0]["system"] == claude.asked[1]["system"]
+    assert (result["run"]["input_tokens"], result["run"]["cached_tokens"]) == (2_000, 900)
+    # Input at $4, $5 when it is kept and $0.20 when it is read back. Output at $20.
+    first = 100 * 4 + 900 * 5 + 200 * 20
+    second = 50 * 4 + 900 * 0.2 + 50 * 5 + 200 * 20
+    assert result["run"]["cost_usd"] == pytest.approx((first + second) / 1_000_000)
+
+    harness = (await api.http.get(f"{api.ws}/harnesses")).json()["items"][0]
+    usage = (await api.http.get(f"{api.ws}/harnesses/{harness['id']}/usage")).json()
+    assert usage["cached_tokens"] == 900
+
+
+async def test_a_single_question_only_keeps_the_instructions(sign_up: SignUp, claude: FakeClaude):
+    api = await with_key(sign_up)
+    claude.script = [says("Hi")]
+    await run(api, config(binding(prompt_cache=True)))
+    [asked] = claude.asked
+    assert asked["system"][0]["cache_control"] == KEEP and "cache_control" not in asked
 
 
 async def test_a_refused_tool_call_is_marked_as_an_error(

@@ -3887,6 +3887,12 @@
           "parameters": {
             "$ref": "#/components/schemas/ModelParameters-Input"
           },
+          "prompt_cache": {
+            "default": false,
+            "description": "Ask Claude to keep the start of the prompt for five minutes. Reading it back is cheaper than sending it again, and keeping it costs more. Only for `anthropic`.",
+            "title": "Prompt Cache",
+            "type": "boolean"
+          },
           "provider": {
             "$ref": "#/components/schemas/Provider"
           }
@@ -3943,6 +3949,12 @@
           "parameters": {
             "$ref": "#/components/schemas/ModelParameters-Output"
           },
+          "prompt_cache": {
+            "default": false,
+            "description": "Ask Claude to keep the start of the prompt for five minutes. Reading it back is cheaper than sending it again, and keeping it costs more. Only for `anthropic`.",
+            "title": "Prompt Cache",
+            "type": "boolean"
+          },
           "provider": {
             "$ref": "#/components/schemas/Provider"
           }
@@ -3953,7 +3965,8 @@
           "model",
           "parameters",
           "credential",
-          "base_url"
+          "base_url",
+          "prompt_cache"
         ],
         "title": "ModelBinding",
         "type": "object"
@@ -4271,6 +4284,12 @@
             },
             "title": "Aliases",
             "type": "array"
+          },
+          "cache_on_request": {
+            "default": false,
+            "description": "Whether input is only cached when a harness asks for it.",
+            "title": "Cache On Request",
+            "type": "boolean"
           },
           "characters_per_token": {
             "title": "Characters Per Token",
@@ -5967,6 +5986,18 @@
             "description": "The key of the application that asked. Null when a person did.",
             "title": "Access Key Id"
           },
+          "cached_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of the input that the provider had cached. Null when it did not say.",
+            "title": "Cached Tokens"
+          },
           "cost_usd": {
             "anyOf": [
               {
@@ -6134,6 +6165,7 @@
           "model_calls",
           "input_tokens",
           "output_tokens",
+          "cached_tokens",
           "cost_usd",
           "first_token_ms",
           "duration_ms",
@@ -7158,6 +7190,11 @@
             "title": "Blocked",
             "type": "integer"
           },
+          "cached_tokens": {
+            "description": "The part of the input that providers reported as read from their cache.",
+            "title": "Cached Tokens",
+            "type": "integer"
+          },
           "completed": {
             "title": "Completed",
             "type": "integer"
@@ -7245,6 +7282,7 @@
           "p95_duration_ms",
           "input_tokens",
           "output_tokens",
+          "cached_tokens",
           "cost_usd",
           "without_cost",
           "with_fallback",

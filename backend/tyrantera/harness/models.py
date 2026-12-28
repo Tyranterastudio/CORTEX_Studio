@@ -108,6 +108,8 @@ class HarnessRun(IdMixin, Base):
     model_calls: Mapped[int] = mapped_column(Integer)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
+    # The part of the input that the provider had cached, if it said.
+    cached_tokens: Mapped[int | None] = mapped_column(Integer)
     # An estimate from list prices at the time, so a later price change does not rewrite it.
     cost_usd: Mapped[float | None] = mapped_column(Double)
     first_token_ms: Mapped[int | None] = mapped_column(Integer)

@@ -200,6 +200,8 @@ class Outcome:
     model: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    # The part of the input that came from the provider's cache. None when none of them said.
+    cached_tokens: int | None = None
     # At list prices. None when nothing was counted, or a call's price or tokens are not known.
     cost_usd: float | None = None
     first_token_ms: int | None = None
@@ -736,6 +738,7 @@ class Engine:
         out, binding = self.outcome, request.binding
         out.input_tokens = _add(out.input_tokens, used.input_tokens)
         out.output_tokens = _add(out.output_tokens, used.output_tokens)
+        out.cached_tokens = _add(out.cached_tokens, used.cached_tokens)
         cost = call_cost(
             binding,
             used.input_tokens,

@@ -2788,6 +2788,12 @@ export interface components {
             /** Model */
             model: string;
             parameters?: components["schemas"]["ModelParameters-Input"];
+            /**
+             * Prompt Cache
+             * @description Ask Claude to keep the start of the prompt for five minutes. Reading it back is cheaper than sending it again, and keeping it costs more. Only for `anthropic`.
+             * @default false
+             */
+            prompt_cache: boolean;
             provider: components["schemas"]["Provider"];
         };
         /** ModelBinding */
@@ -2810,6 +2816,12 @@ export interface components {
             /** Model */
             model: string;
             parameters: components["schemas"]["ModelParameters-Output"];
+            /**
+             * Prompt Cache
+             * @description Ask Claude to keep the start of the prompt for five minutes. Reading it back is cheaper than sending it again, and keeping it costs more. Only for `anthropic`.
+             * @default false
+             */
+            prompt_cache: boolean;
             provider: components["schemas"]["Provider"];
         };
         /** ModelCheck */
@@ -2904,6 +2916,12 @@ export interface components {
              * @default []
              */
             aliases: string[];
+            /**
+             * Cache On Request
+             * @description Whether input is only cached when a harness asks for it.
+             * @default false
+             */
+            cache_on_request: boolean;
             /** Characters Per Token */
             characters_per_token: number;
             /**
@@ -3635,6 +3653,11 @@ export interface components {
              */
             access_key_id: string | null;
             /**
+             * Cached Tokens
+             * @description The part of the input that the provider had cached. Null when it did not say.
+             */
+            cached_tokens: number | null;
+            /**
              * Cost Usd
              * @description Estimated from the tokens and list prices, not what was billed. A call that broke off is not in it. Null when a price or a count is not known.
              */
@@ -4165,6 +4188,11 @@ export interface components {
              * @description Runs that a guardrail stopped.
              */
             blocked: number;
+            /**
+             * Cached Tokens
+             * @description The part of the input that providers reported as read from their cache.
+             */
+            cached_tokens: number;
             /** Completed */
             completed: number;
             /**
