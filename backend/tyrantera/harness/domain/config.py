@@ -11,8 +11,9 @@ Changing the shape: add a new `schema_version`, and an upgrade step in `load_con
 """
 
 import json
+from collections.abc import Iterator
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -21,7 +22,10 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
+    model_validator,
 )
+
+from tyrantera.harness.domain.template import fragment_uses
 
 CURRENT_SCHEMA_VERSION = 2
 
@@ -104,6 +108,19 @@ class ConditionalInstruction(Strict):
     text: Text = ""
 
 
+FragmentText = Annotated[str, StringConstraints(max_length=20_000)]
+# A few characters put a whole fragment in, so this bounds how far a small request can grow.
+MAX_FRAGMENT_USES = 50
+
+
+class Fragment(Strict):
+    """A copy of one revision of a shared fragment, so a harness never changes when it does."""
+
+    name: Slug
+    revision: Annotated[int, Field(ge=1, le=2_147_483_647)]
+    text: FragmentText
+
+
 class Instructions(Strict):
     system: Text = ""
     developer: Text = ""
@@ -113,6 +130,23 @@ class Instructions(Strict):
     ] = []
     task: Text = ""
     variables: Annotated[list[Variable], Field(max_length=100)] = []
+    fragments: Annotated[
+        list[Fragment],
+        Field(max_length=20, description="Put in where a prompt says `{{> name}}`."),
+    ] = []
+
+    def templates(self) -> Iterator[tuple[str, str]]:
+        """Each prompt an author writes here, with its path."""
+        for field in ("system", "developer", "task"):
+            yield f"instructions.{field}", getattr(self, field)
+        for index, item in enumerate(self.conditional):
+            yield f"instructions.conditional[{index}].text", item.text
+
+    @model_validator(mode="after")
+    def _few_enough_uses(self) -> Self:
+        if sum(len(fragment_uses(text)) for _, text in self.templates()) > MAX_FRAGMENT_USES:
+            raise ValueError(f"The prompts can use fragments {MAX_FRAGMENT_USES} times in all.")
+        return self
 
 
 # Behaviour

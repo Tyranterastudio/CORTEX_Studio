@@ -43,6 +43,13 @@ executor cannot disagree.
 Structural errors, such as a negative limit, are refused. Semantic errors, such as a missing model,
 are saved and reported, because a draft has to be allowed to be unfinished.
 
+## Shared prompt text
+
+A fragment is prompt text that a workspace's harnesses share, with revisions of its own
+(`harness/fragments.py`). A harness holds a copy of the revision it uses, and saving refuses a copy that
+differs from the original. So a harness changes only when someone updates it, and the renderer needs no
+database. See [ADR 0006](adr/0006-prompt-fragments.md).
+
 ## How a run works
 
 `POST /v1/workspaces/{id}/harnesses/{id}/runs` runs a saved revision and streams one JSON event per

@@ -4,10 +4,10 @@ import { call, errorMessage, http, type Change } from "@/api/client";
 import { harnessKeys, releasesQuery, useHarnessMutation } from "@/api/queries";
 import { ConfirmDialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
+import { LineDiff } from "@/components/LineDiff";
 import { useToast } from "@/components/Toast";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
-import { lineDiff } from "../lib/lineDiff";
 import { MODULES, plural } from "../lib/modules";
 
 export function RevisionsPage() {
@@ -171,21 +171,12 @@ function display(value: unknown): string {
 }
 
 function ChangeView({ change }: { change: Change }) {
-  const lines = lineDiff(display(change.before), display(change.after));
   return (
     <article className="change">
       <h4>
         <code>{change.path}</code> <span>{KIND[change.kind]}</span>
       </h4>
-      <pre>
-        {lines.map((line, i) => (
-          <span key={i} className={line.kind}>
-            <span className="visually-hidden">{line.kind === "same" ? "" : `${line.kind}: `}</span>
-            {line.text || " "}
-            {"\n"}
-          </span>
-        ))}
-      </pre>
+      <LineDiff before={display(change.before)} after={display(change.after)} />
     </article>
   );
 }

@@ -224,11 +224,15 @@ async def test_changes_are_audited_without_content(sign_up: SignUp):
         "DELETE FROM audit_events",
         "UPDATE releases SET revision = 1",
         "DELETE FROM releases",
+        "UPDATE prompt_fragment_revisions SET text = 'x'",
+        "DELETE FROM prompt_fragment_revisions",
     ],
 )
 async def test_history_is_immutable_in_the_database(sign_up: SignUp, app, statement: str):
     ada = await sign_up()
     harness = await ada.create_harness(config=config())
+    fragment = {"name": "refunds", "text": "Refund within 30 days."}
+    assert (await ada.http.post(f"{ada.ws}/fragments", json=fragment)).status_code == 201
     staged = {"stage": "staging", "revision": 1, "replaces": None}
     url = f"{ada.ws}/harnesses/{harness['id']}/releases"
     assert (await ada.http.post(url, json=staged)).status_code == 201

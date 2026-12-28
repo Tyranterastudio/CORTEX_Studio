@@ -29,7 +29,12 @@ from tyrantera.harness.domain.config import (
 )
 from tyrantera.harness.domain.prompt import matches_type, render
 from tyrantera.harness.domain.registry import API_LIMITS, LISTED_PROVIDERS, Lifecycle, find_model
-from tyrantera.harness.domain.template import BUILTIN_VARIABLES, path_parameters, placeholders
+from tyrantera.harness.domain.template import (
+    BUILTIN_VARIABLES,
+    fragment_uses,
+    path_parameters,
+    placeholders,
+)
 
 
 class Severity(StrEnum):
@@ -146,15 +151,33 @@ def _instructions(config: HarnessConfig) -> Iterator[Issue]:
 
     declared: dict[str, Variable] = {v.name: v for v in ins.variables}
     used: set[str] = set()
-    templates = [(f"instructions.{f}", getattr(ins, f)) for f in ("system", "developer", "task")]
     for index, item in enumerate(ins.conditional):
         path = f"instructions.conditional[{index}]"
-        templates.append((f"{path}.text", item.text))
         used.add(item.when.variable)
         yield from _condition(m, f"{path}.when", item.when, declared)
         if not item.text.strip():
             yield _error(m, f"{path}.text", "missing", f"Write what “{item.id}” tells the model.")
     yield from _duplicates(m, "instructions.conditional", "id", (c.id for c in ins.conditional))
+
+    fragments = {f.name for f in ins.fragments}
+    uses: set[str] = set()
+    for path, template in ins.templates():
+        put_in = set(fragment_uses(template))
+        uses |= put_in
+        for name in sorted(put_in - fragments):
+            yield _error(
+                m,
+                path,
+                "fragment_missing",
+                f"{{{{> {name}}}}} is used here but is not in the fragment list.",
+            )
+    yield from _duplicates(m, "instructions.fragments", "name", (f.name for f in ins.fragments))
+    templates = list(ins.templates())
+    for index, fragment in enumerate(ins.fragments):
+        path = f"instructions.fragments[{index}]"
+        templates.append((path, fragment.text))
+        if fragment.name not in uses:
+            yield _warning(m, path, "fragment_unused", f"No prompt uses “{fragment.name}”.")
 
     for path, template in templates:
         names, malformed = placeholders(template)

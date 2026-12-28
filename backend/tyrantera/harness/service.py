@@ -13,6 +13,7 @@ from tyrantera.core.pagination import decode_cursor
 from tyrantera.harness.domain.config import HarnessConfig, load_config
 from tyrantera.harness.domain.diff import Change, diff
 from tyrantera.harness.domain.validation import Severity, validate
+from tyrantera.harness.fragments import verify_copies
 from tyrantera.harness.models import Harness, HarnessRevision
 from tyrantera.identity.access import Access
 from tyrantera.identity.models import User
@@ -67,6 +68,7 @@ def record(
 async def create(
     session: AsyncSession, access: Access, *, name: str, description: str, config: HarnessConfig
 ) -> Harness:
+    await verify_copies(session, access, config)
     harness = Harness(
         workspace_id=access.workspace.id,
         name=name,
@@ -223,6 +225,7 @@ async def save_config(
     previous = load_config(head.config).canonical()
     if canonical == previous:
         return harness, head
+    await verify_copies(session, access, config)
 
     changed = sorted({c.module.value for c in diff(previous, canonical)})
     harness.head_revision += 1

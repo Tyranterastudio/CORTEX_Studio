@@ -35,6 +35,7 @@ export type AccessKey = Schemas["AccessKeyOut"];
 export type Releases = Schemas["ReleasesOut"];
 export type Release = Schemas["ReleaseOut"];
 export type Credential = Schemas["CredentialOut"];
+export type Fragment = Schemas["FragmentOut"];
 export type AuditEvent = Schemas["AuditEventOut"];
 
 export class ApiError extends Error {

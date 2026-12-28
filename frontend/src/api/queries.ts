@@ -61,6 +61,15 @@ export const credentialsQuery = (workspaceId: string) =>
     staleTime: 0,
   });
 
+/** Prompt text the workspace's harnesses share, each at its latest revision. */
+export const fragmentsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: ["fragments", workspaceId, "list"],
+    queryFn: () => call(http.GET("/v1/workspaces/{workspace_id}/fragments", { params: { path: { workspace_id: workspaceId } } })),
+    // Saving any harness can change what uses a fragment.
+    staleTime: 0,
+  });
+
 export const harnessKeys = {
   list: (workspaceId: string) => ["harnesses", workspaceId] as const,
   one: (workspaceId: string, id: string) => ["harness", workspaceId, id] as const,

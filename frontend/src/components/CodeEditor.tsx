@@ -13,12 +13,15 @@ const highlight = HighlightStyle.define([
   { tag: [tags.number, tags.bool, tags.null], color: "#6a3fb5" },
 ]);
 
-/** Marks {{variables}}: known names in one style, names nothing declares in another. */
+/** `{{> name }}` puts a fragment in. Its key is written one way, however it is spaced. */
+const nameIn = (placeholder: string) => placeholder.replace(/^>\s*/, "> ");
+
+/** Marks {{variables}} and {{> fragments}}: known names in one style, names nothing declares in another. */
 function variableMarks(known: ReadonlySet<string>): Extension {
   const matcher = new MatchDecorator({
     regexp: /\{\{\s*(.*?)\s*\}\}/g,
     decoration: (match) =>
-      Decoration.mark({ class: known.has(match[1] ?? "") ? "cm-variable" : "cm-variable unknown" }),
+      Decoration.mark({ class: known.has(nameIn(match[1] ?? "")) ? "cm-variable" : "cm-variable unknown" }),
   });
   return ViewPlugin.fromClass(
     class {
@@ -39,6 +42,7 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   language?: "text" | "json";
+  /** Names to mark as known. A fragment is `> name`. */
   variables?: ReadonlySet<string>;
   readOnly?: boolean;
   invalid?: boolean;
