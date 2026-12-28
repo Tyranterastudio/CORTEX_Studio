@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
 import httpx
@@ -10,12 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import undefer
 
+from tyrantera.core.config import Settings
 from tyrantera.core.errors import Invalid
 from tyrantera.core.vault import CannotOpen, Sealed, Vault
-from tyrantera.harness.domain.config import HarnessConfig, Module, Provider
+from tyrantera.harness.domain.config import OWN_ADDRESS, HarnessConfig, Module, Provider
 from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.models import Credential
-from tyrantera.harness.runtime.http_tool import Sign, Signature, ToolError, origin_of
+from tyrantera.harness.runtime.http_tool import Sign, Signature, ToolError
+from tyrantera.harness.runtime.network import origin_of
 from tyrantera.harness.runtime.prepare import reachable
 
 
@@ -97,19 +99,30 @@ def _tool_uses(config: HarnessConfig, only: str | None = None) -> Iterator[_Use]
             )
 
 
-def _model_uses(config: HarnessConfig, anthropic_url: str) -> Iterator[_Use]:
+def model_urls(settings: Settings) -> dict[Provider, str]:
+    """The providers that are called at one address for everyone, unless they are turned off."""
+    urls = {
+        Provider.anthropic: settings.anthropic_url,
+        Provider.openai: settings.openai_url,
+        Provider.google_gemini: settings.gemini_url,
+    }
+    return {provider: url for provider, url in urls.items() if url}
+
+
+def _model_uses(config: HarnessConfig, urls: Mapping[Provider, str]) -> Iterator[_Use]:
     for index, binding in reachable(config):
-        if binding.provider == Provider.anthropic and binding.credential:
+        url = binding.base_url if binding.provider in OWN_ADDRESS else urls.get(binding.provider)
+        if binding.credential and binding.provider != Provider.ollama:
             path = f"models.bindings[{index}].credential"
-            origin = _origin(anthropic_url)
+            origin = _origin(url) if url else None
             yield _Use(Module.models, path, binding.id, binding.credential, origin)
 
 
 async def require_credentials(
-    session: AsyncSession, workspace_id: uuid.UUID, config: HarnessConfig, anthropic_url: str
+    session: AsyncSession, workspace_id: uuid.UUID, config: HarnessConfig, settings: Settings
 ) -> None:
     """Refuse to start when a model or a tool cannot use the key it names."""
-    uses = [*_model_uses(config, anthropic_url), *_tool_uses(config)]
+    uses = [*_model_uses(config, model_urls(settings)), *_tool_uses(config)]
     await _require(session, workspace_id, uses)
 
 

@@ -743,6 +743,25 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * ApiLimits
+         * @description What a provider's API takes at all. One of its models may take less.
+         */
+        ApiLimits: {
+            /**
+             * Efforts
+             * @default [
+             *       "low",
+             *       "medium",
+             *       "high",
+             *       "xhigh",
+             *       "max"
+             *     ]
+             */
+            efforts: ("low" | "medium" | "high" | "xhigh" | "max")[];
+            /** Parameters */
+            parameters: ("max_output_tokens" | "temperature" | "top_p" | "stop" | "seed" | "frequency_penalty" | "presence_penalty" | "reasoning_effort")[];
+        };
+        /**
          * ApprovalEvent
          * @description A policy waits for a person. Shown to whoever runs the harness and not stored.
          */
@@ -1294,17 +1313,19 @@ export interface components {
         /** CredentialList */
         CredentialList: {
             /**
-             * Anthropic Origin
-             * @description The server a key for Claude models is for. Null when they are turned off.
-             */
-            anthropic_origin: string | null;
-            /**
              * Can Store
              * @description Whether this server has a key to encrypt with.
              */
             can_store: boolean;
             /** Items */
             items: components["schemas"]["CredentialOut"][];
+            /**
+             * Model Origins
+             * @description The server that each provider's keys are for. Without those that are turned off, and those whose address is part of a harness.
+             */
+            model_origins: {
+                [key: string]: string;
+            };
         };
         /** CredentialOut */
         CredentialOut: {
@@ -2055,6 +2076,11 @@ export interface components {
         /** ModelBinding */
         "ModelBinding-Input": {
             /**
+             * Base Url
+             * @description Where to call it, up to and including `/v1`. Only for `azure`, `openai_compatible` and `self_hosted`, which have no address of their own.
+             */
+            base_url?: string | null;
+            /**
              * Credential
              * @description The stored API key to call it with. Not for local models.
              */
@@ -2071,6 +2097,11 @@ export interface components {
         };
         /** ModelBinding */
         "ModelBinding-Output": {
+            /**
+             * Base Url
+             * @description Where to call it, up to and including `/v1`. Only for `azure`, `openai_compatible` and `self_hosted`, which have no address of their own.
+             */
+            base_url: string | null;
             /**
              * Credential
              * @description The stored API key to call it with. Not for local models.
@@ -2148,6 +2179,13 @@ export interface components {
         };
         /** ModelRegistry */
         ModelRegistry: {
+            /**
+             * Apis
+             * @description What each provider's API takes, for models that are not listed.
+             */
+            apis: {
+                [key: string]: components["schemas"]["ApiLimits"];
+            };
             /**
              * Checked On
              * Format: date
@@ -2449,7 +2487,7 @@ export interface components {
          * @description Adapter families a binding can name. `runtime/prepare.py` lists those that can run.
          * @enum {string}
          */
-        Provider: "anthropic" | "openai_compatible" | "google_gemini" | "azure" | "self_hosted" | "ollama";
+        Provider: "anthropic" | "openai" | "openai_compatible" | "google_gemini" | "azure" | "self_hosted" | "ollama";
         /** RegisterIn */
         RegisterIn: {
             /**

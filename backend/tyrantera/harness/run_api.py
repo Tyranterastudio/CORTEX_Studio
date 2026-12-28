@@ -107,7 +107,7 @@ async def run_harness(
     if blocked := errors or run_blockers(config):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
 
-    await require_credentials(session, access.workspace.id, config, settings.anthropic_url)
+    await require_credentials(session, access.workspace.id, config, settings)
 
     screened = await asyncio.to_thread(screen, config, body.values, body.history)
     prepared = prepare(config, screened.values, screened.history)

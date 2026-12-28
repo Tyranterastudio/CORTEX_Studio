@@ -11,6 +11,7 @@ from tyrantera.harness.domain.budget import estimate
 from tyrantera.harness.domain.condition import effective_value, matches
 from tyrantera.harness.domain.config import (
     JUDGED_KINDS,
+    OWN_ADDRESS,
     ContextSourceKind,
     HarnessConfig,
     JsonObject,
@@ -24,7 +25,10 @@ from tyrantera.harness.domain.prompt import Section, SectionKey, ValueState, ren
 from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.runtime.provider import Message
 
-EXECUTABLE_PROVIDERS = frozenset({Provider.ollama, Provider.anthropic})
+# The others run without a key when their server does not ask for one.
+KEY_NEEDED = frozenset(
+    {Provider.anthropic, Provider.openai, Provider.google_gemini, Provider.azure}
+)
 MAX_PROMPT_CHARACTERS = 1_000_000
 
 
@@ -87,17 +91,18 @@ def _blockers(config: HarnessConfig) -> Iterator[Issue]:
         return Issue(module=module, path=path, severity=Severity.error, code=code, message=message)
 
     for index, binding in reachable(config):
-        if binding.provider not in EXECUTABLE_PROVIDERS:
+        path = f"models.bindings[{index}]"
+        if binding.provider in OWN_ADDRESS and not binding.base_url:
             yield blocker(
                 Module.models,
-                f"models.bindings[{index}].provider",
-                "provider_not_executable",
-                f"“{binding.id}” cannot run yet. Only Anthropic and Ollama models can.",
+                f"{path}.base_url",
+                "address_missing",
+                f"“{binding.id}” has no address to call. Add it under Models and routing.",
             )
-        elif binding.provider == Provider.anthropic and binding.credential is None:
+        if binding.provider in KEY_NEEDED and binding.credential is None:
             yield blocker(
                 Module.models,
-                f"models.bindings[{index}].credential",
+                f"{path}.credential",
                 "credential_missing",
                 f"“{binding.id}” needs an API key. Choose one under Models and routing.",
             )

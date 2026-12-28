@@ -1,5 +1,6 @@
 import re
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -16,10 +17,11 @@ from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.core.vault import Vault
-from tyrantera.harness.credentials import seal
-from tyrantera.harness.domain.config import Slug
+from tyrantera.harness.credentials import model_urls, seal
+from tyrantera.harness.domain.config import Provider, Slug
 from tyrantera.harness.models import Credential, Harness, HarnessRevision
-from tyrantera.harness.runtime.http_tool import OWN_HEADERS, HttpTools, origin_of
+from tyrantera.harness.runtime.http_tool import OWN_HEADERS
+from tyrantera.harness.runtime.network import Network, origin_of
 from tyrantera.identity.access import Access, Permission, require
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/credentials", tags=["credentials"])
@@ -71,8 +73,9 @@ class CredentialOut(BaseModel):
 
 class CredentialList(BaseModel):
     can_store: bool = Field(description="Whether this server has a key to encrypt with.")
-    anthropic_origin: str | None = Field(
-        description="The server a key for Claude models is for. Null when they are turned off."
+    model_origins: dict[Provider, str] = Field(
+        description="The server that each provider's keys are for. Without those that are turned "
+        "off, and those whose address is part of a harness."
     )
     items: list[CredentialOut]
 
@@ -87,7 +90,7 @@ def _vault(request: Request) -> Vault:
     return vault
 
 
-def _origin(text: str, tools: HttpTools) -> str:
+def _origin(text: str, networks: Sequence[Network]) -> str:
     try:
         url = httpx.URL(text)
     except httpx.InvalidURL:
@@ -95,7 +98,9 @@ def _origin(text: str, tools: HttpTools) -> str:
     plain = not (url.userinfo or url.query or url.fragment) and url.path in ("", "/")
     if url.scheme not in ("http", "https") or not url.host or not plain:
         raise Invalid("Write only the start of the address, such as https://api.example.com.")
-    if url.scheme == "http" and not tools.is_private_host(url.host, url.port or 80):
+    if url.scheme == "http" and not any(
+        n.allows_private(url.host, url.port or 80) for n in networks
+    ):
         raise Invalid("A key is only sent over https, so that nobody on the way can read it.")
     return origin_of(url)
 
@@ -173,9 +178,7 @@ async def list_credentials(
     users = await _users(session, access.workspace.id)
     return CredentialList(
         can_store=vault is not None,
-        anthropic_origin=(
-            origin_of(httpx.URL(settings.anthropic_url)) if settings.anthropic_url else None
-        ),
+        model_origins={p: origin_of(httpx.URL(u)) for p, u in model_urls(settings).items()},
         items=[_out(row, vault, users.get(row.name, [])) for row in rows],
     )
 
@@ -189,7 +192,7 @@ async def add_credential(
         id=uuid.uuid4(),
         workspace_id=access.workspace.id,
         name=body.name,
-        origin=_origin(body.origin, request.app.state.runner.tools),
+        origin=_origin(body.origin, request.app.state.networks),
         header=body.header,
         scheme=body.scheme,
         updated_at=datetime.now(UTC),

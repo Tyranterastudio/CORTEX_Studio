@@ -1,6 +1,54 @@
 {
   "components": {
     "schemas": {
+      "ApiLimits": {
+        "description": "What a provider's API takes at all. One of its models may take less.",
+        "properties": {
+          "efforts": {
+            "default": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "items": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "type": "string"
+            },
+            "title": "Efforts",
+            "type": "array"
+          },
+          "parameters": {
+            "items": {
+              "enum": [
+                "max_output_tokens",
+                "temperature",
+                "top_p",
+                "stop",
+                "seed",
+                "frequency_penalty",
+                "presence_penalty",
+                "reasoning_effort"
+              ],
+              "type": "string"
+            },
+            "title": "Parameters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parameters"
+        ],
+        "title": "ApiLimits",
+        "type": "object"
+      },
       "ApprovalEvent": {
         "description": "A policy waits for a person. Shown to whoever runs the harness and not stored.",
         "properties": {
@@ -1194,18 +1242,6 @@
       },
       "CredentialList": {
         "properties": {
-          "anthropic_origin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The server a key for Claude models is for. Null when they are turned off.",
-            "title": "Anthropic Origin"
-          },
           "can_store": {
             "description": "Whether this server has a key to encrypt with.",
             "title": "Can Store",
@@ -1217,11 +1253,22 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "model_origins": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The server that each provider's keys are for. Without those that are turned off, and those whose address is part of a harness.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Provider"
+            },
+            "title": "Model Origins",
+            "type": "object"
           }
         },
         "required": [
           "can_store",
-          "anthropic_origin",
+          "model_origins",
           "items"
         ],
         "title": "CredentialList",
@@ -2867,6 +2914,19 @@
       "ModelBinding-Input": {
         "additionalProperties": false,
         "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where to call it, up to and including `/v1`. Only for `azure`, `openai_compatible` and `self_hosted`, which have no address of their own.",
+            "title": "Base Url"
+          },
           "credential": {
             "anyOf": [
               {
@@ -2910,6 +2970,19 @@
       "ModelBinding-Output": {
         "additionalProperties": false,
         "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where to call it, up to and including `/v1`. Only for `azure`, `openai_compatible` and `self_hosted`, which have no address of their own.",
+            "title": "Base Url"
+          },
           "credential": {
             "anyOf": [
               {
@@ -2947,7 +3020,8 @@
           "provider",
           "model",
           "parameters",
-          "credential"
+          "credential",
+          "base_url"
         ],
         "title": "ModelBinding",
         "type": "object"
@@ -3212,6 +3286,17 @@
       },
       "ModelRegistry": {
         "properties": {
+          "apis": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApiLimits"
+            },
+            "description": "What each provider's API takes, for models that are not listed.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Provider"
+            },
+            "title": "Apis",
+            "type": "object"
+          },
           "checked_on": {
             "description": "When these facts were last compared with the source.",
             "format": "date",
@@ -3233,7 +3318,8 @@
         "required": [
           "checked_on",
           "source",
-          "models"
+          "models",
+          "apis"
         ],
         "title": "ModelRegistry",
         "type": "object"
@@ -3855,6 +3941,7 @@
         "description": "Adapter families a binding can name. `runtime/prepare.py` lists those that can run.",
         "enum": [
           "anthropic",
+          "openai",
           "openai_compatible",
           "google_gemini",
           "azure",

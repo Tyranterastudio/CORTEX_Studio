@@ -31,14 +31,31 @@ export function installed(models: LocalModels["models"], id: string): LocalModel
   return models.find((m) => m.id === full);
 }
 
-/** What to offer: everything the model accepts, plus anything already set, so it can be cleared. */
-export function shownParameters(parameters: Parameters, spec: ModelSpec | undefined): Set<keyof Parameters> {
+/** Providers that are called wherever the harness says, with an example of what to write. */
+export const ADDRESSES: Partial<Record<Binding["provider"], { example: string; hint: string }>> = {
+  azure: { example: "https://your-resource.openai.azure.com", hint: "Your resource's endpoint, from the Azure portal." },
+  openai_compatible: { example: "https://api.example.com/v1", hint: "Its base URL, which usually ends in /v1." },
+  self_hosted: { example: "http://192.168.1.20:8000/v1", hint: "Its base URL, which usually ends in /v1. Whoever runs Tyrantera has to allow a private address, with TYR_MODEL_PRIVATE_HOSTS." },
+};
+
+/** The part of an address a key belongs to, or null while it is not one. */
+export function originOf(address: string | null | undefined): string | null {
+  try {
+    const { origin } = new URL(address ?? "");
+    return origin === "null" ? null : origin;
+  } catch {
+    return null;
+  }
+}
+
+/** What to offer: everything that is accepted, plus anything already set, so it can be cleared. */
+export function shownParameters(parameters: Parameters, accepted: { parameters: readonly string[] } | undefined): Set<keyof Parameters> {
   const names = Object.keys(parameters) as (keyof Parameters)[];
   return new Set(
     names.filter((name) => {
       const value = parameters[name];
       const isSet = Array.isArray(value) ? value.length > 0 : value !== null;
-      return !spec || isSet || spec.parameters.includes(name);
+      return !accepted || isSet || accepted.parameters.includes(name);
     }),
   );
 }

@@ -178,11 +178,16 @@ class Provider(StrEnum):
     """Adapter families a binding can name. `runtime/prepare.py` lists those that can run."""
 
     anthropic = "anthropic"
+    openai = "openai"
     openai_compatible = "openai_compatible"
     google_gemini = "google_gemini"
     azure = "azure"
     self_hosted = "self_hosted"
     ollama = "ollama"
+
+
+# These are called wherever a harness says. The others have one address, from the server's settings.
+OWN_ADDRESS = frozenset({Provider.azure, Provider.openai_compatible, Provider.self_hosted})
 
 
 class ModelParameters(Strict):
@@ -205,6 +210,13 @@ class ModelBinding(Strict):
     parameters: ModelParameters = Field(default_factory=ModelParameters)
     credential: Slug | None = Field(
         default=None, description="The stored API key to call it with. Not for local models."
+    )
+    base_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = (
+        Field(
+            default=None,
+            description="Where to call it, up to and including `/v1`. Only for `azure`, "
+            "`openai_compatible` and `self_hosted`, which have no address of their own.",
+        )
     )
 
 

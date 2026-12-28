@@ -269,7 +269,7 @@ async def start_evaluation(
     errors = [i for i in validate(config) if i.severity == Severity.error]
     if blocked := errors or run_blockers(config):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
-    await require_credentials(session, harness.workspace_id, config, settings.anthropic_url)
+    await require_credentials(session, harness.workspace_id, config, settings)
     cases = await _cases(session, harness)
     if not cases:
         raise Conflict("Add a test case first.", code="no_cases")

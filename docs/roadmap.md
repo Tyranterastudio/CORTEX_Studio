@@ -9,7 +9,7 @@ is tested, not when its screens exist.
 | 1. Foundation | Create, edit, save and retrieve harness configurations | Done |
 | 2. Builder | Complete, validated configuration experience | In progress; see below |
 | 3. Runtime | Real harness execution | In progress; see below |
-| 4. Playground | End-to-end testing of a harness | First version, for Claude and Ollama models |
+| 4. Playground | End-to-end testing of a harness | First version, for every provider the Builder lists |
 | 5. Evaluation | Repeatable quality measurement | In progress; see below |
 | 6. Observability | Trace explorer and analytics | First version, per harness, with estimated costs |
 | 7. Versions and deployment | Registration, promotion, rollback | Revision history, comparison and restore exist |
@@ -33,20 +33,22 @@ is tested, not when its screens exist.
 1. **Checking an example response** against the output schema. A schema's `pattern` can stall the server, so this needs a time
    limit that also covers the regular expression engine.
 2. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
-3. **Registry entries for other providers**, each checked against that provider's documentation.
+3. **Registry entries for OpenAI and Gemini**, with limits and prices checked against their
+   documentation. Until then their cost is not known.
 
 ## Phase 3, done so far
 
 Models call HTTP tools, with input checks, approvals, protection of private networks and encrypted
 API keys.
-Harnesses run on Claude models with a stored key, and on local Ollama models: routing, streaming, retries, fallback, repair of invalid
+Harnesses run on local Ollama models, on Claude, OpenAI, Gemini and Azure models with a stored key, and
+on any server that speaks OpenAI's Chat Completions. All get routing, streaming, retries, fallback, repair of invalid
 output, guardrails decided by code, by a model that judges or by the person running it, time, step and cost limits, cancellation and a history of runs without their content.
 
 ## Phase 3, next
 
 1. **Prompt caching** for Claude, which makes long conversations and tool use cheaper.
 2. **Warnings** when a run nears a limit. "Warn at" is stored but does nothing yet.
-3. **Other hosted providers**, each with its own adapter.
+3. **A first run on each hosted provider's real API**, once someone has a key for it.
 4. **Escalation** of what a guardrail finds to someone other than the person running it.
 5. **A queue** for runs that must survive a restart. Needs a decision on which one.
 

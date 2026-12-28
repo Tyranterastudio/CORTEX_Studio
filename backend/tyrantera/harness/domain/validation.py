@@ -17,18 +17,18 @@ from pydantic import BaseModel
 from tyrantera.harness.domain.budget import Budget, estimate, output_tokens
 from tyrantera.harness.domain.config import (
     JUDGED_KINDS,
+    OWN_ADDRESS,
     Condition,
     ContextSourceKind,
     HarnessConfig,
     HttpHandler,
     ModelBinding,
     Module,
-    Provider,
     Tool,
     Variable,
 )
 from tyrantera.harness.domain.prompt import matches_type, render
-from tyrantera.harness.domain.registry import LISTED_PROVIDERS, Lifecycle, find_model
+from tyrantera.harness.domain.registry import API_LIMITS, LISTED_PROVIDERS, Lifecycle, find_model
 from tyrantera.harness.domain.template import BUILTIN_VARIABLES, path_parameters, placeholders
 
 
@@ -244,6 +244,7 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
                 f"“{binding.id}” asks for {requested:,} output tokens, over the harness limit of "
                 f"{config.limits.max_output_tokens:,}.",
             )
+        yield from _base_url(f"models.bindings[{index}]", binding)
         yield from _registry(config, f"models.bindings[{index}]", binding)
 
     if models.strategy == "ordered_fallback" and len(models.bindings) == 1:
@@ -276,18 +277,61 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
         yield from _condition(m, path, rule, declared)
 
 
-def _registry(config: HarnessConfig, path: str, binding: ModelBinding) -> Iterator[Issue]:
-    """Compare a binding with what the registry knows about its model."""
+def _base_url(path: str, binding: ModelBinding) -> Iterator[Issue]:
+    def bad(code: str, message: str) -> Issue:
+        return _error(Module.models, f"{path}.base_url", code, message)
+
+    text = binding.base_url
+    if text is None:
+        return
+    if binding.provider not in OWN_ADDRESS:
+        yield bad("address_not_used", "This provider has an address of its own. Clear this one.")
+        return
+    try:
+        url = urlsplit(text)
+        host, _ = url.hostname, url.port
+    except ValueError:
+        host = None
+    if host is None or url.scheme not in ("http", "https"):
+        yield bad("url_invalid", "Write a full address that starts with https:// or http://.")
+    elif not re.fullmatch(r"[A-Za-z0-9.-]+|[0-9A-Fa-f:.]+", host) or re.search(r"[\s\\{}]", text):
+        yield bad("url_invalid", "This is not a plain web address.")
+    elif "@" in url.netloc:
+        yield bad("url_invalid", "Do not put a user name or password in the address.")
+    elif "?" in text or "#" in text:
+        yield bad("url_invalid", "Leave out everything from “?” or “#” on.")
+    elif re.search(r"/(chat/completions|completions|responses|models)/*$", url.path):
+        yield bad("url_invalid", "Stop at the part that ends in “/v1”. The rest is added.")
+
+
+def _api_limits(path: str, binding: ModelBinding) -> Iterator[Issue]:
+    """What can be said about a model that is not in the registry: what its API takes."""
     m = Module.models
-    spec = find_model(binding.provider, binding.model)
-    if binding.provider == Provider.ollama and binding.parameters.reasoning_effort == "xhigh":
+    limits = API_LIMITS[binding.provider]
+    for name, value in binding.parameters.model_dump().items():
+        if value is not None and value != [] and name not in limits.parameters:
+            yield _error(
+                m,
+                f"{path}.parameters.{name}",
+                "parameter_unsupported",
+                "This provider does not accept this parameter. Clear it.",
+            )
+    effort = binding.parameters.reasoning_effort
+    if effort is not None and effort not in limits.efforts:
         yield _error(
             m,
             f"{path}.parameters.reasoning_effort",
             "effort_unsupported",
-            "Ollama accepts low, medium, high, max.",
+            f"This provider accepts {', '.join(limits.efforts)}.",
         )
+
+
+def _registry(config: HarnessConfig, path: str, binding: ModelBinding) -> Iterator[Issue]:
+    """Compare a binding with what the registry knows about its model."""
+    m = Module.models
+    spec = find_model(binding.provider, binding.model)
     if spec is None:
+        yield from _api_limits(path, binding)
         if binding.provider in LISTED_PROVIDERS:
             yield _warning(
                 m,

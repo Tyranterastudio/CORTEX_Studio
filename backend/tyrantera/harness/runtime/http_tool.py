@@ -1,15 +1,11 @@
 """Calls a tool's HTTP address, without letting it reach this server's own network.
 
-The address is checked after the name is looked up, and the connection goes to the checked address.
-A name that resolves to somewhere else a moment later therefore gains nothing.
+See `network.py` for how addresses are checked.
 """
 
-import asyncio
-import ipaddress
 import json
-import socket
 import ssl
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
@@ -18,9 +14,15 @@ from pydantic import JsonValue
 
 from tyrantera.harness.domain.config import HttpHandler
 from tyrantera.harness.domain.template import path_parameters
+from tyrantera.harness.runtime.network import (
+    AddressNotFound,
+    Network,
+    PrivateAddress,
+    host_and_port,
+    origin_of,
+)
 
 MAX_RESPONSE_BYTES = 64_000
-_NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
 # Set for every call, so a stored key cannot be sent as one of these.
 OWN_HEADERS = frozenset(
@@ -30,8 +32,6 @@ OWN_HEADERS = frozenset(
         *("expect", "proxy-authorization"),
     }
 )
-
-Resolve = Callable[[str, int], Awaitable[list[str]]]
 
 
 @dataclass(frozen=True)
@@ -56,16 +56,9 @@ class ToolError(Exception):
         self.retryable = retryable
 
 
-async def _lookup(host: str, port: int) -> list[str]:
-    found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    return [str(info[4][0]) for info in found]
-
-
 class HttpTools:
-    def __init__(self, private_hosts: Collection[str], resolve: Resolve = _lookup) -> None:
-        """`private_hosts` are the `host:port` pairs that may be on a private network."""
-        self._private_hosts = {h.lower() for h in private_hosts}
-        self._resolve = resolve
+    def __init__(self, network: Network) -> None:
+        self._network = network
         self._tls = ssl.create_default_context()
 
     async def call(
@@ -77,7 +70,7 @@ class HttpTools:
         sign: Sign | None = None,
     ) -> str:
         url, rest = _fill(handler.url, arguments)
-        host, port = url.host, url.port or (443 if url.scheme == "https" else 80)
+        host, port = host_and_port(url)
         address = await self._address(host, port)
         in_query = handler.method in ("GET", "DELETE")
         if in_query and rest:
@@ -112,7 +105,7 @@ class HttpTools:
                 response = await client.send(request, stream=True)
                 try:
                     text = await _read(response)
-                    return _without(text, signature.secret) if signature else text
+                    return without_secret(text, signature.secret) if signature else text
                 finally:
                     await response.aclose()
             except httpx.ConnectError:
@@ -120,47 +113,23 @@ class HttpTools:
             except httpx.HTTPError:
                 raise ToolError("The connection to the tool broke.", retryable=True) from None
 
-    def is_private_host(self, host: str, port: int) -> bool:
-        """Whether whoever runs this server lets tools call this private address."""
-        return f"{host}:{port}".lower() in self._private_hosts
-
     async def _address(self, host: str, port: int) -> str:
         try:
-            addresses = await self._resolve(host, port)
-        except OSError:
+            return await self._network.address(host, port)
+        except AddressNotFound:
             raise ToolError("The tool's address could not be found.", retryable=True) from None
-        if not addresses:
-            raise ToolError("The tool's address could not be found.", retryable=True)
-        if not self.is_private_host(host, port) and not all(map(_is_public, addresses)):
+        except PrivateAddress:
             raise ToolError(
                 f"{host}:{port} is on a private network. Whoever runs this server can allow it "
                 "with TYR_TOOL_PRIVATE_HOSTS."
-            )
-        return addresses[0]
+            ) from None
 
 
-def origin_of(url: httpx.URL) -> str:
-    """Scheme, host and port, always written the same way."""
-    default = {"https": ":443", "http": ":80"}.get(url.scheme, "")
-    return f"{url.scheme}://{url.netloc.decode().lower().removesuffix(default)}"
-
-
-def _without(text: str, secret: str) -> str:
+def without_secret(text: str, secret: str) -> str:
     """Some servers repeat a request in their answer, and the answer goes to a model."""
     for form in {secret, json.dumps(secret)[1:-1]}:
         text = text.replace(form, "[API key removed]")
     return text
-
-
-def _is_public(address: str) -> bool:
-    ip = ipaddress.ip_address(address.partition("%")[0])
-    if isinstance(ip, ipaddress.IPv6Address):
-        # These carry an IPv4 address inside, which could be a private one.
-        if ip.ipv4_mapped is not None:
-            return _is_public(str(ip.ipv4_mapped))
-        if ip in _NAT64 or ip.sixtofour is not None or ip.teredo is not None:
-            return False
-    return ip.is_global and not ip.is_multicast
 
 
 def _fill(template: str, arguments: Mapping[str, JsonValue]) -> tuple[httpx.URL, dict[str, object]]:

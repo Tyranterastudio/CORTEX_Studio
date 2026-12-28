@@ -4,7 +4,7 @@ import { credentialsQuery, localModelsQuery, modelsQuery } from "@/api/queries";
 import { useWorkspace } from "@/features/shell/workspace";
 import { plural } from "../../lib/modules";
 import { newCondition } from "../../lib/condition";
-import { compactTokens, EFFORTS, findModel, installed, priceLabel, shownParameters } from "../../lib/registry";
+import { ADDRESSES, compactTokens, EFFORTS, findModel, installed, originOf, priceLabel, shownParameters } from "../../lib/registry";
 import { useDraft } from "../draft";
 import { ConditionFields } from "../ConditionFields";
 import { KeyField } from "../KeyField";
@@ -60,7 +60,7 @@ export function ModelsEditor() {
             patch({
               bindings: [
                 ...bindings,
-                { id: bindings.length ? freshName("model", bindings.map((b) => b.id)) : "primary", provider: "anthropic", model: "", parameters: NO_PARAMETERS, credential: null },
+                { id: bindings.length ? freshName("model", bindings.map((b) => b.id)) : "primary", provider: bindings.at(-1)?.provider ?? "ollama", model: "", parameters: NO_PARAMETERS, credential: null, base_url: null },
               ],
             })
           }
@@ -107,6 +107,17 @@ interface RowProps {
   onRemove: () => void;
 }
 
+const MODEL_HINTS: Partial<Record<Binding["provider"], string>> = {
+  ollama: "As “ollama list” shows it.",
+  azure: "The name of your deployment.",
+};
+
+function keyHint(provider: Binding["provider"]): string {
+  const store = "Owners and admins store keys in Settings.";
+  if (provider === "openai_compatible" || provider === "self_hosted") return `Leave it out if the server does not ask for one. ${store}`;
+  return `Needed to run. ${store}`;
+}
+
 function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Binding; onChange: (changes: Partial<Binding>) => void }) {
   const path = `models.bindings[${row.index}]`;
   const p = binding.parameters;
@@ -119,8 +130,10 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
   const { workspace } = useWorkspace();
   const keys = useQuery(credentialsQuery(workspace.id));
   const spec = findModel(models, binding.provider, binding.model);
-  const shown = shownParameters(p, spec);
-  const accepts = (level: (typeof EFFORTS)[number][0]) => (spec ? spec.efforts.includes(level) : !(isOllama && level === "xhigh"));
+  const api = registry.data?.apis[binding.provider];
+  const shown = shownParameters(p, spec ?? api);
+  const accepts = (level: (typeof EFFORTS)[number][0]) => (spec ?? api)?.efforts.includes(level) ?? true;
+  const address = ADDRESSES[binding.provider];
   const efforts = EFFORTS.filter(([level]) => accepts(level) || level === p.reasoning_effort);
   const suggestions = isOllama
     ? (local.data?.models ?? []).map((m) => [m.id, m.parameter_size] as const)
@@ -132,18 +145,21 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
           path={`${path}.provider`}
           label="Provider"
           value={binding.provider}
-          options={[["anthropic", "Anthropic"], ["ollama", "Ollama, on this machine"], ["openai_compatible", "OpenAI-compatible"], ["google_gemini", "Google Gemini"], ["azure", "Azure"], ["self_hosted", "Self-hosted"]]}
-          onChange={(provider) => onChange({ provider, credential: null })}
+          options={[["ollama", "Ollama, on this machine"], ["anthropic", "Anthropic"], ["openai", "OpenAI"], ["google_gemini", "Google Gemini"], ["azure", "Azure"], ["openai_compatible", "OpenAI-compatible"], ["self_hosted", "Self-hosted"]]}
+          onChange={(provider) => onChange({ provider, credential: null, base_url: null })}
         />
-        <TextField path={`${path}.model`} label="Model ID" hint={isOllama ? "As “ollama list” shows it." : "Exactly as the provider writes it."} code suggestions={suggestions} value={binding.model} onChange={(model) => onChange({ model })} />
+        <TextField path={`${path}.model`} label="Model ID" hint={MODEL_HINTS[binding.provider] ?? "Exactly as the provider writes it."} code suggestions={suggestions} value={binding.model} onChange={(model) => onChange({ model })} />
         <TextField path={`${path}.id`} label="Name in this harness" hint="Rules refer to this name." code value={binding.id} onChange={(id) => onChange({ id })} />
       </div>
-      {binding.provider === "anthropic" && (
+      {address && (
+        <TextField path={`${path}.base_url`} label="Address" hint={address.hint} placeholder={address.example} code value={binding.base_url ?? ""} onChange={(base_url) => onChange({ base_url: base_url || null })} />
+      )}
+      {!isOllama && (
         <KeyField
           path={`${path}.credential`}
           value={binding.credential}
-          origin={keys.data?.anthropic_origin ?? null}
-          hint="Claude models need one to run. Owners and admins store keys in Settings."
+          origin={address ? originOf(binding.base_url) : (keys.data?.model_origins[binding.provider] ?? null)}
+          hint={keyHint(binding.provider)}
           onChange={(credential) => onChange({ credential })}
         />
       )}
@@ -153,7 +169,7 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
         <summary>Parameters ({set ? `${plural(set, "value")} set` : "none set"})</summary>
         <p className="hint">
           Empty means the parameter is not sent.{" "}
-          {spec ? `Only what ${spec.name} accepts is offered.` : isOllama ? "Ollama ignores some of these for some models." : "This model is not in the registry, so what it accepts is not checked."}
+          {spec ? `Only what ${spec.name} accepts is offered.` : isOllama ? "Ollama ignores some of these for some models." : "Only what this provider accepts is offered. The model may take less, and is not in the registry to check."}
         </p>
         <div className="grid">
           {shown.has("max_output_tokens") && <NumberField optional path={`${path}.parameters.max_output_tokens`} label="Max output tokens" min={1} value={p.max_output_tokens} onChange={(max_output_tokens) => parameter({ max_output_tokens })} />}

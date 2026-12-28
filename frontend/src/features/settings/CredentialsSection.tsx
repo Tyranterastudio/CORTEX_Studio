@@ -30,7 +30,7 @@ export function CredentialsSection() {
     <section>
       <h2>API keys</h2>
       <p className="hint">
-        For Claude models, and for tools that need one. A key is encrypted, goes only to the server it is for, and cannot be read back here.
+        For models that are called over the internet, and for tools that need one. A key is encrypted, goes only to the server it is for, and cannot be read back here.
       </p>
       {keys.isPending ? (
         <Loading rows={2} />
@@ -76,7 +76,7 @@ export function CredentialsSection() {
           )}
         </>
       )}
-      {open?.kind === "add" && <AddDialog claude={keys.data?.anthropic_origin ?? null} onClose={close} />}
+      {open?.kind === "add" && <AddDialog origins={keys.data?.model_origins ?? {}} onClose={close} />}
       {open?.kind === "replace" && <ReplaceDialog credential={open.credential} onClose={close} />}
       {open?.kind === "remove" && <RemoveDialog credential={open.credential} onClose={close} />}
     </section>
@@ -112,23 +112,40 @@ function problem(error: unknown): string {
 
 const WAYS = { Bearer: "Authorization: Bearer", Token: "Authorization: Token", Basic: "Authorization: Basic", own: "In a header of its own" } as const;
 
-function AddDialog({ claude, onClose }: { claude: string | null; onClose: () => void }) {
+/** Where people find each provider's keys. Their servers are set by whoever runs Tyrantera. */
+const PROVIDERS = {
+  anthropic: ["Claude models", "From the Claude Console, under API keys."],
+  openai: ["OpenAI models", "From the OpenAI platform, under API keys."],
+  google_gemini: ["Gemini models", "From Google AI Studio, under API keys."],
+} as const;
+type Purpose = keyof typeof PROVIDERS | "azure" | "other";
+
+function AddDialog({ origins, onClose }: { origins: Record<string, string>; onClose: () => void }) {
   const { workspace } = useWorkspace();
   const toast = useToast();
   const refresh = useRefresh();
+  const providers = (Object.keys(PROVIDERS) as (keyof typeof PROVIDERS)[]).filter((p) => origins[p]);
+  const [purpose, setPurpose] = useState<Purpose>(providers[0] ?? "other");
   const [name, setName] = useState("");
   const [origin, setOrigin] = useState("");
   const [secret, setSecret] = useState("");
   const [way, setWay] = useState<keyof typeof WAYS>("Bearer");
   const [header, setHeader] = useState("X-Api-Key");
-  const [forClaude, setForClaude] = useState(claude !== null);
-  const sent = way === "own" ? { header, scheme: "" as const } : { header: "Authorization", scheme: way };
+  const fixed = origins[purpose];
+  const custom = purpose === "other";
+  let sent: { header: string; scheme: "" | "Bearer" | "Basic" | "Token" } = { header: "Authorization", scheme: "Bearer" };
+  if (purpose === "azure") sent = { header: "api-key", scheme: "" };
+  else if (purpose === "google_gemini") sent = { header: "x-goog-api-key", scheme: "" };
+  else if (custom) sent = way === "own" ? { header, scheme: "" } : { header: "Authorization", scheme: way };
+  let hint = "For a tool, or a model server that is not listed here.";
+  if (purpose === "azure") hint = "From your resource in the Azure portal, under Keys and Endpoint.";
+  else if (!custom) hint = `${PROVIDERS[purpose][1]} Only sent to ${fixed}.`;
   const add = useMutation({
     mutationFn: () =>
       call(
         http.POST("/v1/workspaces/{workspace_id}/credentials", {
           params: { path: { workspace_id: workspace.id } },
-          body: { name, secret, ...(forClaude && claude ? { origin: claude, header: "Authorization", scheme: "Bearer" } : { origin, ...sent }) },
+          body: { name, secret, origin: fixed ?? origin, ...sent },
         }),
       ),
     onSuccess: () => {
@@ -145,31 +162,30 @@ function AddDialog({ claude, onClose }: { claude: string | null; onClose: () => 
           add.mutate();
         }}
       >
-        {claude && (
-          <Field label="What it is for" hint={forClaude ? `From the Claude Console, under API keys. Only sent to ${claude}.` : undefined}>
-            {(field) => (
-              <select {...field} value={forClaude ? "claude" : "tool"} onChange={(e) => setForClaude(e.target.value === "claude")}>
-                <option value="claude">Claude models</option>
-                <option value="tool">A tool</option>
-              </select>
-            )}
-          </Field>
-        )}
-        <Field label="Name" hint="Harnesses refer to it by this name. Lowercase letters, numbers, - and _.">
-          {(field) => <input {...field} type="text" className="code" required pattern="[a-z][a-z0-9_\-]{0,63}" title="Start with a lowercase letter, then lowercase letters, numbers, - or _" placeholder={forClaude ? "anthropic" : "orders-api"} value={name} onChange={(e) => setName(e.target.value)} />}
+        <Field label="What it is for" hint={hint}>
+          {(field) => (
+            <select {...field} value={purpose} onChange={(e) => setPurpose(e.target.value as Purpose)}>
+              {providers.map((p) => <option key={p} value={p}>{PROVIDERS[p][0]}</option>)}
+              <option value="azure">Azure models</option>
+              <option value="other">A tool or another server</option>
+            </select>
+          )}
         </Field>
-        {!forClaude && <Field label="Server" hint="The only place it is ever sent. Write just the start of the address.">
-          {(field) => <input {...field} type="url" className="code" required placeholder="https://api.example.com" value={origin} onChange={(e) => setOrigin(e.target.value)} />}
+        <Field label="Name" hint="Harnesses refer to it by this name. Lowercase letters, numbers, - and _.">
+          {(field) => <input {...field} type="text" className="code" required pattern="[a-z][a-z0-9_\-]{0,63}" title="Start with a lowercase letter, then lowercase letters, numbers, - or _" placeholder={custom ? "orders-api" : purpose.replace("google_", "")} value={name} onChange={(e) => setName(e.target.value)} />}
+        </Field>
+        {!fixed && <Field label="Server" hint="The only place it is ever sent. Write just the start of the address.">
+          {(field) => <input {...field} type="url" className="code" required placeholder={purpose === "azure" ? "https://your-resource.openai.azure.com" : "https://api.example.com"} value={origin} onChange={(e) => setOrigin(e.target.value)} />}
         </Field>}
         <SecretField value={secret} onChange={setSecret} />
-        {!forClaude && <Field label="How it is sent" hint="The service's documentation says which. Bearer is the most common.">
+        {custom && <Field label="How it is sent" hint="The service's documentation says which. Bearer is the most common.">
           {(field) => (
             <select {...field} value={way} onChange={(e) => setWay(e.target.value as keyof typeof WAYS)}>
               {Object.entries(WAYS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           )}
         </Field>}
-        {!forClaude && way === "own" && (
+        {custom && way === "own" && (
           <Field label="Header">
             {(field) => <input {...field} type="text" className="code" required pattern="[A-Za-z0-9\-]{1,100}" title="Letters, numbers and -" value={header} onChange={(e) => setHeader(e.target.value)} />}
           </Field>
