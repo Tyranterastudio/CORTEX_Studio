@@ -50,8 +50,7 @@ from tyrantera.harness.runtime.provider import (
     Replay,
     ToolCall,
     ToolSpec,
-    readable,
-    readable_json,
+    sound,
 )
 from tyrantera.harness.runtime.toolbox import (
     Answer,
@@ -297,7 +296,8 @@ class Engine:
             )
         except asyncio.CancelledError:
             self._end(RunState.cancelled, "cancelled", "Stopped.")
-        out.duration_ms = self._now()
+        finally:
+            out.duration_ms = self._now()
         return out
 
     def _now(self) -> int:
@@ -797,17 +797,17 @@ class Engine:
                 asyncio.timeout(limit),
                 aclosing(self._providers[request.binding.provider].stream(request)) as stream,
             ):
-                async for part in stream:
+                async for given in stream:
+                    part = sound(given, request.binding.model)
                     if isinstance(part, Delta):
-                        said = readable(part.text)
                         if answering and out.first_token_ms is None:
                             out.first_token_ms = self._now()
                         if not part.thinking:
-                            parts.append(said)
+                            parts.append(part.text)
                         if answering and not self._withhold:
-                            self._emit(DeltaEvent(text=said, thinking=part.thinking))
+                            self._emit(DeltaEvent(text=part.text, thinking=part.thinking))
                     elif isinstance(part, ToolCall):
-                        calls.append(ToolCall(readable(part.name), readable_json(part.arguments)))
+                        calls.append(part)
                     elif isinstance(part, Finished):
                         self._count(request, part)
                         cut_off, written = part.cut_off, part.output_tokens

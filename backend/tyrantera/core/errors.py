@@ -1,5 +1,6 @@
 """One error contract for the whole API: {"error": {"code", "message", "details"}}."""
 
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -8,8 +9,11 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy.exc import DataError
+from sqlalchemy.exc import DataError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.exceptions import HTTPException
+
+logger = logging.getLogger(__name__)
 
 
 class ErrorBody(BaseModel):
@@ -71,6 +75,11 @@ class TooManyRequests(AppError):
     code = "too_many_requests"
 
 
+class Unavailable(AppError):
+    status = 503
+    code = "database_unavailable"
+
+
 def error_response(
     status: int,
     code: str,
@@ -102,6 +111,15 @@ def install_error_handlers(app: FastAPI) -> None:
         # Values that are valid JSON but not storable, such as text holding a NUL character.
         return error_response(
             422, "value_not_storable", "The request holds a character or number we cannot store."
+        )
+
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(InterfaceError)
+    @app.exception_handler(PoolTimeout)
+    async def _no_database(_: Request, exc: Exception) -> JSONResponse:
+        logger.error("database unavailable", extra={"error": str(getattr(exc, "orig", exc))})
+        return error_response(
+            Unavailable.status, Unavailable.code, "The database is not answering. Try again soon."
         )
 
     @app.exception_handler(HTTPException)

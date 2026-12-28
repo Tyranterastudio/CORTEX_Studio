@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from sqlalchemy import DateTime, MetaData, func
@@ -37,8 +37,14 @@ class CreatedMixin:
 
 
 def make_engine(url: str) -> AsyncEngine:
-    # Errors are logged, and the values of a statement can be prompts, answers or password hashes.
-    return create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
+    return create_async_engine(
+        url,
+        pool_pre_ping=True,
+        # Errors are logged, and the values of a query can be a prompt or an email address.
+        hide_parameters=True,
+        # Otherwise a database host that is gone holds each request for minutes.
+        connect_args={"connect_timeout": 10, "tcp_user_timeout": 30_000},
+    )
 
 
 def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
@@ -60,5 +66,5 @@ def storable(text: str) -> str:
     return text.replace("\0", "\N{REPLACEMENT CHARACTER}")
 
 
-def storable_fields(fields: dict[str, object]) -> dict[str, object]:
+def storable_fields(fields: dict[str, Any]) -> dict[str, Any]:
     return {k: storable(v) if isinstance(v, str) else v for k, v in fields.items()}

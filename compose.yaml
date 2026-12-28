@@ -26,9 +26,12 @@ services:
       # The Ollama on your machine, outside the container. On Linux it has to listen where containers
       # can reach it: start it with OLLAMA_HOST=172.17.0.1, not 0.0.0.0, which opens it to your network.
       TYR_SECRET_KEY: ${TYR_SECRET_KEY:-}
+      TYR_OLD_SECRET_KEYS: ${TYR_OLD_SECRET_KEYS:-[]}
       TYR_OLLAMA_URL: http://host.docker.internal:11434
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]
+    # Requests get 5 seconds to finish. Then what still runs is stopped and recorded.
+    stop_grace_period: 30s
     depends_on:
       migrate: { condition: service_completed_successfully }
 volumes:

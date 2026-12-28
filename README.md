@@ -258,6 +258,7 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 
 ## Read more
 
+- [Running Tyrantera](docs/operations.md): settings, upgrades, backups, logs and what to do when something breaks
 - [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
 - [Roadmap](docs/roadmap.md): what each phase delivers
 - Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md)
