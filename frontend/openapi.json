@@ -1,6 +1,132 @@
 {
   "components": {
     "schemas": {
+      "AccessKeyIn": {
+        "properties": {
+          "expires_in_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a key that does not expire.",
+            "title": "Expires In Days"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "runs_per_minute": {
+            "default": 60,
+            "maximum": 6000.0,
+            "minimum": 1.0,
+            "title": "Runs Per Minute",
+            "type": "integer"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReleaseStage"
+          }
+        },
+        "required": [
+          "name",
+          "stage",
+          "expires_in_days"
+        ],
+        "title": "AccessKeyIn",
+        "type": "object"
+      },
+      "AccessKeyOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "ending": {
+            "description": "The last characters of the key.",
+            "title": "Ending",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "To within a minute.",
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "runs_per_minute": {
+            "title": "Runs Per Minute",
+            "type": "integer"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReleaseStage"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "ending",
+          "runs_per_minute",
+          "created_by",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "revoked_at"
+        ],
+        "title": "AccessKeyOut",
+        "type": "object"
+      },
       "ApiLimits": {
         "description": "What a provider's API takes at all. One of its models may take less.",
         "properties": {
@@ -590,6 +716,163 @@
           "estimated_tokens"
         ],
         "title": "BudgetPart",
+        "type": "object"
+      },
+      "CallError": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "description": "For you, not for your users.",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "CallError",
+        "type": "object"
+      },
+      "CallIn": {
+        "properties": {
+          "history": {
+            "default": [],
+            "description": "Earlier turns, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/tyrantera__harness__runtime__prepare__Turn"
+            },
+            "maxItems": 500,
+            "title": "History",
+            "type": "array"
+          },
+          "stream": {
+            "default": false,
+            "description": "Answer with one JSON event per line while the run goes on.",
+            "title": "Stream",
+            "type": "boolean"
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {},
+            "description": "Variables, and `user_message`.",
+            "maxLength": 200,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "title": "CallIn",
+        "type": "object"
+      },
+      "CallOut": {
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An estimate from list prices, if known.",
+            "title": "Cost Usd"
+          },
+          "cut_off": {
+            "description": "The model reached the output limit.",
+            "title": "Cut Off",
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CallError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure_message": {
+            "description": "What the harness says to its user on failure. Empty when completed.",
+            "title": "Failure Message",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The accepted response. With a JSON output contract, it is that JSON as text.",
+            "title": "Output"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReleaseStage"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunState",
+            "description": "Only `completed` has an output."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "revision",
+          "stage",
+          "output",
+          "failure_message",
+          "error",
+          "cut_off",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "duration_ms"
+        ],
+        "title": "CallOut",
         "type": "object"
       },
       "CaseChange": {
@@ -3969,6 +4252,24 @@
         "title": "ModuleStatus",
         "type": "string"
       },
+      "NewAccessKey": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/AccessKeyOut"
+          },
+          "secret": {
+            "description": "The key itself. This is the only time it is returned.",
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "secret"
+        ],
+        "title": "NewAccessKey",
+        "type": "object"
+      },
       "Observability-Input": {
         "additionalProperties": false,
         "properties": {
@@ -5263,6 +5564,19 @@
       },
       "RunOut": {
         "properties": {
+          "access_key_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The key of the application that asked. Null when a person did.",
+            "title": "Access Key Id"
+          },
           "cost_usd": {
             "anyOf": [
               {
@@ -5420,6 +5734,7 @@
           "id",
           "revision",
           "stage",
+          "access_key_id",
           "status",
           "provider",
           "model",
@@ -6865,6 +7180,13 @@
         "title": "Turn",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "Access key": {
+        "description": "Made under Releases in a harness.",
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -7258,6 +7580,66 @@
         "summary": "Validate Config",
         "tags": [
           "harnesses"
+        ]
+      }
+    },
+    "/v1/harnesses/{harness_id}/runs": {
+      "post": {
+        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, and last `result`. Its `run` is what you get without `stream`.",
+        "operationId": "call_harness_v1_harnesses__harness_id__runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallOut"
+                }
+              },
+              "application/x-ndjson": {}
+            },
+            "description": "How the run ended. A run that failed is also a 200, so read `status`."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "security": [
+          {
+            "Access key": []
+          }
+        ],
+        "summary": "Call Harness",
+        "tags": [
+          "for applications"
         ]
       }
     },
@@ -8203,6 +8585,231 @@
         "summary": "Update Harness",
         "tags": [
           "harnesses"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/access-keys": {
+      "get": {
+        "description": "Newest first, with those that were revoked. The keys themselves are never returned.",
+        "operationId": "list_access_keys_v1_workspaces__workspace_id__harnesses__harness_id__access_keys_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccessKeyOut"
+                  },
+                  "title": "Response List Access Keys V1 Workspaces  Workspace Id  Harnesses  Harness Id  Access Keys Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Access Keys",
+        "tags": [
+          "access keys"
+        ]
+      },
+      "post": {
+        "description": "Make a key for one stage. It takes the same role as releasing to that stage.",
+        "operationId": "create_access_key_v1_workspaces__workspace_id__harnesses__harness_id__access_keys_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewAccessKey"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Create Access Key",
+        "tags": [
+          "access keys"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/access-keys/{key_id}": {
+      "delete": {
+        "description": "Refuse the key from now on. Runs that already started go on. It cannot be undone.",
+        "operationId": "revoke_access_key_v1_workspaces__workspace_id__harnesses__harness_id__access_keys__key_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Revoke Access Key",
+        "tags": [
+          "access keys"
         ]
       }
     },

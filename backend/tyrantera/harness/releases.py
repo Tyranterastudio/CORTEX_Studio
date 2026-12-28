@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tyrantera.core.config import Settings
-from tyrantera.core.errors import Conflict, Invalid, NotFound
+from tyrantera.core.errors import Conflict, Forbidden, Invalid, NotFound
 from tyrantera.harness import service
 from tyrantera.harness.credentials import require_credentials
 from tyrantera.harness.domain.config import HarnessConfig, load_config
@@ -25,7 +25,7 @@ from tyrantera.harness.evaluation_report import measure, results_of
 from tyrantera.harness.models import CaseSet, Evaluation, Harness, Release
 from tyrantera.harness.runtime.evaluator import EvaluationStatus
 from tyrantera.harness.runtime.prepare import run_blockers
-from tyrantera.identity.access import Access
+from tyrantera.identity.access import Access, Permission
 
 
 class ReleaseStage(StrEnum):
@@ -58,6 +58,15 @@ class Readiness(BaseModel):
     problems: list[str] = Field(description="Empty when the revision can take over the stage.")
     has_bars: bool = Field(description="Whether the revision sets any release bar.")
     evidence: list[Evidence]
+
+
+def require_stage(access: Access, stage: ReleaseStage) -> None:
+    """Refuse someone who may change staging but not production."""
+    if stage == ReleaseStage.production and not access.can(Permission.release_production):
+        raise Forbidden(
+            f"The {access.role} role cannot change production.",
+            details={"required_permission": Permission.release_production, "role": access.role},
+        )
 
 
 async def current(session: AsyncSession, harness: Harness, stage: ReleaseStage) -> Release | None:

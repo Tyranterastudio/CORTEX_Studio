@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import type { Trace } from "@/api/client";
-import { traceQuery } from "@/api/queries";
+import { accessKeysQuery, traceQuery } from "@/api/queries";
 import { ErrorState, Loading } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
@@ -72,11 +72,19 @@ export function TraceView({ runId }: { runId: string }) {
         <section aria-label="Measured">
           <h3>Measured</h3>
           <RunFacts run={run} />
+          {run.access_key_id && <CalledBy keyId={run.access_key_id} stage={run.stage} />}
           <p className="trace-id hint">Run <code>{run.id}</code></p>
         </section>
       </div>
     </>
   );
+}
+
+function CalledBy({ keyId, stage }: { keyId: string; stage: string | null }) {
+  const { workspace } = useWorkspace();
+  const { harness } = useDraft();
+  const key = useQuery(accessKeysQuery(workspace.id, harness.id)).data?.find((k) => k.id === keyId);
+  return <p>Called by an application{key && <>, with the access key <strong>{key.name}</strong></>}, for {stage}.</p>;
 }
 
 /** Every span on one time axis, children under their parent. */

@@ -9,6 +9,7 @@ import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { barText } from "../evaluations/bars";
 import { plural } from "../lib/modules";
+import { AccessKeys } from "./AccessKeys";
 import { ReleaseDialog, type ReleaseTask } from "./ReleaseDialog";
 
 const DONE: Record<Release["kind"], (r: Release) => string> = {
@@ -59,6 +60,8 @@ export function ReleasesPage() {
       </ol>
 
       {staging !== null && staging !== production && <Before revision={staging} />}
+
+      <AccessKeys />
 
       <section aria-labelledby="release-history">
         <h2 id="release-history">History</h2>

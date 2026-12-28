@@ -151,6 +151,6 @@ test("a tool is tested alone, then used by a model once a person approves", asyn
   await message(page).fill("And again?");
   await message(page).press("Enter");
   await page.getByRole("button", { name: "Decline" }).click();
-  await expect(conversation(page)).toContainText("A person declined this call.");
+  await expect(conversation(page)).toContainText("No one approved this call.");
   await expect(steps(page)).toContainText("find_order was declined");
 });

@@ -154,15 +154,27 @@ bars is not held back.
 **Roll back** puts back a revision that production has run before, without evaluating it again.
 Developers can change staging. Production takes an operator, an admin or an owner.
 
-To run what is in production, leave out the revision and name the stage. The answer comes as a stream
-of events:
+## Call a harness from your application
 
-```
-POST /v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs
-{ "stage": "production", "values": { "user_message": "Hello" } }
+Under **Releases**, make an access key. It is shown once, and runs whatever is in one stage of one
+harness. The page has a request in Python, JavaScript and curl to start from:
+
+```sh
+curl "http://localhost:8000/v1/harnesses/$HARNESS_ID/runs" \
+  -H "Authorization: Bearer $TYRANTERA_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"values": {"user_message": "Hello"}}'
 ```
 
-This needs a signed-in session for now. Keys for other applications come next.
+The answer has a `status`. A run that failed is still a `200`, with `output` null, an `error` for you
+and the harness's `failure_message` for your user. Add `"stream": true` to get one JSON event per line
+instead: `delta` events are provisional, and only the last one, `result`, holds the accepted response.
+
+Refusals have a status of their own: `401` for a key that is unknown, expired or revoked, `404` when
+nothing is in the stage, and `429` when the key or the workspace has too many runs. After `rate_limited`,
+wait for the seconds in `Retry-After`.
+
+Keep keys on a server. To replace one, make a second, switch your application over, then revoke the first.
 
 ## Look back at runs
 
@@ -226,5 +238,5 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 
 - [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
 - [Roadmap](docs/roadmap.md): what each phase delivers
-- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md)
+- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md)
 - [CLAUDE.md](CLAUDE.md): the full product specification

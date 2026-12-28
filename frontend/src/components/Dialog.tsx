@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /** A modal on the native dialog element, which handles focus trapping, Escape and inertness. */
-export function Dialog({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, wide, sticky, onClose, children }: { title: string; wide?: boolean; /** A click beside it does not close it. */ sticky?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -20,7 +20,7 @@ export function Dialog({ title, wide, onClose, children }: { title: string; wide
         onClose();
       }}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (event.target === ref.current && !sticky) onClose();
       }}
     >
       <div className="dialog-body">

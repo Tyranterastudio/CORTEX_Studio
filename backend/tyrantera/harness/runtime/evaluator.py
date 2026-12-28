@@ -28,7 +28,7 @@ from tyrantera.harness.models import Evaluation, EvaluationResult
 from tyrantera.harness.runtime.engine import Engine, Outcome, RunState
 from tyrantera.harness.runtime.guardrails import screen
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare
-from tyrantera.harness.runtime.runner import Runner
+from tyrantera.harness.runtime.runner import Runner, nobody_to_ask
 from tyrantera.harness.runtime.toolbox import ToolEvent
 
 logger = logging.getLogger(__name__)
@@ -49,10 +49,6 @@ def current_status(evaluation: Evaluation) -> EvaluationStatus:
     status = EvaluationStatus(evaluation.status)
     stale = evaluation.heartbeat_at < datetime.now(UTC) - STALE_AFTER
     return EvaluationStatus.interrupted if status == "running" and stale else status
-
-
-async def _nobody_to_ask(_: uuid.UUID) -> bool:
-    return False
 
 
 class Evaluator:
@@ -213,7 +209,7 @@ class Evaluator:
             self._runner.providers_for(workspace_id),
             lambda _: None,
             toolbox=self._runner.toolbox(workspace_id, config),
-            approve=_nobody_to_ask,
+            approve=nobody_to_ask,
         )
 
     async def _store(

@@ -212,6 +212,20 @@ process that was asked, through the same engine as the Playground.
   to get past them. The release keeps the figures it was allowed on.
 - `POST …/runs` takes a `stage`. The run keeps both the stage and the revision it resolved to.
 
+## Access keys
+
+Applications call `POST /v1/harnesses/{id}/runs` in `public_api.py` with an access key. See
+[ADR 0005](adr/0005-access-keys.md). `launch.py` starts these runs and those of the Playground alike,
+so both get the same checks.
+
+- A key is for one stage of one harness. That route reads only the key, and every other route reads
+  only the session cookie, so neither works in place of the other.
+- Only the SHA-256 of a key is stored. Making or revoking one is in the audit log and takes the
+  permission to release to its stage.
+- The answer leaves out tool calls, policy decisions and reasoning. They are in the trace, which names
+  the key.
+- What needs a person's approval is declined at once.
+
 ## Data
 
 | Table | Holds | Notes |
@@ -222,6 +236,7 @@ process that was asked, through the same engine as the Playground.
 | `harness_revisions` | One full configuration per save | Append-only by database trigger |
 | `test_sets`, `evaluation_cases` | Test cases, by set | |
 | `releases` | What each stage runs, and every change to it | Append-only by database trigger |
+| `access_keys` | Keys of applications, as hashes | Kept once revoked, so runs still name them |
 | `harness_runs` | Steps and measurements of each run | No prompt or response text |
 | `audit_events` | Who did what | Append-only by database trigger; never holds configuration content |
 
@@ -260,7 +275,11 @@ Every failure has the same body. `code` is stable; `message` is for people.
 - **Release bars belong to the revision**, so a revision that sets none is not held back. The Releases
   page says when that is so.
 - **The latest finished evaluation of a test set counts**, even if cases were added or changed since.
-- **Stages can only be called with a signed-in session.** Applications need API keys, which come next.
+- **An access key outlives the person who made it.** Revoke the keys someone may have copied when they
+  leave. The Releases page shows who made each one.
+- **A key's pace is counted per server process**, like the limit on concurrent runs, which keys share
+  with the people in the workspace.
+- **A call that is repeated runs again.** There is no idempotency key yet.
 - **Approvals wait in the server process**, so a restart loses them along with their run.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.
 - **A judge can be wrong or be talked round** by the text it judges. How often depends on the model,
