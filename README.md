@@ -30,6 +30,9 @@ uv run alembic upgrade head
 # API on :8000, docs at /docs
 uv run uvicorn tyrantera.app:create_app --factory --reload --loop tyrantera.core.loop:new_event_loop
 
+uv run --no-project python "$HOME\Downloads\demo-support-api.py"                                          
+                                          
+
 cd frontend
 npm ci
 npm run dev                                                    # app on :5173
