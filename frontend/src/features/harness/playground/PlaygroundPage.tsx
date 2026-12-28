@@ -146,6 +146,7 @@ export function PlaygroundPage() {
                         history: historyOf(exchanges.slice(0, exchanges.indexOf(exchange))),
                         expect: exchange.result?.run.error_code === "policy_blocked" ? "blocked" : "answer",
                         checks: [],
+                        tags: [],
                       })
                   : undefined
               }

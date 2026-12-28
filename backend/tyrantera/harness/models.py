@@ -114,6 +114,28 @@ class HarnessRun(IdMixin, Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class CaseSet(IdMixin, Base):
+    """A named group of test cases. An evaluation runs one."""
+
+    __tablename__ = "test_sets"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "harness_id"],
+            ["harnesses.workspace_id", "harnesses.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("harness_id", "name"),
+        # Lets a case prove that its set belongs to the same harness.
+        UniqueConstraint("harness_id", "id"),
+    )
+
+    workspace_id: Mapped[uuid.UUID]
+    harness_id: Mapped[uuid.UUID]
+    name: Mapped[str] = mapped_column(String(100))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class EvaluationCase(IdMixin, Base):
     """One thing a harness should do. Evaluations keep their own copy, so editing is safe."""
 
@@ -124,19 +146,24 @@ class EvaluationCase(IdMixin, Base):
             ["harnesses.workspace_id", "harnesses.id"],
             ondelete="CASCADE",
         ),
-        Index(None, "harness_id", "created_at", "id"),
+        ForeignKeyConstraint(
+            ["harness_id", "set_id"], ["test_sets.harness_id", "test_sets.id"], ondelete="CASCADE"
+        ),
+        Index(None, "set_id", "created_at", "id"),
     )
 
     workspace_id: Mapped[uuid.UUID]
     harness_id: Mapped[uuid.UUID]
+    set_id: Mapped[uuid.UUID]
     name: Mapped[str] = mapped_column(String(200))
+    tags: Mapped[list[str]] = mapped_column(JSONB)
     content: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Evaluation(IdMixin, Base):
-    """One revision run against every test case the harness had at the time."""
+    """One revision run against every test case that a set had at the time."""
 
     __tablename__ = "evaluations"
     __table_args__ = (
@@ -163,6 +190,9 @@ class Evaluation(IdMixin, Base):
     workspace_id: Mapped[uuid.UUID]
     harness_id: Mapped[uuid.UUID]
     revision: Mapped[int] = mapped_column(Integer)
+    # Not a foreign key: the evaluation outlives the set.
+    set_id: Mapped[uuid.UUID]
+    set_name: Mapped[str] = mapped_column(String(100))
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(String(20))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -184,6 +214,7 @@ class EvaluationResult(IdMixin, Base):
     # Not a foreign key: the result outlives the case.
     case_id: Mapped[uuid.UUID]
     case_name: Mapped[str] = mapped_column(String(200))
+    case_tags: Mapped[list[str]] = mapped_column(JSONB)
     case_content: Mapped[dict[str, Any]] = mapped_column(JSONB)
     case_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(20))

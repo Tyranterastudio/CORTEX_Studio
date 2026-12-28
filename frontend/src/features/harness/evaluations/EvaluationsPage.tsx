@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { Play, Plus } from "lucide-react";
 import { useState } from "react";
-import { NavLink, useNavigate, useParams } from "react-router";
-import { call, errorMessage, http } from "@/api/client";
-import { casesQuery, evaluationsQuery, harnessKeys } from "@/api/queries";
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router";
+import { call, errorMessage, http, type CaseSet } from "@/api/client";
+import { caseSetsQuery, evaluationsQuery, harnessKeys } from "@/api/queries";
 import { ConfirmDialog } from "@/components/Dialog";
-import { TimeAgo } from "@/components/feedback";
+import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
+import { SetDialog } from "./SetDialog";
 import { Report, STATUS } from "./Report";
 import { TestCases } from "./TestCases";
 
@@ -18,17 +19,42 @@ export function EvaluationsPage() {
   const { workspace } = useWorkspace();
   const { harness } = useDraft();
   const base = `/w/${workspace.id}/h/${harness.id}/evaluations`;
-  const cases = useQuery(casesQuery(workspace.id, harness.id));
+  const { can } = useWorkspace();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [adding, setAdding] = useState(false);
+  const sets = useQuery(caseSetsQuery(workspace.id, harness.id));
   const evaluations = useQuery(evaluationsQuery(workspace.id, harness.id));
+
+  // On a report, that is the set it ran, so running it again needs no choice.
+  const wanted = evaluationId ? evaluations.data?.find((e) => e.id === evaluationId)?.set_id : params.get("set");
+  const set = sets.data?.find((s) => s.id === wanted) ?? sets.data?.[0] ?? null;
+  const several = (sets.data?.length ?? 0) > 1;
 
   return (
     <main className="revisions" id="main">
       <section className="revision-list" aria-label="Evaluations">
-        <Start cases={cases.data?.length ?? 0} base={base} />
-        <NavLink end to={base} className="side-link">
-          <strong>Test cases</strong>
-          <span className="hint">{cases.data ? plural(cases.data.length, "case") : ""}</span>
-        </NavLink>
+        <Start set={set} named={several} base={base} />
+        <div className="side-head">
+          <h2>Test sets</h2>
+          {can("evaluation:write") && harness.archived_at === null && set && (
+            <button type="button" className="icon-button" aria-label="New test set" onClick={() => setAdding(true)}><Plus size={16} /></button>
+          )}
+        </div>
+        {sets.data?.length === 0 && <p className="hint">None yet. Your first test case makes one.</p>}
+        <ul>
+          {sets.data?.map((s) => {
+            const open = !evaluationId && s.id === set?.id;
+            return (
+              <li key={s.id}>
+                <Link to={`${base}?set=${s.id}`} className={open ? "side-link active" : "side-link"} aria-current={open ? "page" : undefined}>
+                  <strong>{s.name}</strong>
+                  <span className="hint">{plural(s.cases, "case")}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
         <h2>Evaluations</h2>
         {evaluations.error && <p className="error" role="alert">{errorMessage(evaluations.error)}</p>}
         {evaluations.data?.length === 0 && <p className="hint">None yet.</p>}
@@ -38,20 +64,31 @@ export function EvaluationsPage() {
               <NavLink to={`${base}/${e.id}`} className="side-link">
                 <strong>Revision {e.revision}</strong>
                 <span>{e.status === "running" ? `${e.passed + e.failed} of ${e.total} done` : `${e.passed} of ${e.passed + e.failed} passed`}</span>
-                <span className="hint">{e.status !== "completed" && `${STATUS[e.status]}, `}<TimeAgo iso={e.started_at} /></span>
+                <span className="hint">{several && `${e.set_name}, `}{e.status !== "completed" && `${STATUS[e.status]}, `}<TimeAgo iso={e.started_at} /></span>
               </NavLink>
             </li>
           ))}
         </ol>
       </section>
       <section className="comparison" aria-label={evaluationId ? "Evaluation" : "Test cases"}>
-        {evaluationId ? <Report key={evaluationId} id={evaluationId} all={evaluations.data ?? []} /> : <TestCases />}
+        {evaluationId ? <Report key={evaluationId} id={evaluationId} all={evaluations.data ?? []} /> : sets.data ? <TestCases key={set?.id} set={set} base={base} /> : sets.error ? <ErrorState error={sets.error} onRetry={() => void sets.refetch()} /> : <Loading />}
       </section>
+      {adding && (
+        <SetDialog
+          task={{ kind: "new" }}
+          onClose={() => setAdding(false)}
+          onDone={(added) => {
+            setAdding(false);
+            void navigate(`${base}?set=${added.id}`);
+          }}
+        />
+      )}
     </main>
   );
 }
 
-function Start({ cases, base }: { cases: number; base: string }) {
+function Start({ set, named, base }: { set: CaseSet | null; named: boolean; base: string }) {
+  const cases = set?.cases ?? 0;
   const { workspace, can } = useWorkspace();
   const { harness, dirtyModules } = useDraft();
   const client = useQueryClient();
@@ -62,7 +99,7 @@ function Start({ cases, base }: { cases: number; base: string }) {
       call(
         http.POST("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/evaluations", {
           params: { path: { workspace_id: workspace.id, harness_id: harness.id } },
-          body: { revision: harness.head_revision },
+          body: { revision: harness.head_revision, set_id: set?.id ?? null },
         }),
       ),
     onSuccess: (started) => {
@@ -87,6 +124,7 @@ function Start({ cases, base }: { cases: number; base: string }) {
         <Play size={14} aria-hidden /> Evaluate revision {harness.head_revision}
       </button>
       {reason ? <p className="hint">{reason}</p> : dirtyModules.length > 0 && <p className="hint">Your unsaved changes are not in it.</p>}
+      {!reason && named && set && <p className="hint">Runs {set.name}, {plural(cases, "case")}.</p>}
       {start.error && <p className="error" role="alert">{errorMessage(start.error)}</p>}
       {confirming && (
         <ConfirmDialog

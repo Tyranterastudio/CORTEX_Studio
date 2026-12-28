@@ -122,7 +122,19 @@ save a run from the Playground as one, or import a JSONL file with one case per 
 {"name": "Greets", "values": {"user_message": "Hello"}, "checks": [{"kind": "contains", "text": "hello"}]}
 ```
 
-**Evaluate** runs every case against the saved revision, on the server, one at a time. The report
+Or import a CSV file with column names in the first row. `user_message` is required. `name`, `tags`,
+`expect`, `contains`, `not_contains`, `equals` and `judged` are optional, and any other column has to be
+a variable of the harness:
+
+```csv
+user_message,name,tags,contains
+"My order is late, help",Late order,smoke;orders,sorry
+```
+
+Cases live in **test sets**. A harness can have several, such as a quick one for every change and a
+thorough one for a release. Tags narrow a list or a report down to some of its cases.
+
+**Evaluate** runs every case of the chosen set against the saved revision, on the server, one at a time. The report
 compares it with an earlier evaluation and with the release bars set in the Builder. Tools that need
 no approval are really called; calls that need one are declined.
 

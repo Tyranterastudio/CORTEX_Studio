@@ -5,15 +5,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import case as sql_case
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tyrantera.audit import service as audit
 from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
+from tyrantera.harness.case_api import cases_of, find_set, open_harness, record, stored
 from tyrantera.harness.credentials import require_credentials
 from tyrantera.harness.domain.config import HarnessConfig, ModelBinding, load_config
 from tyrantera.harness.domain.evaluation import (
@@ -47,34 +47,21 @@ router = APIRouter(
 )
 
 CanRead = Annotated[Access, Depends(require(Permission.harness_read))]
-CanWrite = Annotated[Access, Depends(require(Permission.evaluation_write))]
 CanRun = Annotated[Access, Depends(require(Permission.harness_run))]
-
-MAX_CASES = 200
-
-
-class CaseOut(CaseContent):
-    id: uuid.UUID
-    created_at: datetime
-
-    @classmethod
-    def build(cls, row: EvaluationCase) -> "CaseOut":
-        return cls(id=row.id, created_at=row.created_at, name=row.name, **row.content)
-
-
-class CasesIn(BaseModel):
-    cases: Annotated[list[CaseContent], Field(min_length=1, max_length=MAX_CASES)]
 
 
 class EvaluationIn(BaseModel):
     revision: Annotated[int, Field(ge=1, le=2_147_483_647)] | None = Field(
         default=None, description="Null evaluates the latest."
     )
+    set_id: uuid.UUID | None = Field(default=None, description="Null runs the oldest test set.")
 
 
 class EvaluationSummary(BaseModel):
     id: uuid.UUID
     revision: int
+    set_id: uuid.UUID
+    set_name: str = Field(description="As it was called when the evaluation started.")
     status: EvaluationStatus
     total: int
     passed: int
@@ -110,6 +97,8 @@ class Comparison(BaseModel):
 class EvaluationOut(BaseModel):
     id: uuid.UUID
     revision: int
+    set_id: uuid.UUID
+    set_name: str = Field(description="As it was called when the evaluation started.")
     status: EvaluationStatus
     started_at: datetime
     finished_at: datetime | None
@@ -118,136 +107,6 @@ class EvaluationOut(BaseModel):
     recommendation: Recommendation
     comparison: Comparison | None
     results: list[ResultOut]
-
-
-async def _open_harness(session: AsyncSession, access: Access, harness_id: uuid.UUID) -> Harness:
-    harness = await service.get(session, access, harness_id)
-    if harness.archived_at is not None:
-        raise Conflict("This harness is archived. Restore it to make changes.", code="archived")
-    return harness
-
-
-def _audit(
-    session: AsyncSession, access: Access, harness: Harness, action: str, **details: object
-) -> None:
-    audit.record(
-        session,
-        workspace_id=access.workspace.id,
-        actor_id=access.user.id,
-        action=action,
-        target_type="harness",
-        target_id=harness.id,
-        target_label=harness.name,
-        **details,
-    )
-
-
-async def _refuse_sensitive(
-    session: AsyncSession, harness: Harness, cases: list[CaseContent]
-) -> None:
-    """Test cases are stored readable, so they never hold what a harness marks as sensitive."""
-    revision = await service.get_revision(session, harness, harness.head_revision)
-    variables = load_config(revision.config).instructions.variables
-    sensitive = {v.name for v in variables if v.sensitive}
-    if held := sorted({name for c in cases for name in c.values if name in sensitive}):
-        raise Invalid(
-            f"“{held[0]}” is sensitive, so a test case cannot store a value for it.",
-            code="sensitive_value",
-            details=held,
-        )
-
-
-# Test cases
-
-
-@router.get("/cases")
-async def list_cases(harness_id: uuid.UUID, access: CanRead, session: SessionDep) -> list[CaseOut]:
-    harness = await service.get(session, access, harness_id)
-    return [CaseOut.build(row) for row in await _cases(session, harness)]
-
-
-async def _cases(session: AsyncSession, harness: Harness) -> list[EvaluationCase]:
-    rows = await session.scalars(
-        select(EvaluationCase)
-        .where(EvaluationCase.harness_id == harness.id)
-        .order_by(EvaluationCase.created_at, EvaluationCase.id)
-    )
-    return list(rows)
-
-
-@router.post("/cases", status_code=201)
-async def add_cases(
-    harness_id: uuid.UUID, body: CasesIn, access: CanWrite, session: SessionDep
-) -> list[CaseOut]:
-    """Add one or more test cases. Either all are added or none."""
-    harness = await _open_harness(session, access, harness_id)
-    # Taking the harness's row makes two people adding at once take turns at the limit.
-    await session.execute(select(Harness.id).where(Harness.id == harness.id).with_for_update())
-    held = await session.scalar(select(func.count()).where(EvaluationCase.harness_id == harness.id))
-    if (held or 0) + len(body.cases) > MAX_CASES:
-        raise Conflict(f"A harness can have {MAX_CASES} test cases.", code="too_many_cases")
-    await _refuse_sensitive(session, harness, body.cases)
-    now = datetime.now(UTC)
-    rows = [
-        EvaluationCase(
-            id=uuid.uuid4(),
-            workspace_id=harness.workspace_id,
-            harness_id=harness.id,
-            name=c.name,
-            content=c.content(),
-            created_by=access.user.id,
-            # Spaced out to keep the order they came in.
-            created_at=now + timedelta(microseconds=index),
-        )
-        for index, c in enumerate(body.cases)
-    ]
-    session.add_all(rows)
-    _audit(session, access, harness, "test_cases.added", count=len(rows))
-    await session.commit()
-    return [CaseOut.build(row) for row in rows]
-
-
-async def _case(session: AsyncSession, harness: Harness, case_id: uuid.UUID) -> EvaluationCase:
-    row = await session.scalar(
-        select(EvaluationCase).where(
-            EvaluationCase.id == case_id, EvaluationCase.harness_id == harness.id
-        )
-    )
-    if row is None:
-        raise NotFound("Test case not found.")
-    return row
-
-
-@router.put("/cases/{case_id}")
-async def update_case(
-    harness_id: uuid.UUID,
-    case_id: uuid.UUID,
-    body: CaseContent,
-    access: CanWrite,
-    session: SessionDep,
-) -> CaseOut:
-    harness = await _open_harness(session, access, harness_id)
-    row = await _case(session, harness, case_id)
-    await _refuse_sensitive(session, harness, [body])
-    row.name, row.content = body.name, body.content()
-    _audit(session, access, harness, "test_cases.changed", case=str(case_id))
-    await session.commit()
-    return CaseOut.build(row)
-
-
-@router.delete("/cases/{case_id}", status_code=204)
-async def delete_case(
-    harness_id: uuid.UUID, case_id: uuid.UUID, access: CanWrite, session: SessionDep
-) -> None:
-    """Remove a test case. Evaluations that used it keep their copy."""
-    harness = await _open_harness(session, access, harness_id)
-    row = await _case(session, harness, case_id)
-    await session.execute(delete(EvaluationCase).where(EvaluationCase.id == row.id))
-    _audit(session, access, harness, "test_cases.removed", case=str(case_id))
-    await session.commit()
-
-
-# Evaluations
 
 
 @router.post("/evaluations", status_code=202)
@@ -259,21 +118,22 @@ async def start_evaluation(
     settings: SettingsDep,
     request: Request,
 ) -> EvaluationSummary:
-    """Run a saved revision against every test case, in the background.
+    """Run a saved revision against every case of a test set, in the background.
 
     Tools that need no approval are really called. Calls that need one are declined.
     """
-    harness = await _open_harness(session, access, harness_id)
+    harness = await open_harness(session, access, harness_id)
     revision = await service.get_revision(session, harness, body.revision or harness.head_revision)
     config = load_config(revision.config)
     errors = [i for i in validate(config) if i.severity == Severity.error]
-    cases = await _cases(session, harness)
+    chosen_set = await find_set(session, harness, body.set_id)
+    cases = await cases_of(session, chosen_set) if chosen_set else []
     scoring = _scoring(config, cases)
     chosen = scoring.id if scoring else None
     if blocked := errors or run_blockers(config, scoring=chosen):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
     await require_credentials(session, harness.workspace_id, config, settings, scoring=chosen)
-    if not cases:
+    if chosen_set is None or not cases:
         raise Conflict("Add a test case first.", code="no_cases")
 
     now = datetime.now(UTC)
@@ -293,6 +153,8 @@ async def start_evaluation(
         workspace_id=harness.workspace_id,
         harness_id=harness.id,
         revision=revision.number,
+        set_id=chosen_set.id,
+        set_name=chosen_set.name,
         user_id=access.user.id,
         status=EvaluationStatus.running,
         started_at=now,
@@ -312,6 +174,7 @@ async def start_evaluation(
             position=position,
             case_id=row.id,
             case_name=row.name,
+            case_tags=row.tags,
             case_content=row.content,
             case_hash=_case_hash(row, scoring),
             status=ResultStatus.pending,
@@ -320,13 +183,22 @@ async def start_evaluation(
         )
         for position, row in enumerate(cases)
     )
-    _audit(session, access, harness, "evaluation.started", revision=revision.number)
+    record(
+        session,
+        access,
+        harness,
+        "evaluation.started",
+        revision=revision.number,
+        set=chosen_set.name,
+    )
     await session.commit()
     evaluator: Evaluator = request.app.state.evaluator
     evaluator.start(evaluation.id, harness.workspace_id, config)
     return EvaluationSummary(
         id=evaluation.id,
         revision=evaluation.revision,
+        set_id=evaluation.set_id,
+        set_name=evaluation.set_name,
         status=EvaluationStatus.running,
         total=len(cases),
         passed=0,
@@ -337,7 +209,7 @@ async def start_evaluation(
 
 
 def _judged(row: EvaluationCase) -> bool:
-    return bool(CaseContent(name=row.name, **row.content).criteria())
+    return bool(CaseContent.model_validate(stored(row)).criteria())
 
 
 def _scoring(config: HarnessConfig, cases: list[EvaluationCase]) -> ModelBinding | None:
@@ -421,6 +293,8 @@ def _summary(evaluation: Evaluation, total: int, passed: int, failed: int) -> Ev
     return EvaluationSummary(
         id=evaluation.id,
         revision=evaluation.revision,
+        set_id=evaluation.set_id,
+        set_name=evaluation.set_name,
         status=current_status(evaluation),
         total=total,
         passed=passed,
@@ -509,6 +383,8 @@ async def get_evaluation(
     return EvaluationOut(
         id=evaluation.id,
         revision=evaluation.revision,
+        set_id=evaluation.set_id,
+        set_name=evaluation.set_name,
         status=status,
         started_at=evaluation.started_at,
         finished_at=evaluation.finished_at,
@@ -519,7 +395,7 @@ async def get_evaluation(
         results=[
             ResultOut.model_validate(
                 {
-                    "case": CaseContent(name=row.case_name, **row.case_content),
+                    "case": CaseContent(name=row.case_name, tags=row.case_tags, **row.case_content),
                     "change": moved[str(row.case_id)] if moved else None,
                     **{
                         name: getattr(row, name)
@@ -552,7 +428,7 @@ async def cancel_evaluation(
     )
     if stopped is None:
         raise Conflict("This evaluation has already ended.", code="evaluation_ended")
-    _audit(session, access, harness, "evaluation.cancelled", revision=evaluation.revision)
+    record(session, access, harness, "evaluation.cancelled", revision=evaluation.revision)
     await session.commit()
     evaluator: Evaluator = request.app.state.evaluator
     evaluator.cancel(evaluation.id)

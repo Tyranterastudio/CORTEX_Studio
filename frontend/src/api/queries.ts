@@ -138,13 +138,25 @@ export const usageQuery = (workspaceId: string, id: string, days: number) =>
       ),
   });
 
-export const casesQuery = (workspaceId: string, id: string) =>
+// Kept under the cases, because adding or removing one changes how many a set has.
+export const caseSetsQuery = (workspaceId: string, id: string) =>
   queryOptions({
-    queryKey: harnessKeys.cases(workspaceId, id),
+    queryKey: [...harnessKeys.cases(workspaceId, id), "sets"],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/test-sets", {
+          params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
+  });
+
+export const casesQuery = (workspaceId: string, id: string, setId: string | null) =>
+  queryOptions({
+    queryKey: [...harnessKeys.cases(workspaceId, id), "in", setId],
     queryFn: () =>
       call(
         http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/cases", {
-          params: { path: { workspace_id: workspaceId, harness_id: id } },
+          params: { path: { workspace_id: workspaceId, harness_id: id }, query: setId ? { set_id: setId } : {} },
         }),
       ),
   });

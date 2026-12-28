@@ -72,8 +72,13 @@ function jsonOrText(text: string): Extract<Check, { kind: "field_equals" }>["val
   }
 }
 
+/** Tags as they are typed: separated by commas, or by semicolons where a comma would end a cell. */
+export function tagsOf(text: string): string[] {
+  return [...new Set(text.split(/[,;]/).map((t) => t.trim()).filter(Boolean))];
+}
+
 export function toJsonl(cases: readonly CaseContent[]): string {
-  return cases.map(({ name, values, history, expect, checks }) => JSON.stringify({ name, values, history, expect, checks })).join("\n") + "\n";
+  return cases.map(({ name, tags, values, history, expect, checks }) => JSON.stringify({ name, tags, values, history, expect, checks })).join("\n") + "\n";
 }
 
 /** One case per line. The server decides whether each is valid; this only finds lines that do not parse. */

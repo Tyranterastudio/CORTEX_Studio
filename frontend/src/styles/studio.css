@@ -419,12 +419,17 @@
 .side-link:hover { background: var(--line); }
 .side-link.active { background: var(--pine-800); color: #fff; }
 .side-link.active .hint { color: var(--pine-100); }
+.side-head { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 6px 12px; }
+.side-head h2 { font-size: 15px; font-stretch: 100%; }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.tags li { padding: 1px 8px; border: 1px solid var(--line); border-radius: 99px; background: var(--paper); color: var(--ink-2); font-size: 13px; }
+select.tag-filter { width: auto; max-width: 180px; }
 .case-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
 .case-actions.centred { justify-content: center; }
 .comparison > header .case-actions .button { margin-left: 0; }
 .case-list { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.case-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 16px; padding: 12px 12px 12px 18px; }
-.case-list li + li { border-top: 1px solid var(--line); }
+.case-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 16px; padding: 12px 12px 12px 18px; }
+.case-list > li + li { border-top: 1px solid var(--line); }
 .case-list h3 { overflow-wrap: anywhere; }
 .case-message { color: var(--ink-2); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .case-buttons { display: flex; }
@@ -467,8 +472,8 @@
 .result-body pre { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #f8faf9; font: 13.5px/1.55 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }
 @media (max-width: 800px) {
   .case-form, .result-body { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .case-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
-  .case-list li > .hint { grid-row: 2; }
+  .case-list > li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .case-list > li > .hint { grid-row: 2; }
   .case-actions { margin-left: 0; }
   .results summary { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 12px; }
   .results summary > .hint { grid-column: 3; }

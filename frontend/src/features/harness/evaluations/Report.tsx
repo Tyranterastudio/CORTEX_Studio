@@ -8,6 +8,7 @@ import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
 import { costLabel } from "../lib/registry";
+import { TagFilter, Tags } from "./Tags";
 import { duration, RunTimeline } from "../playground/RunTimeline";
 
 type Result = Evaluation["results"][number];
@@ -27,10 +28,11 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
   const { harness } = useDraft();
   const client = useQueryClient();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [tag, setTag] = useState("");
   const [only, setOnly] = useState<"all" | "failed" | "moved">("all");
   // The one before it that ran to the end is what a change is usually measured against.
   const place = all.findIndex((e) => e.id === id);
-  const usual = place < 0 ? undefined : all.slice(place + 1).find((e) => e.status === "completed");
+  const usual = place < 0 ? undefined : all.slice(place + 1).find((e) => e.status === "completed" && e.set_id === all[place]?.set_id);
   const baseline = chosen ?? usual?.id ?? "";
   const query = useQuery({ ...evaluationQuery(workspace.id, harness.id, id, baseline || null), placeholderData: keepPreviousData });
   const stop = useMutation({
@@ -49,21 +51,26 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
   const { summary, comparison } = data;
   const ran = summary.passed + summary.failed;
   const running = data.status === "running";
-  const shown = data.results.filter((r) =>
-    only === "all" ? true : only === "failed" ? r.status === "failed" : r.change === "regressed" || r.change === "improved",
+  const tags = [...new Set(data.results.flatMap((r) => r.case.tags ?? []))].sort();
+  const shown = data.results.filter(
+    (r) =>
+      (!tags.includes(tag) || r.case.tags?.includes(tag)) &&
+      (only === "all" ? true : only === "failed" ? r.status === "failed" : r.change === "regressed" || r.change === "improved"),
   );
+  // Two sets share no cases, so there would be nothing to compare.
+  const others = all.filter((e) => e.id !== id && e.set_id === data.set_id);
 
   return (
     <>
       <header>
         <h2>Revision {data.revision}</h2>
-        <span className="hint">{STATUS[data.status]}, <TimeAgo iso={data.started_at} /></span>
-        {all.length > 1 && (
+        <span className="hint">{data.set_name}, {STATUS[data.status].toLowerCase()}, <TimeAgo iso={data.started_at} /></span>
+        {others.length > 0 && (
           <label className="against">
             compared with
             <select value={baseline} onChange={(e) => setChosen(e.target.value)}>
               <option value="">nothing</option>
-              {all.filter((e) => e.id !== id).map((e) => (
+              {others.map((e) => (
                 <option key={e.id} value={e.id}>revision {e.revision}, {new Date(e.started_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}</option>
               ))}
             </select>
@@ -113,7 +120,9 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
             <button key={value} type="button" aria-pressed={only === value} onClick={() => setOnly(value)}>{label}</button>
           ))}
         </div>
+        {tags.length > 0 && <TagFilter tags={tags} value={tag} onChange={setTag} />}
       </div>
+      {tags.includes(tag) && <p className="hint">{shown.filter((r) => r.status === "passed").length} of {plural(shown.length, "case")} shown passed.</p>}
       {shown.length === 0 && <p className="hint">{only === "failed" ? "No case failed." : "No case changed its result."}</p>}
       <ul className="results">{shown.map((r) => <ResultRow key={r.id} result={r} running={running} />)}</ul>
     </>
@@ -189,6 +198,7 @@ function ResultRow({ result, running }: { result: Result; running: boolean }) {
           <span className="result-name">
             <strong>{result.case.name}</strong>
             {failed && <span>{failed.detail}</span>}
+            <Tags tags={result.case.tags ?? []} />
           </span>
           {result.change === "regressed" && <span className="moved bad"><TrendingDown size={15} aria-hidden /> Got worse</span>}
           {result.change === "improved" && <span className="moved ok"><TrendingUp size={15} aria-hidden /> Got better</span>}

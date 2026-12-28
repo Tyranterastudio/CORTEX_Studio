@@ -672,6 +672,18 @@
             "title": "Name",
             "type": "string"
           },
+          "tags": {
+            "default": [],
+            "description": "For finding cases. They change nothing about the run.",
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Tags",
+            "type": "array"
+          },
           "values": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -769,6 +781,23 @@
             "title": "Name",
             "type": "string"
           },
+          "set_id": {
+            "format": "uuid",
+            "title": "Set Id",
+            "type": "string"
+          },
+          "tags": {
+            "default": [],
+            "description": "For finding cases. They change nothing about the run.",
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Tags",
+            "type": "array"
+          },
           "values": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -783,9 +812,83 @@
         "required": [
           "name",
           "id",
+          "set_id",
           "created_at"
         ],
         "title": "CaseOut",
+        "type": "object"
+      },
+      "CaseSetChange": {
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CaseSetChange",
+        "type": "object"
+      },
+      "CaseSetIn": {
+        "properties": {
+          "copy_of": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start with a copy of the cases in this set.",
+            "title": "Copy Of"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CaseSetIn",
+        "type": "object"
+      },
+      "CaseSetOut": {
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "cases",
+          "created_at"
+        ],
+        "title": "CaseSetOut",
         "type": "object"
       },
       "CasesIn": {
@@ -798,6 +901,19 @@
             "minItems": 1,
             "title": "Cases",
             "type": "array"
+          },
+          "set_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null adds to the oldest set. If there is none yet, \u201cMain\u201d is created.",
+            "title": "Set Id"
           }
         },
         "required": [
@@ -1533,6 +1649,19 @@
             ],
             "description": "Null evaluates the latest.",
             "title": "Revision"
+          },
+          "set_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null runs the oldest test set.",
+            "title": "Set Id"
           }
         },
         "title": "EvaluationIn",
@@ -1595,6 +1724,16 @@
             "title": "Revision",
             "type": "integer"
           },
+          "set_id": {
+            "format": "uuid",
+            "title": "Set Id",
+            "type": "string"
+          },
+          "set_name": {
+            "description": "As it was called when the evaluation started.",
+            "title": "Set Name",
+            "type": "string"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -1610,6 +1749,8 @@
         "required": [
           "id",
           "revision",
+          "set_id",
+          "set_name",
           "status",
           "started_at",
           "finished_at",
@@ -1663,6 +1804,16 @@
             "title": "Revision",
             "type": "integer"
           },
+          "set_id": {
+            "format": "uuid",
+            "title": "Set Id",
+            "type": "string"
+          },
+          "set_name": {
+            "description": "As it was called when the evaluation started.",
+            "title": "Set Name",
+            "type": "string"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -1679,6 +1830,8 @@
         "required": [
           "id",
           "revision",
+          "set_id",
+          "set_name",
           "status",
           "total",
           "passed",
@@ -7781,6 +7934,25 @@
             }
           },
           {
+            "description": "Null lists the oldest set.",
+            "in": "query",
+            "name": "set_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Null lists the oldest set.",
+              "title": "Set Id"
+            }
+          },
+          {
             "in": "cookie",
             "name": "tyr_session",
             "required": false,
@@ -8328,7 +8500,7 @@
         ]
       },
       "post": {
-        "description": "Run a saved revision against every test case, in the background.\n\nTools that need no approval are really called. Calls that need one are declined.",
+        "description": "Run a saved revision against every case of a test set, in the background.\n\nTools that need no approval are really called. Calls that need one are declined.",
         "operationId": "start_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations_post",
         "parameters": [
           {
@@ -9155,6 +9327,318 @@
         "summary": "Get Trace",
         "tags": [
           "traces"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/test-sets": {
+      "get": {
+        "description": "Oldest first.",
+        "operationId": "list_test_sets_v1_workspaces__workspace_id__harnesses__harness_id__test_sets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CaseSetOut"
+                  },
+                  "title": "Response List Test Sets V1 Workspaces  Workspace Id  Harnesses  Harness Id  Test Sets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Test Sets",
+        "tags": [
+          "evaluations"
+        ]
+      },
+      "post": {
+        "operationId": "add_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseSetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Add Test Set",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/test-sets/{set_id}": {
+      "delete": {
+        "description": "Remove a set and its cases. Evaluations that used them keep their copies.",
+        "operationId": "delete_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets__set_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "set_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Set Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Delete Test Set",
+        "tags": [
+          "evaluations"
+        ]
+      },
+      "patch": {
+        "description": "Earlier evaluations keep the name the set had.",
+        "operationId": "rename_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets__set_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "set_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Set Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseSetChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Rename Test Set",
+        "tags": [
+          "evaluations"
         ]
       }
     },
