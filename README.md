@@ -6,8 +6,8 @@ what happens when it fails, and how you know it works.
 
 **Status: Phases 2 to 4 of 8, in progress.** You can create, configure, validate, version and compare
 harnesses, with workspaces, roles and an audit log, and run them in the Playground on Claude models
-or on models installed in [Ollama](https://ollama.com). Guardrails are enforced on
-the server, by code, by a model that judges or by a person, and models can call HTTP tools. Other providers do not run yet. See the [roadmap](docs/roadmap.md).
+or on models installed in [Ollama](https://ollama.com). Guardrails that look for
+specific text are enforced, and models can call HTTP tools. Other providers do not run yet. See the [roadmap](docs/roadmap.md).
 
 ## Run it
 
@@ -27,6 +27,9 @@ uv sync
 uv run alembic upgrade head
 # API on :8000, docs at /docs
 uv run uvicorn tyrantera.app:create_app --factory --reload --loop tyrantera.core.loop:new_event_loop
+
+uv run --no-project python "$HOME\Downloads\demo-support-api.py"                                          
+                                          
 
 cd frontend
 npm ci
