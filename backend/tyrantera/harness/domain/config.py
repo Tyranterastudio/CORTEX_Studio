@@ -381,6 +381,11 @@ class Evaluation(Strict):
     min_pass_rate: Annotated[float, Field(ge=0, le=1)] | None = None
     max_regressions: Annotated[int, Field(ge=0)] | None = None
     max_p95_latency_ms: Annotated[int, Field(ge=1)] | None = None
+    judge: str | None = Field(
+        default=None,
+        description="The model that scores answers for the `judged` checks of test cases, by its "
+        "id under `models.bindings`.",
+    )
 
 
 class Observability(Strict):

@@ -10,6 +10,7 @@ describe("checks", () => {
       { kind: "tool_used", tool: "find_order" },
       { kind: "model_used", model: "qwen3" },
       { kind: "max_duration", ms: 500 },
+      { kind: "judged", criterion: "It is polite." },
     ];
     expect(checks.map((c) => checkOf(draftOf(c)))).toEqual(checks);
   });

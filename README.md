@@ -126,6 +126,12 @@ save a run from the Playground as one, or import a JSONL file with one case per 
 compares it with an earlier evaluation and with the release bars set in the Builder. Tools that need
 no approval are really called; calls that need one are declined.
 
+For what no text match can catch, such as tone or whether an answer is complete, use a check of the
+kind **A model judges that**, with a statement like "It apologises and says what happens next". Choose
+the model in the Builder, under **Evaluation**. Any model of the harness will do, including one in
+Ollama. The report shows its reason. It is an opinion and can be wrong, above all from a small model,
+so read some of them before you trust the pass rate.
+
 ## Look back at runs
 
 **Traces** shows where the time of each run went, and what all runs add up to. Prompts and responses

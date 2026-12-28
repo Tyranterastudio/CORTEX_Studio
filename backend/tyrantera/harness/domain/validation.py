@@ -67,6 +67,7 @@ def validate(config: HarnessConfig) -> list[Issue]:
         *_guardrails(config),
         *_reliability(config),
         *_limits(config),
+        *_evaluation(config),
     ]
 
 
@@ -251,8 +252,8 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
         yield _warning(
             m, "models.bindings", "no_fallback", "Fallback is on, but there is no second model."
         )
-    judge = config.guardrails.judge
-    if models.strategy == "fixed" and any(b.id != judge for b in models.bindings[1:]):
+    judges = {config.guardrails.judge, config.evaluation.judge}
+    if models.strategy == "fixed" and any(b.id not in judges for b in models.bindings[1:]):
         yield _warning(
             m,
             "models.bindings",
@@ -577,6 +578,14 @@ def _guardrails(config: HarnessConfig) -> Iterator[Issue]:
                     "setting_unused",
                     f"“{name}” has no effect on this kind of policy.",
                 )
+
+
+def _evaluation(config: HarnessConfig) -> Iterator[Issue]:
+    judge = config.evaluation.judge
+    if judge is not None and all(b.id != judge for b in config.models.bindings):
+        yield _error(
+            Module.evaluation, "evaluation.judge", "unknown_model", f"There is no model “{judge}”."
+        )
 
 
 def _reliability(config: HarnessConfig) -> Iterator[Issue]:

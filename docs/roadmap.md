@@ -55,10 +55,10 @@ output, guardrails decided by code, by a model that judges or by the person runn
 ## Phase 5, done so far
 
 Test cases with JSONL import and export, deterministic checks, evaluations in the background,
-comparison with an earlier evaluation, and release bars.
+comparison with an earlier evaluation, and release bars. A model can judge a statement about the
+answer, always labelled as its opinion.
 
 ## Phase 5, next
 
-1. **A model as judge** for relevance, clarity and correctness, always labelled as a judgement.
-2. **Several datasets** per harness, with tags and CSV import.
-3. **Release gates** that block promotion, with Phase 7.
+1. **Several datasets** per harness, with tags and CSV import.
+2. **Release gates** that block promotion, with Phase 7.

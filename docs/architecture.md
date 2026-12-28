@@ -174,8 +174,8 @@ database from the runs still kept, by UTC day. Evaluations are not part of it.
 
 ## How an evaluation works
 
-`domain/evaluation.py` holds the checks and the comparison. They are deterministic: the same run gets
-the same verdict. `runtime/evaluator.py` runs the cases one at a time, in the background of the server
+`domain/evaluation.py` holds the checks and the comparison. All but one kind are deterministic: the same run
+gets the same verdict. `runtime/evaluator.py` runs the cases one at a time, in the background of the server
 process that was asked, through the same engine as the Playground.
 
 - **The database holds the state.** An evaluation starts with one pending result per case, each with
@@ -188,6 +188,13 @@ process that was asked, through the same engine as the Playground.
 - **Responses are stored**, unlike those of Playground runs, because a failure cannot be understood
   without one. They are cleared by the first evaluation after the harness's retention time. Verdicts
   stay. Test cases cannot hold values for sensitive variables.
+- **A `judged` check asks a model** whether a statement is true of the response. `evaluation.judge`
+  names the model, which a normal run never calls. It sees the request after the policies, the added
+  context and the response, as data. Each statement is asked in an engine of its own, so it has the
+  limits of one run, and its time, tokens and cost are kept with the check and not counted as the
+  harness's. No verdict counts as not met. The case's hash covers the judge and its settings, so
+  results from different judges are not compared. The reason can quote the response and is cleared
+  with it.
 
 ## Data
 
@@ -230,8 +237,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
 - **What a tool answers can try to steer the model.** A prompt injection policy on tool calls
   has a model look for that, but it can miss some, so give approval to tools that change things.
 - **An evaluation does not resume** after a restart. It reads as interrupted, with what it had.
-- **Nothing judges quality yet.** Checks look at text, fields, tools, models and time. Tone or
-  correctness of free text needs a model as judge.
+- **A score is a yes or no on one statement**, asked once. Asking the same model again can give
+  another answer, and nothing measures how often yet.
 - **Release bars inform, they do not block.** There is no promotion yet for them to block.
 - **Approvals wait in the server process**, so a restart loses them along with their run.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.

@@ -66,31 +66,39 @@ def candidates(
     return [chosen], reason
 
 
-def reachable(config: HarnessConfig) -> list[tuple[int, ModelBinding]]:
-    """The models a run could call, with where each one is in the list."""
+def reachable(
+    config: HarnessConfig, *, scoring: str | None = None
+) -> list[tuple[int, ModelBinding]]:
+    """The models a run could call, with where each one is in the list.
+
+    `scoring` is the id of a model that judges the answers of an evaluation, which no run calls.
+    """
     single = config.models.strategy == "fixed" and config.output.on_invalid != "fallback_model"
     judges = any(p.enabled and p.kind in JUDGED_KINDS for p in config.guardrails.policies)
     return [
         (index, binding)
         for index, binding in enumerate(config.models.bindings)
-        if index == 0 or not single or (judges and binding.id == config.guardrails.judge)
+        if index == 0
+        or not single
+        or binding.id == scoring
+        or (judges and binding.id == config.guardrails.judge)
     ]
 
 
-def run_blockers(config: HarnessConfig) -> list[Issue]:
+def run_blockers(config: HarnessConfig, *, scoring: str | None = None) -> list[Issue]:
     """What this harness asks for that cannot be done yet.
 
     A run is refused instead of quietly leaving these out: a guardrail that is not enforced or a
     tool that is never offered would make the result misleading.
     """
-    return list(_blockers(config))
+    return list(_blockers(config, scoring))
 
 
-def _blockers(config: HarnessConfig) -> Iterator[Issue]:
+def _blockers(config: HarnessConfig, scoring: str | None) -> Iterator[Issue]:
     def blocker(module: Module, path: str, code: str, message: str) -> Issue:
         return Issue(module=module, path=path, severity=Severity.error, code=code, message=message)
 
-    for index, binding in reachable(config):
+    for index, binding in reachable(config, scoring=scoring):
         path = f"models.bindings[{index}]"
         if binding.provider in OWN_ADDRESS and not binding.base_url:
             yield blocker(

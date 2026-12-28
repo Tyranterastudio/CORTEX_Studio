@@ -109,8 +109,10 @@ def model_urls(settings: Settings) -> dict[Provider, str]:
     return {provider: url for provider, url in urls.items() if url}
 
 
-def _model_uses(config: HarnessConfig, urls: Mapping[Provider, str]) -> Iterator[_Use]:
-    for index, binding in reachable(config):
+def _model_uses(
+    config: HarnessConfig, urls: Mapping[Provider, str], scoring: str | None
+) -> Iterator[_Use]:
+    for index, binding in reachable(config, scoring=scoring):
         url = binding.base_url if binding.provider in OWN_ADDRESS else urls.get(binding.provider)
         if binding.credential and binding.provider != Provider.ollama:
             path = f"models.bindings[{index}].credential"
@@ -119,10 +121,15 @@ def _model_uses(config: HarnessConfig, urls: Mapping[Provider, str]) -> Iterator
 
 
 async def require_credentials(
-    session: AsyncSession, workspace_id: uuid.UUID, config: HarnessConfig, settings: Settings
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    config: HarnessConfig,
+    settings: Settings,
+    *,
+    scoring: str | None = None,
 ) -> None:
     """Refuse to start when a model or a tool cannot use the key it names."""
-    uses = [*_model_uses(config, model_urls(settings)), *_tool_uses(config)]
+    uses = [*_model_uses(config, model_urls(settings), scoring), *_tool_uses(config)]
     await _require(session, workspace_id, uses)
 
 

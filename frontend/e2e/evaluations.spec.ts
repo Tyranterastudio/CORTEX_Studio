@@ -98,3 +98,36 @@ test("stop an evaluation that would not end", async ({ page }) => {
   await expect(report(page)).toContainText("No case ran");
   await expect(report(page)).toContainText("Not run");
 });
+
+test("a model scores the answer against a statement", async ({ page }) => {
+  await localHarness(page);
+  await saveRevision(page, 2);
+  await tab(page, "Evaluations");
+  await page.getByRole("button", { name: "Add test case" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Offers tea");
+  await dialog.getByLabel("User message").fill("Tea please");
+  await dialog.getByRole("button", { name: "Add check" }).click();
+  await dialog.getByLabel("Kind of check").selectOption("judged");
+  await dialog.getByLabel("Statement").fill("It is about tea.");
+  await expect(dialog.getByText("Choose the model that judges in the Builder")).toBeVisible();
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "Add test case" }).click();
+  await page.getByRole("button", { name: "Evaluate revision 2" }).click();
+  await expect(page.getByRole("alert")).toContainText("Choose that model in the Builder");
+
+  await tab(page, "Builder");
+  await openModule(page, "Evaluation");
+  await page.getByLabel("Model that scores answers").selectOption("primary");
+  await expectAccessible(page);
+  await saveRevision(page, 3);
+  await tab(page, "Evaluations");
+  await page.getByRole("button", { name: "Evaluate revision 3" }).click();
+  await expect(report(page)).toContainText("1 of 1 passed");
+  await report(page).getByText("Offers tea").click();
+  await expect(report(page)).toContainText("judged that this holds");
+  await expect(report(page)).toContainText("Its reason: The stand-in looks for tea.");
+  await expect(report(page)).toContainText("A model’s opinion, not a measurement. Asking took 49 tokens, on top of the case.");
+  await expectAccessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/report.png`, fullPage: true });
+});

@@ -121,6 +121,7 @@ function CheckRow({ draft, blocked, problem, onChange, onRemove }: { draft: Chec
   const id = useId();
   const { harness } = useDraft();
   const info = CHECKS[draft.kind];
+  const judge = harness.config.models.bindings.find((b) => b.id === harness.config.evaluation.judge);
   const suggestions = draft.kind.startsWith("tool_")
     ? harness.config.tools.items.map((t) => t.name)
     : draft.kind === "model_used"
@@ -137,7 +138,14 @@ function CheckRow({ draft, blocked, problem, onChange, onRemove }: { draft: Chec
       {draft.kind === "field_equals" && (
         <input type="text" className="code" aria-label="Field" placeholder="customer.email or items.0.name" value={draft.path} aria-invalid={(problem !== null && !draft.path.trim()) || undefined} onChange={(e) => onChange({ path: e.target.value })} />
       )}
-      <input type="text" aria-label={info.field} placeholder={draft.kind === "field_equals" ? "Text, 42, true or null" : info.field} inputMode={draft.kind === "max_duration" ? "numeric" : undefined} list={suggestions.length ? `${id}-list` : undefined} value={draft.value} aria-invalid={problem !== null || undefined} aria-describedby={problem ? `${id}-problem` : undefined} onChange={(e) => onChange({ value: e.target.value })} />
+      {draft.kind === "judged" ? (
+        <>
+          <textarea rows={2} aria-label={info.field} placeholder="It apologises and says what happens next." maxLength={2000} value={draft.value} aria-invalid={problem !== null || undefined} aria-describedby={`${id}-judge${problem ? ` ${id}-problem` : ""}`} onChange={(e) => onChange({ value: e.target.value })} />
+          <p className="hint" id={`${id}-judge`}>{judge ? `${judge.model} gives an opinion, which can be wrong.` : "Choose the model that judges in the Builder, under Evaluation."}</p>
+        </>
+      ) : (
+        <input type="text" aria-label={info.field} placeholder={draft.kind === "field_equals" ? "Text, 42, true or null" : info.field} inputMode={draft.kind === "max_duration" ? "numeric" : undefined} list={suggestions.length ? `${id}-list` : undefined} value={draft.value} aria-invalid={problem !== null || undefined} aria-describedby={problem ? `${id}-problem` : undefined} onChange={(e) => onChange({ value: e.target.value })} />
+      )}
       <datalist id={`${id}-list`}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
       {problem && <p className="field-issues error" id={`${id}-problem`}>{problem}</p>}
     </li>
