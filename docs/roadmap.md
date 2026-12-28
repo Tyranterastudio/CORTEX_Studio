@@ -12,8 +12,8 @@ is tested, not when its screens exist.
 | 4. Playground | End-to-end testing of a harness | First version, for every provider the Builder lists |
 | 5. Evaluation | Repeatable quality measurement | In progress; see below |
 | 6. Observability | Trace explorer and analytics | First version, per harness, with estimated costs |
-| 7. Versions and deployment | Registration, promotion, rollback | Staging, production, release checks, rollback and access keys work. An SDK is not started |
-| 8. Hardening | Release candidate | Not started |
+| 7. Versions and deployment | Registration, promotion, rollback | Staging, production, release checks, rollback, access keys and a TypeScript client work |
+| 8. Hardening | Release candidate | In progress; see below |
 
 ## Phase 2, done so far
 
@@ -27,7 +27,7 @@ is tested, not when its screens exist.
   (`harness/domain/condition.py`).
 - **Schema builder**: tool inputs and the response schema as a list of fields, or as JSON. Keywords
   the fields view does not cover are kept and named.
-- **Guardrail settings** for each kind, checked on save. Nothing enforces them until Phase 3.
+- **Guardrail settings** for each kind, checked on save and enforced during a run.
 - **Context preview** (`harness/domain/context.py`): what is kept, cut or dropped for test content.
 - **Checking an example response** against the output contract, with the code that checks a run.
 - **Token budget and cost of one full call**, both labelled as estimates.
@@ -39,6 +39,9 @@ API keys.
 Harnesses run on local Ollama models, on Claude, OpenAI, Gemini and Azure models with a stored key, and
 on any server that speaks OpenAI's Chat Completions. All get routing, streaming, retries, fallback, repair of invalid
 output, guardrails decided by code, by a model that judges, by the person running it or by a reviewer, prompt caching for Claude, time, step and cost limits, warnings near them, cancellation and a history of runs without their content.
+
+A provider that keeps failing is left alone for a while. A harness can let the cheapest model that
+fits answer. The Playground compares models or revisions on one message.
 
 ## Phase 3, next
 
@@ -55,14 +58,25 @@ answer, always labelled as its opinion.
 
 1. **A queue** for evaluations, so one survives a restart. Same decision as in Phase 3.
 
+## Phase 7, done so far
+
+Applications call what is in staging or production with an access key. They can repeat a call without
+running it twice, and look up how a run ended. `sdk/typescript` does this for Node. It is used from this
+repository and not published.
+
+## Phase 7, next
+
+1. **Routing by speed or by the kind of request**, once there is a fair way to measure it.
+2. **Publishing the TypeScript client**, which needs a package name and an account.
+
 ## Phase 8, done so far
 
 Every workspace route is tested against outsiders, all six roles and ids of another workspace. Pages stay
 quick with 100,000 runs. Broken answers from models, a database that goes away and a stop in the middle of
 a run are handled and tested. Every screen works by keyboard and on a phone. The
-[runbook](operations.md) covers starting, upgrading, backup and incidents.
+[runbook](operations.md) covers starting, upgrading, backup and incidents. The checks on GitHub build the
+Docker image, start it, migrate and stop it.
 
 ## Phase 8, next
 
-1. **Building and running the image** as part of the checks, which nothing does yet.
-2. **A test with real screen readers**, and in Firefox and Safari.
+1. **A test with real screen readers**, and in Firefox and Safari.

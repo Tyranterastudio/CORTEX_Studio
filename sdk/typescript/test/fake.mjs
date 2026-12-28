@@ -61,7 +61,10 @@ export const cut = (_, response) => response.destroy();
  * @param {Record<string, string>} env
  */
 export async function example(name, env) {
-  const child = spawn(process.execPath, [fileURLToPath(new URL(`../examples/${name}`, import.meta.url))], { env: { ...process.env, ...env } });
+  // Playwright sets FORCE_COLOR, which would put colour codes in the output.
+  const plain = { ...process.env };
+  delete plain.FORCE_COLOR;
+  const child = spawn(process.execPath, [fileURLToPath(new URL(`../examples/${name}`, import.meta.url))], { env: { ...plain, ...env } });
   let output = "";
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (data) => (output += data));
   const [code] = await once(child, "close");

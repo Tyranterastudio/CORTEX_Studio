@@ -52,9 +52,21 @@ test("a call that takes too long is stopped", async () => {
   assert.ok((await thrown(support.run({ ...say("Go on forever"), timeoutMs: 1_500 }))) instanceof TimeoutError);
 });
 
+test("a repeat gets the same answer, and the same key for other input is refused", async () => {
+  const call = { ...say("Hello"), idempotencyKey: "live-1" };
+  const first = await support.run(call);
+  const again = await support.run(call);
+  assert.deepEqual([again.id, again.output, again.replayed], [first.id, first.output, true]);
+  const other = await thrown(support.run({ ...say("Something else"), idempotencyKey: "live-1" }));
+  assert.deepEqual([other.status, other.code], [422, "idempotency_key_reused"]);
+  const found = await support.getRun(first.id);
+  assert.deepEqual([found.status, found.output], ["completed", null]);
+});
+
 test("the examples in the README", async () => {
   assert.deepEqual(await example("run.mjs", {}), { code: 0, output: "Turn 1. You said: Hello\n" });
   assert.deepEqual(await example("failures.mjs", {}), { code: 0, output: "Turn 1. You said: Hello\n" });
+  assert.deepEqual(await example("repeat.mjs", {}), { code: 0, output: "true true\ncompleted\n" });
   const streamed = await example("stream.mjs", {});
   assert.equal(streamed.code, 0);
   assert.match(streamed.output, /Accepted: Turn 1\. You said: Hello\n$/);
