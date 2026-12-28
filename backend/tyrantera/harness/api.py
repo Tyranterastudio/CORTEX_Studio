@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
@@ -122,8 +122,9 @@ class ContextPreviewIn(BaseModel):
 
 
 class ModelRegistry(BaseModel):
-    checked_on: date = Field(description="When these facts were last compared with the source.")
-    source: str
+    sources: dict[Provider, registry.Source] = Field(
+        description="Where the facts came from, for each provider whose models are listed."
+    )
     models: list[registry.ModelSpec]
     apis: dict[Provider, registry.ApiLimits] = Field(
         description="What each provider's API takes, for models that are not listed."
@@ -269,8 +270,7 @@ async def check_output(body: OutputCheckIn, _: CurrentUser) -> OutputCheckOut:
 async def list_models(_: CurrentUser) -> ModelRegistry:
     """Models whose limits, parameters and list prices are known."""
     return ModelRegistry(
-        checked_on=registry.CHECKED_ON,
-        source=registry.SOURCE,
+        sources=registry.SOURCES,
         models=list(registry.MODELS),
         apis=registry.API_LIMITS,
     )

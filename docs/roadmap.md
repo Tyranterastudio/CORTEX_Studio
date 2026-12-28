@@ -18,7 +18,8 @@ is tested, not when its screens exist.
 ## Phase 2, done so far
 
 - **Model registry** (`harness/domain/registry.py`): context windows, output limits, accepted
-  parameters, lifecycle and list prices, with the date they were checked. Anthropic models only.
+  parameters, lifecycle and list prices, with the date they were checked.
+  Claude, OpenAI and Gemini models.
 - **Prompt preview** with test values. Sensitive values are redacted on the server.
 - **Prompt fragments** (`harness/fragments.py`), shared between a workspace's harnesses and versioned.
   Each harness keeps the revision it has until someone updates it.
@@ -30,11 +31,6 @@ is tested, not when its screens exist.
 - **Context preview** (`harness/domain/context.py`): what is kept, cut or dropped for test content.
 - **Checking an example response** against the output contract, with the code that checks a run.
 - **Token budget and cost of one full call**, both labelled as estimates.
-
-## Phase 2, next
-
-1. **Registry entries for OpenAI and Gemini**, with limits and prices checked against their
-   documentation. Until then their cost is not known.
 
 ## Phase 3, done so far
 

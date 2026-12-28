@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HarnessConfig, ModelSpec } from "@/api/client";
-import { compactTokens, costLabel, shownParameters, usd } from "./registry";
+import { compactTokens, costLabel, priceRows, rate, shownParameters, usd } from "./registry";
 import { parseTestValues } from "./testValues";
 
 const parameters: HarnessConfig["models"]["bindings"][number]["parameters"] = {
@@ -29,6 +29,18 @@ it("never rounds a cost down to nothing", () => {
   expect(usd(0.00001)).toBe("$0.0001");
   expect(usd(0.0052)).toBe("$0.0052");
   expect(usd(1.5)).toBe("$1.50");
+});
+
+it("shows today's price and the ones that will replace it", () => {
+  const flash = { input: 0.75, cached_input: 0.075, output: 3.75, above_input_tokens: 0, cache_write_minimum: 0 };
+  const prices: ModelSpec["prices"] = [flash, { ...flash, from_date: "2027-01-01", input: 1.5 }];
+  const rows = (today: string) => priceRows(prices, today).map(({ label, price }) => [label, price.input]);
+  expect(rows("2026-12-31")).toEqual([
+    ["Now", 0.75],
+    ["From 2027-01-01", 1.5],
+  ]);
+  expect(rows("2027-01-01")).toEqual([["Now", 1.5]]);
+  expect([0.075, 4].map(rate)).toEqual(["$0.075", "$4.00"]);
 });
 
 it("shortens token counts", () => {

@@ -1,11 +1,12 @@
 import time
+from datetime import date
 
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import text as sql
 
 from tests.conftest import SignUp
-from tyrantera.harness.domain.budget import estimate
+from tyrantera.harness.domain.budget import call_cost, estimate
 from tyrantera.harness.domain.condition import matches
 from tyrantera.harness.domain.config import Behaviour, Condition, HarnessConfig, Provider
 from tyrantera.harness.domain.prompt import (
@@ -16,9 +17,11 @@ from tyrantera.harness.domain.prompt import (
     render,
     value_problems,
 )
-from tyrantera.harness.domain.registry import MODELS, find_model
+from tyrantera.harness.domain.registry import MODELS, SOURCES, find_model
 from tyrantera.harness.domain.template import placeholders, split
 from tyrantera.harness.domain.validation import draft_budget, validate
+
+TODAY = date(2026, 12, 28)
 
 
 def config(model: str = "claude-opus-5-6", provider: str = "anthropic", **modules) -> HarnessConfig:
@@ -49,10 +52,11 @@ def test_registry_is_consistent():
     assert len(names) == len(set(names))
     for m in MODELS:
         assert m.max_output_tokens < m.context_window
-        assert [p.above_input_tokens for p in m.prices] == sorted(
-            {p.above_input_tokens for p in m.prices}
-        )
-        assert m.prices[0].above_input_tokens == 0
+        steps = [(p.from_date or date.min, p.above_input_tokens) for p in m.prices]
+        assert steps == sorted(set(steps)) and steps[0] == (date.min, 0)
+        # Every date brings a price for short input, since it replaces all before it.
+        assert {d for d, _ in steps} == {d for d, above in steps if above == 0}
+        assert m.provider in SOURCES
         assert ("reasoning_effort" in m.parameters) == bool(m.efforts)
         assert m.default_effort is None or m.default_effort in m.efforts
 
@@ -66,8 +70,49 @@ def test_alias_and_provider_are_part_of_the_lookup():
 def test_long_prompt_price_starts_above_the_threshold():
     haiku = find_model(Provider.anthropic, "claude-haiku-5-5")
     assert haiku is not None
-    assert haiku.price_for(100_000).input == 0.10
-    assert haiku.price_for(100_001).input == 0.50
+    assert haiku.price_for(100_000, TODAY).input == 0.10
+    assert haiku.price_for(100_001, TODAY).input == 0.50
+
+
+def cost(provider: str, model: str, used: tuple[int, int], **more) -> float | None:
+    binding = config(model, provider).models.bindings[0]
+    return call_cost(binding, *used, **{"on": TODAY, **more})
+
+
+@pytest.mark.parametrize(
+    ("used", "more", "expected"),
+    [
+        # Each token is billed once: 2,000 read, 1,000 written and 7,000 plain.
+        (
+            (10_000, 1_000),
+            {"cached": 2_000, "cache_written": 1_000},
+            0.0002 + 0.0025 + 0.014 + 0.01,
+        ),
+        # Without a report of what was written, all of it may have been.
+        ((10_000, 1_000), {}, 0.025 + 0.01),
+        # Too short to be kept.
+        ((1_000, 1_000), {}, 0.002 + 0.01),
+        # A long prompt changes the price of everything in the call.
+        ((300_000, 1_000), {"cached": 300_000}, 0.06 + 0.015),
+        # A count that cannot be right never makes the cost negative.
+        ((2_000, 0), {"cached": 9_000, "cache_written": 9_000}, 0.0002),
+    ],
+)
+def test_cached_input_is_priced_apart(used, more, expected):
+    assert cost("openai", "gpt-6.2-sol", used, **more) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("model", "day", "expected"),
+    [
+        ("gemini-3.8-flash", date(2026, 12, 31), 0.0075),
+        ("gemini-3.8-flash", date(2027, 1, 1), 0.015),
+        ("gemini-4-neon", date(2027, 1, 11), 0.03),
+        ("gemini-4-neon", date(2027, 1, 12), 0.0375),
+    ],
+)
+def test_a_price_changes_on_its_date(model, day, expected):
+    assert cost("google_gemini", model, (10_000, 0), on=day) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(
@@ -105,6 +150,24 @@ def test_long_prompt_price_starts_above_the_threshold():
                 parameters={"max_output_tokens": 128_001}, limits={"max_output_tokens": 200_000}
             ),
             {("models.bindings[0].parameters.max_output_tokens", "over_model_output")},
+        ),
+        (config("gpt-6.2-sol", "openai", parameters={"reasoning_effort": "max"}), set()),
+        (
+            config("gpt-6.2-sol", "openai", parameters={"temperature": 0.5}),
+            {("models.bindings[0].parameters.temperature", "parameter_unsupported")},
+        ),
+        (config("gpt-9", "openai"), {("models.bindings[0].model", "model_unknown")}),
+        (
+            config("gpt-6.2-sol", "openai", limits={"max_input_tokens": 922_001}),
+            {("limits.max_input_tokens", "over_context_window")},
+        ),
+        (
+            config("gemini-4-carbon", "google_gemini", parameters={"top_p": 0.5, "seed": 1}),
+            {("models.bindings[0].parameters.top_p", "parameter_unsupported")},
+        ),
+        (
+            config("gemini-4-carbon", "google_gemini", parameters={"reasoning_effort": "xhigh"}),
+            {("models.bindings[0].parameters.reasoning_effort", "effort_unsupported")},
         ),
         (
             config("claude-haiku-4-5", limits={"max_input_tokens": 200_000}),
@@ -232,7 +295,11 @@ def test_instructions_over_the_input_limit_are_reported():
 async def test_preview_and_registry_endpoints(sign_up: SignUp):
     ada = await sign_up("Ada")
     listed = (await ada.http.get("/v1/models")).json()
-    assert listed["checked_on"] and "claude-opus-5-6" in {m["id"] for m in listed["models"]}
+    assert set(listed["sources"]) == {
+        "anthropic",
+        "openai",
+        "google_gemini",
+    } and "claude-opus-5-6" in {m["id"] for m in listed["models"]}
 
     body = {
         "config": {

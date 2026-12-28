@@ -114,7 +114,8 @@ attempt goes through the engine and is recorded.
   engine checks the full schema either way.
 - **A refusal is a failure**, and falls back only if the harness says so. Anthropic can switch to
   another model by itself; that is left off, because it would hide a routing decision.
-- **Cost** is tokens times list price, per call, stored with the run. Calls that broke off are not
+- **Cost** is tokens times list price, per call, stored with the run. Input that OpenAI or Gemini had
+  cached is counted at its lower price, and input it kept at its higher one. Calls that broke off are not
   in it. The cost limit is stricter: before each call it sets aside the most that call could cost,
   and it counts broken calls in full.
 
@@ -266,8 +267,13 @@ Every failure has the same body. `code` is stable; `message` is for people.
   Ollama servers, with text and schemas. Those had a tiny untrained model, which cannot ask for tools.
 - **A compatible server that refuses `json_schema`** cannot be used with a JSON response. Its refusal is
   shown. Use a free text response there.
-- **Prices are only known for Claude models**, so other hosted models show no cost and a cost limit does
-  not stop them.
+- **Prices are known for the listed Claude, OpenAI and Gemini models**, at each provider's standard rate.
+  Azure and compatible servers set their own, so their runs show no cost and a cost limit does not stop
+  them. OpenAI models before GPT-5.5 and Gemini models before 3 are not listed.
+- **Prices are copied by hand.** The Builder shows when they were checked. Announced changes are in the
+  registry with their dates (`Price.from_date`), and apply by themselves.
+- **Gemini does not report what it keeps in its cache.** From 12 January 2027 that costs extra on Gemini 4,
+  so from then on all input that was not read from the cache is counted at the higher price.
 - **The cost limit relies on estimated input tokens**, so a run can pass it slightly. It cannot stop a
   model whose price is not in the registry.
 - **The key that encrypts API keys is in the server's settings**, so whoever can read both that file

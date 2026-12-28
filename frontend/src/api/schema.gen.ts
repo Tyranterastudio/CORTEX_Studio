@@ -1339,7 +1339,7 @@ export interface components {
             input_limit: number;
             /**
              * Max Call Cost Usd
-             * @description List price of one call that uses both limits in full, without caching.
+             * @description List price of one call that uses both limits in full, with none of it cached.
              */
             max_call_cost_usd: number | null;
             /** Output Reserved */
@@ -2881,22 +2881,21 @@ export interface components {
             apis: {
                 [key: string]: components["schemas"]["ApiLimits"];
             };
-            /**
-             * Checked On
-             * Format: date
-             * @description When these facts were last compared with the source.
-             */
-            checked_on: string;
             /** Models */
             models: components["schemas"]["ModelSpec"][];
-            /** Source */
-            source: string;
+            /**
+             * Sources
+             * @description Where the facts came from, for each provider whose models are listed.
+             */
+            sources: {
+                [key: string]: components["schemas"]["Source"];
+            };
         };
         /** ModelSpec */
         ModelSpec: {
             /**
              * Adaptive Thinking
-             * @description Whether the model decides for itself when to think.
+             * @description Whether the Claude API takes its adaptive thinking setting.
              * @default false
              */
             adaptive_thinking: boolean;
@@ -2907,7 +2906,10 @@ export interface components {
             aliases: string[];
             /** Characters Per Token */
             characters_per_token: number;
-            /** Context Window */
+            /**
+             * Context Window
+             * @description Input and output together.
+             */
             context_window: number;
             /** Default Effort */
             default_effort?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
@@ -2925,6 +2927,11 @@ export interface components {
              * @default false
              */
             limited_access: boolean;
+            /**
+             * Max Input Tokens
+             * @description Set when input has a limit of its own.
+             */
+            max_input_tokens?: number | null;
             /** Max Output Tokens */
             max_output_tokens: number;
             /** Name */
@@ -2933,7 +2940,7 @@ export interface components {
             parameters: ("max_output_tokens" | "temperature" | "top_p" | "stop" | "seed" | "frequency_penalty" | "presence_penalty" | "reasoning_effort")[];
             /**
              * Prices
-             * @description Ordered by `above_input_tokens`.
+             * @description Ordered by `from_date`, then `above_input_tokens`. A date replaces all before.
              */
             prices: components["schemas"]["Price"][];
             provider: components["schemas"]["Provider"];
@@ -3187,7 +3194,7 @@ export interface components {
         };
         /**
          * Price
-         * @description US dollars per million tokens, for calls with more input than `above_input_tokens`.
+         * @description US dollars per million tokens, for calls with `above_input_tokens` of input or more.
          */
         Price: {
             /**
@@ -3195,6 +3202,27 @@ export interface components {
              * @default 0
              */
             above_input_tokens: number;
+            /**
+             * Cache Write
+             * @description For input the provider keeps for later, when that costs more.
+             */
+            cache_write?: number | null;
+            /**
+             * Cache Write Minimum
+             * @description Shorter input than this is never kept.
+             * @default 0
+             */
+            cache_write_minimum: number;
+            /**
+             * Cached Input
+             * @description For input the provider had kept. Null counts it as other input.
+             */
+            cached_input?: number | null;
+            /**
+             * From Date
+             * @description When it takes over from the price before it.
+             */
+            from_date?: string | null;
             /** Input */
             input: number;
             /** Output */
@@ -3708,6 +3736,17 @@ export interface components {
          * @enum {string}
          */
         Severity: "error" | "warning";
+        /** Source */
+        Source: {
+            /**
+             * Checked On
+             * Format: date
+             * @description When these facts were last compared with the source.
+             */
+            checked_on: string;
+            /** Url */
+            url: string;
+        };
         /**
          * SourceStatus
          * @enum {string}

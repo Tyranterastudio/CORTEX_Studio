@@ -208,6 +208,7 @@ def _read_response(
     request: ModelRequest, response: dict[str, Any]
 ) -> tuple[Finished, list[ToolCall]]:
     usage = response.get("usage") or {}
+    details = usage.get("input_tokens_details") or {}
     output = response["output"]
     calls = [
         ToolCall(str(item["name"]), _arguments(item["arguments"]))
@@ -219,6 +220,8 @@ def _read_response(
         output_tokens=usage.get("output_tokens"),
         cut_off=(response.get("incomplete_details") or {}).get("reason") == "max_output_tokens",
         replay=Replay(request.binding.id, output) if output else None,
+        cached_tokens=details.get("cached_tokens"),
+        cache_write_tokens=details.get("cache_write_tokens"),
     )
     return finished, calls
 

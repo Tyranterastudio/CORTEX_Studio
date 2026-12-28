@@ -46,12 +46,25 @@ test("a harness runs on an OpenAI model, then on a server of its own", async ({ 
 
   await page.goto(harness);
   await openModule(page, "Models and routing");
+  await page.getByLabel("Model ID").fill("gpt-6.2-sol");
+  await expect(page.getByRole("row", { name: "Now $2.00 $0.10 $2.50 $10.00" })).toBeVisible();
+  await page.getByText(/^Parameters/).click();
+  await expect(page.getByLabel("Temperature")).toHaveCount(0);
+  await expect(page.getByLabel("Reasoning effort")).toBeVisible();
+  await expectAccessible(page);
+  await saveRevision(page, 3);
+  await send(page, "Hello again");
+  await expect(page.getByText("OpenAI read: Hello again")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Run details" })).toContainText("About $");
+
+  await page.goto(harness);
+  await openModule(page, "Models and routing");
   await page.getByLabel("Provider").selectOption("self_hosted");
   await page.getByLabel("Address").fill("127.0.0.1/v1");
   await expect(page.getByText("Write a full address that starts with https:// or http://.").first()).toBeVisible();
   await page.getByLabel("Address").fill("http://127.0.0.1:8124/v1");
   await expectAccessible(page);
-  await saveRevision(page, 3);
+  await saveRevision(page, 4);
   await send(page, "Hi there");
   await expect(page.getByText("Own server read: Hi there")).toBeVisible();
   await expect(page.locator("body")).not.toContainText("sk-e2e");
