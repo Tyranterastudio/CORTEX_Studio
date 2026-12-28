@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { call, errorMessage, http, type AccessKey } from "@/api/client";
 import { accessKeysQuery, harnessKeys } from "@/api/queries";
+import { CopyButton } from "@/components/CopyButton";
 import { ConfirmDialog, Dialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useToast } from "@/components/Toast";
@@ -55,15 +56,6 @@ export function AccessKeys() {
       {making && <MakeDialog onClose={() => setMaking(false)} />}
       {revoking && <RevokeDialog accessKey={revoking} onClose={() => setRevoking(null)} />}
     </section>
-  );
-}
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const toast = useToast();
-  return (
-    <button type="button" className="button" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}>
-      <Copy size={14} aria-hidden /> {label}
-    </button>
   );
 }
 
@@ -122,7 +114,7 @@ function MakeDialog({ onClose }: { onClose: () => void }) {
   });
   if (make.data) {
     return (
-      <Dialog title={`Copy ${make.data.key.name} now`} sticky onClose={onClose}>
+      <Dialog key="made" title={`Copy ${make.data.key.name} now`} sticky onClose={onClose}>
         <p className="dialog-text">This is the only time it is shown. If you lose it, make another and revoke this one.</p>
         <div className="field">
           <label htmlFor={`${id}-secret`}>Access key</label>

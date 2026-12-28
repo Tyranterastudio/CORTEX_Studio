@@ -2,35 +2,30 @@
 
 import json
 import time
-from collections.abc import Callable, Iterator
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
-from jsonschema import Draft202012Validator, validators
 from jsonschema.exceptions import ValidationError
+
+from tyrantera.harness.domain.json_schema import KEYWORDS, Keyword, extended
+from tyrantera.harness.runtime.provider import readable
 
 _MAX_PROBLEMS = 10
 _MAX_SECONDS = 2.0
 _ends: ContextVar[float] = ContextVar("ends")
 
-Follow = Callable[[Any, Any, Any, Any], Iterator[ValidationError] | None]
 
-
-def _timed(follow: Follow) -> Follow:
-    def timed(validator: Any, ref: Any, instance: Any, schema: Any) -> Any:
+def _timed(keyword: Keyword) -> Keyword:
+    def timed(validator: Any, wanted: Any, instance: Any, schema: Any) -> Any:
         if time.monotonic() > _ends.get():
             raise TimeoutError
-        return follow(validator, ref, instance, schema)
+        return keyword(validator, wanted, instance, schema)
 
     return timed
 
 
-# A small schema can be a lot of work only by referring to itself, so that is where time is checked.
-_Validator = validators.extend(  # type: ignore[no-untyped-call]
-    Draft202012Validator,
-    {k: _timed(Draft202012Validator.VALIDATORS[k]) for k in ("$ref", "$dynamicRef")},
-)
+_Validator = extended({name: _timed(keyword) for name, keyword in KEYWORDS.items()})
 
 
 def _refuse(constant: str) -> None:
@@ -63,10 +58,10 @@ def check_value(value: object, schema: dict[str, Any]) -> list[str]:
     try:
         errors = sorted(_Validator(schema).iter_errors(value), key=lambda e: e.json_path)
     except TimeoutError:
-        return ["The schema takes too long to check. Refer to fewer definitions from one another."]
+        return ["The schema takes too long to check. Use fewer definitions and choices in it."]
     except RecursionError:
         return ["This is nested too deeply to check."]
-    return [_describe(e) for e in errors[:_MAX_PROBLEMS]]
+    return [readable(_describe(e)) for e in errors[:_MAX_PROBLEMS]]
 
 
 def _describe(error: ValidationError) -> str:

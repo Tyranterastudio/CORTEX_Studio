@@ -21,7 +21,7 @@ from tyrantera.harness.credentials import model_urls, seal
 from tyrantera.harness.domain.config import Provider, Slug
 from tyrantera.harness.models import Credential, Harness, HarnessRevision
 from tyrantera.harness.runtime.http_tool import OWN_HEADERS
-from tyrantera.harness.runtime.network import Network, origin_of
+from tyrantera.harness.runtime.network import Network, origin_of, parse_url
 from tyrantera.identity.access import Access, Permission, require
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/credentials", tags=["credentials"])
@@ -92,7 +92,7 @@ def _vault(request: Request) -> Vault:
 
 def _origin(text: str, networks: Sequence[Network]) -> str:
     try:
-        url = httpx.URL(text)
+        url = parse_url(text)
     except httpx.InvalidURL:
         url = httpx.URL("")
     plain = not (url.userinfo or url.query or url.fragment) and url.path in ("", "/")

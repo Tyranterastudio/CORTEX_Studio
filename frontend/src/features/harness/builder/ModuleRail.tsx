@@ -1,5 +1,6 @@
-import { Fragment } from "react";
+import { Fragment, useRef } from "react";
 import { NavLink } from "react-router";
+import { useCurrentInView } from "@/components/useCurrentInView";
 import { STATUS_LABEL, Wire } from "@/components/Wire";
 import { useWorkspace } from "@/features/shell/workspace";
 import { GROUPS, MODULES } from "../lib/modules";
@@ -9,8 +10,10 @@ export function ModuleRail() {
   const { harness, statuses, dirtyModules } = useDraft();
   const { workspace } = useWorkspace();
   const base = `/w/${workspace.id}/h/${harness.id}/build`;
+  const rail = useRef<HTMLElement>(null);
+  useCurrentInView(rail);
   return (
-    <nav className="rail" aria-label="Harness modules">
+    <nav ref={rail} className="rail" aria-label="Harness modules">
       <NavLink to={base} end className="rail-link rail-overview">
         Overview
       </NavLink>

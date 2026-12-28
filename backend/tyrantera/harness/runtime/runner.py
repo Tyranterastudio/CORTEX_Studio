@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tyrantera.core.db import storable
+from tyrantera.core.db import storable, storable_fields
 from tyrantera.core.errors import NotFound, TooManyRequests
 from tyrantera.core.vault import Vault
 from tyrantera.harness import credentials
@@ -129,6 +129,8 @@ class RunContent(BaseModel):
 
 
 APPROVAL_SECONDS = 600
+# The answer waits for its record, so a database that hangs must not hold it for long.
+RECORD_SECONDS = 10
 WithKeys = Callable[[Keys], Provider]
 
 
@@ -187,6 +189,7 @@ class Runner:
         self._max_concurrent = max_concurrent
         self._active: Counter[uuid.UUID] = Counter()
         self._tasks: set[asyncio.Task[None]] = set()
+        self._records: set[asyncio.Task[bool]] = set()
 
     def _keys(self, workspace_id: uuid.UUID) -> Keys:
         return partial(credentials.signer, self._sessionmaker, self._vault, workspace_id)
@@ -261,6 +264,8 @@ class Runner:
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
+        # A run that is stopped twice no longer waits for its own record.
+        await asyncio.gather(*self._records)
 
     async def _events(
         self,
@@ -319,7 +324,7 @@ class Runner:
                 request.prepared, request.candidates, request.reason, request.decisions
             )
         except Exception:
-            logger.exception("run failed unexpectedly")
+            logger.exception("run failed unexpectedly", extra={"run_id": run_id})
             out = engine.outcome
             out.state, out.output = RunState.failed, None
             out.error_code, out.error_message = "internal_error", "Something failed on the server."
@@ -343,16 +348,17 @@ class Runner:
             duration_ms=out.duration_ms,
             cut_off=out.cut_off,
             error_code=out.error_code,
-            error_message=out.error_message,
-            steps=[s.model_dump(mode="json") for s in out.steps],
+            error_message=out.error_message and storable(out.error_message),
+            steps=[storable_fields(s.model_dump(mode="json")) for s in out.steps],
             content=_content(request, out),
             started_at=started,
         )
         result = RunOut.build(run)
         # Stopping the run at this moment must not lose its record.
-        recorded = await asyncio.shield(
-            self._record(run, request.config.observability.retention_days)
-        )
+        record = asyncio.create_task(self._record(run, request.config.observability.retention_days))
+        self._records.add(record)
+        record.add_done_callback(self._records.discard)
+        recorded = await asyncio.shield(record)
         events.put_nowait(
             ResultEvent(
                 run=result,
@@ -367,7 +373,7 @@ class Runner:
     async def _record(self, run: HarnessRun, retention_days: int) -> bool:
         expired = datetime.now(UTC) - timedelta(days=retention_days)
         try:
-            async with self._sessionmaker() as session:
+            async with asyncio.timeout(RECORD_SECONDS), self._sessionmaker() as session:
                 session.add(run)
                 await session.execute(
                     delete(HarnessRun).where(
@@ -377,7 +383,7 @@ class Runner:
                 await session.commit()
         except Exception:
             # The answer is still worth returning, but the gap in the history is not hidden.
-            logger.exception("run could not be recorded")
+            logger.exception("run could not be recorded", extra={"run_id": run.id})
             return False
         return True
 

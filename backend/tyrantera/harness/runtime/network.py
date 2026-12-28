@@ -11,7 +11,8 @@ from collections.abc import Awaitable, Callable, Collection
 
 import httpx
 
-_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+# The only IPv6 addresses in public use. Others can stand for an IPv4 address or a local network.
+_GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
 
 Resolve = Callable[[str, int], Awaitable[list[str]]]
 
@@ -43,13 +44,23 @@ class Network:
         """The address to connect to. Raises when there is none, or when it is a private one."""
         try:
             addresses = await self._resolve(host, port)
-        except OSError:
+        except (OSError, UnicodeError):  # The second is a name that no server can have.
             raise AddressNotFound from None
         if not addresses:
             raise AddressNotFound
         if not self.allows_private(host, port) and not all(map(is_public, addresses)):
             raise PrivateAddress
         return addresses[0]
+
+
+def parse_url(text: str) -> httpx.URL:
+    """Raises `httpx.InvalidURL` for a bad host name too, which httpx only finds when asked."""
+    url = httpx.URL(text)
+    try:
+        _ = url.host
+    except UnicodeError:
+        raise httpx.InvalidURL("The host name cannot be read.") from None
+    return url
 
 
 def host_and_port(url: httpx.URL) -> tuple[str, int]:
@@ -68,6 +79,6 @@ def is_public(address: str) -> bool:
         # These carry an IPv4 address inside, which could be a private one.
         if ip.ipv4_mapped is not None:
             return is_public(str(ip.ipv4_mapped))
-        if ip in _NAT64 or ip.sixtofour is not None or ip.teredo is not None:
+        if ip not in _GLOBAL_UNICAST or ip.sixtofour is not None or ip.teredo is not None:
             return False
     return ip.is_global and not ip.is_multicast

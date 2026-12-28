@@ -44,6 +44,17 @@ export function isModule(value: string | undefined): value is Module {
   return value !== undefined && BY_ID.has(value as Module);
 }
 
+const PAGES: Record<string, string> = { playground: "Playground", evaluations: "Evaluations", traces: "Traces", revisions: "Revisions", releases: "Releases" };
+
+/** What a page of a harness is called, from its address after the harness. */
+export function pageName(address: string): string {
+  const [page = "", part] = address.split("/");
+  if (page === "build") return isModule(part) ? moduleInfo(part).label : "Builder";
+  if (page === "traces" && part) return "Trace";
+  if (page === "evaluations" && part) return "Evaluation report";
+  return PAGES[page] ?? "Harness";
+}
+
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 }
