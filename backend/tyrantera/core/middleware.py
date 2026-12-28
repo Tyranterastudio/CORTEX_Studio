@@ -7,12 +7,14 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tyrantera.core.errors import error_response
 
+logger = logging.getLogger(__name__)
 access_log = logging.getLogger("tyrantera.access")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 class RequestGuard:
-    """Bounds request size, rejects cross-site writes, and logs every request with an id.
+    """Bounds request size, rejects cross-site writes, answers for what crashes, and logs
+    every request with an id.
 
     The session cookie is SameSite=Lax; the Origin check is a second layer against CSRF.
     Requests without an Origin header (curl, server-to-server) are not browser cross-site writes.
@@ -31,11 +33,12 @@ class RequestGuard:
         request_id = uuid.uuid4().hex
         started = time.perf_counter()
         status = 500
+        answered = False
 
         async def send_logged(message: Message) -> None:
-            nonlocal status
+            nonlocal status, answered
             if message["type"] == "http.response.start":
-                status = message["status"]
+                status, answered = message["status"], True
                 headers = MutableHeaders(scope=message)
                 headers["X-Request-Id"] = request_id
                 headers["X-Content-Type-Options"] = "nosniff"
@@ -45,6 +48,14 @@ class RequestGuard:
 
         try:
             await self._guarded(scope, receive, send_logged)
+        except Exception:
+            logger.exception(
+                "unhandled error", extra={"request_id": request_id, "path": scope["path"]}
+            )
+            if not answered:
+                response = error_response(500, "internal_error", "Something failed on the server.")
+                await response(scope, receive, send_logged)
+            raise
         finally:
             access_log.info(
                 "request",

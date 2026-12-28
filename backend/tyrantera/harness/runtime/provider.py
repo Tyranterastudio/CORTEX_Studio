@@ -1,5 +1,6 @@
 """What the engine needs from a model provider. Each adapter translates to and from this."""
 
+import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from enum import StrEnum
@@ -11,6 +12,22 @@ from tyrantera.harness.domain.config import JsonObject, ModelBinding, RetryableE
 
 # Some providers want a conversation to start with its user, and trimming can take that turn away.
 MISSING_START = "[The start of this conversation was left out.]"
+
+
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def readable(text: str) -> str:
+    """Without halves of characters, which JSON can hold and nothing can store or send."""
+    return _LONE_SURROGATE.sub("\N{REPLACEMENT CHARACTER}", text)
+
+
+def readable_json(value: JsonValue) -> JsonValue:
+    if isinstance(value, str):
+        return readable(value)
+    if isinstance(value, dict):
+        return {readable(k): readable_json(v) for k, v in value.items()}
+    return [readable_json(v) for v in value] if isinstance(value, list) else value
 
 
 class FailureKind(StrEnum):
@@ -33,7 +50,7 @@ class ProviderError(Exception):
     def __init__(self, kind: FailureKind, message: str) -> None:
         super().__init__(message)
         self.kind = kind
-        self.message = message
+        self.message = readable(message)
 
     def retryable(self, retry_on: list[RetryableError]) -> bool:
         return self.kind.value in {r.value for r in retry_on}

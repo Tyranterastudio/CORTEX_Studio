@@ -1,6 +1,5 @@
 """One error contract for the whole API: {"error": {"code", "message", "details"}}."""
 
-import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -11,8 +10,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException
-
-logger = logging.getLogger(__name__)
 
 
 class ErrorBody(BaseModel):
@@ -111,8 +108,3 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _http(_: Request, exc: HTTPException) -> JSONResponse:
         code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
         return error_response(exc.status_code, code, str(exc.detail))
-
-    @app.exception_handler(Exception)
-    async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("unhandled error", extra={"path": request.url.path}, exc_info=exc)
-        return error_response(500, "internal_error", "Something failed on the server.")

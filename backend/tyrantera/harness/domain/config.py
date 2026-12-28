@@ -37,8 +37,22 @@ Effort = Literal["low", "medium", "high", "xhigh", "max"]
 StopSequence = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
-def _encodable[T](value: T) -> T:
+# What nests deeper can be stored and then not be sent back. Nobody writes this by hand.
+_MAX_DEPTH = 200
+
+
+def _usable[T](value: T) -> T:
     """Refuse lone surrogates, which parse as JSON but can be neither stored nor sent."""
+    level: list[Any] = [value]
+    for _ in range(_MAX_DEPTH):
+        level = [
+            child
+            for item in level
+            if isinstance(item, dict | list)
+            for child in (item.values() if isinstance(item, dict) else item)
+        ]
+    if level:
+        raise ValueError(f"is nested more than {_MAX_DEPTH} levels deep")
     try:
         json.dumps(value, ensure_ascii=False).encode()
     except UnicodeEncodeError:
@@ -46,8 +60,8 @@ def _encodable[T](value: T) -> T:
     return value
 
 
-Json = Annotated[JsonValue, AfterValidator(_encodable)]
-JsonObject = Annotated[dict[str, JsonValue], AfterValidator(_encodable)]
+Json = Annotated[JsonValue, AfterValidator(_usable)]
+JsonObject = Annotated[dict[str, JsonValue], AfterValidator(_usable)]
 
 
 class Strict(BaseModel):

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tyrantera.core.db import storable
+from tyrantera.core.db import storable, storable_fields
 from tyrantera.core.errors import NotFound, TooManyRequests
 from tyrantera.core.vault import Vault
 from tyrantera.harness import credentials
@@ -343,8 +343,8 @@ class Runner:
             duration_ms=out.duration_ms,
             cut_off=out.cut_off,
             error_code=out.error_code,
-            error_message=out.error_message,
-            steps=[s.model_dump(mode="json") for s in out.steps],
+            error_message=out.error_message and storable(out.error_message),
+            steps=[storable_fields(s.model_dump(mode="json")) for s in out.steps],
             content=_content(request, out),
             started_at=started,
         )

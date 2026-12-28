@@ -21,6 +21,7 @@ from tyrantera.harness.runtime.network import (
     PrivateAddress,
     host_and_port,
     origin_of,
+    parse_url,
 )
 from tyrantera.harness.runtime.provider import FailureKind, ProviderError
 from tyrantera.harness.runtime.toolbox import Keys
@@ -94,7 +95,7 @@ class Wire:
     async def events(self, call: Call) -> AsyncGenerator[dict[str, Any]]:
         """Send the request, and yield each event of the answer as JSON."""
         try:
-            url = httpx.URL(call.url)
+            url = parse_url(call.url)
         except httpx.InvalidURL:
             raise ProviderError(
                 FailureKind.request_refused, f"The address of {call.service} is not a web address."

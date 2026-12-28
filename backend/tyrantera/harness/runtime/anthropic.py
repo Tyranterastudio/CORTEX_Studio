@@ -44,7 +44,8 @@ _NOTES = ("$schema", "$id", "$comment", "title", "examples", "default")
 
 
 def make_client() -> httpx2.AsyncClient:
-    return DefaultAsyncHttpxClient()
+    # A redirect would take the prompt and the API key to another server.
+    return DefaultAsyncHttpxClient(follow_redirects=False)
 
 
 class Anthropic:

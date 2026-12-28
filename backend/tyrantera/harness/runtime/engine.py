@@ -50,6 +50,8 @@ from tyrantera.harness.runtime.provider import (
     Replay,
     ToolCall,
     ToolSpec,
+    readable,
+    readable_json,
 )
 from tyrantera.harness.runtime.toolbox import (
     Answer,
@@ -797,14 +799,15 @@ class Engine:
             ):
                 async for part in stream:
                     if isinstance(part, Delta):
+                        said = readable(part.text)
                         if answering and out.first_token_ms is None:
                             out.first_token_ms = self._now()
                         if not part.thinking:
-                            parts.append(part.text)
+                            parts.append(said)
                         if answering and not self._withhold:
-                            self._emit(DeltaEvent(text=part.text, thinking=part.thinking))
+                            self._emit(DeltaEvent(text=said, thinking=part.thinking))
                     elif isinstance(part, ToolCall):
-                        calls.append(part)
+                        calls.append(ToolCall(readable(part.name), readable_json(part.arguments)))
                     elif isinstance(part, Finished):
                         self._count(request, part)
                         cut_off, written = part.cut_off, part.output_tokens

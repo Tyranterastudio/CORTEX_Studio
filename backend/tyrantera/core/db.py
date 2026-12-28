@@ -37,7 +37,8 @@ class CreatedMixin:
 
 
 def make_engine(url: str) -> AsyncEngine:
-    return create_async_engine(url, pool_pre_ping=True)
+    # Errors are logged, and the values of a statement can be prompts, answers or password hashes.
+    return create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
 def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
@@ -57,3 +58,7 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 def storable(text: str) -> str:
     """Postgres cannot store NUL, which a model can write."""
     return text.replace("\0", "\N{REPLACEMENT CHARACTER}")
+
+
+def storable_fields(fields: dict[str, object]) -> dict[str, object]:
+    return {k: storable(v) if isinstance(v, str) else v for k, v in fields.items()}

@@ -315,7 +315,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
   The limit on concurrent runs is per process.
 - **A warning near a limit changes nothing about the run.** It is in the trace and the Playground, and
   the usage page counts such runs. Nobody is told in another way.
-- **Checking a response gives up after about two seconds** for a schema whose definitions multiply.
+- **Checking a response gives up after about two seconds.** That takes a schema whose definitions
+  multiply, or one with very many choices.
 - **Schemas with `pattern` cannot be run**, because checking one could stall the server.
 - **The model registry is a hand-checked list, not a live lookup**, and covers Anthropic, OpenAI and
   Google. Other models are reported as unknown rather than guessed at. Update `SOURCES` when you
