@@ -41,7 +41,7 @@ interface Props {
 /** Shows what the server would send, using test values that are not stored anywhere. */
 export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
   const { config } = useDraft();
-  const { variables, system, developer, task, conditional } = config.instructions;
+  const { variables, system, developer, task, conditional, fragments } = config.instructions;
   const { values, problems } = useMemo(() => parseTestValues(variables, inputs), [variables, inputs]);
   const request = useDebounced(useMemo(() => ({ config, values }), [config, values]), 250);
   const preview = useQuery({
@@ -52,13 +52,14 @@ export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
     gcTime: 0,
   });
 
-  const templates = [system, developer, task, ...conditional.map((c) => c.text)].join("\n");
+  const templates = [system, developer, task, ...conditional.map((c) => c.text), ...fragments.map((f) => f.text)].join("\n");
   const builtin = BUILTIN.filter(([name]) => name === "user_message" || templates.includes(name));
   const problemFor = (name: string) => {
     if (problems[name]) return problems[name];
     return name in inputs || name in values ? preview.data?.problems[name] : undefined;
   };
   const states = [...new Set(preview.data?.sections.flatMap((s) => s.segments.flatMap((seg) => (seg.state ? [seg.state] : []))))];
+  const shared = preview.data?.sections.some((s) => s.segments.some((seg) => seg.fragment));
   const field = (name: string, label: string, hint?: string) => (
     <ValueField key={name} label={label} hint={hint} value={inputs[name] ?? ""} problem={problemFor(name)} onChange={(text) => onInputs({ ...inputs, [name]: text })} />
   );
@@ -83,7 +84,9 @@ export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
                     <h3>{SECTION_LABELS[section.key]}</h3>
                     <pre tabIndex={0} aria-label={SECTION_LABELS[section.key]}>
                       {section.segments.map((segment, index) =>
-                        segment.state ? (
+                        segment.fragment && !segment.state ? (
+                          <span key={index} className="from-fragment" title={`From the fragment ${segment.fragment}`}>{segment.text}</span>
+                        ) : segment.state ? (
                           <mark key={index} className={`is-${segment.state}`} title={`${segment.variable}: ${STATE_LABELS[segment.state]}`}>
                             {segment.text}
                           </mark>
@@ -94,8 +97,9 @@ export function PreviewDialog({ inputs, onInputs, onClose }: Props) {
                     </pre>
                   </div>
                 ))}
-                {states.length > 0 && (
+                {(states.length > 0 || shared) && (
                   <ul className="preview-key" aria-label="Highlight colours">
+                    {shared && <li><span className="from-fragment">From a fragment</span></li>}
                     {states.map((state) => (
                       <li key={state}><mark className={`is-${state}`}>{STATE_LABELS[state]}</mark></li>
                     ))}

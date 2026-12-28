@@ -99,6 +99,7 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
       {workspace && (
         <nav aria-label="Workspace">
           <NavLink to={`/w/${workspace.id}`} end className={({ isActive }) => (isActive || inHarness ? "active" : "")}>Harnesses</NavLink>
+          <NavLink to={`/w/${workspace.id}/fragments`}>Fragments</NavLink>
           <NavLink to={`/w/${workspace.id}/settings`}>Settings</NavLink>
         </nav>
       )}

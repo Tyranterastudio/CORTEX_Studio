@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import { formatPath, structuralIssues } from "./issues";
-import { lineDiff } from "./lineDiff";
+import { diffLines } from "@/components/diffLines";
 
 const show = (before: string, after: string) =>
-  lineDiff(before, after).map((l) => ({ same: " ", added: "+", removed: "-" })[l.kind] + l.text);
+  diffLines(before, after).map((l) => ({ same: " ", added: "+", removed: "-" })[l.kind] + l.text);
 
-describe("lineDiff", () => {
+describe("diffLines", () => {
   it("keeps common lines and marks the rest", () => {
     expect(show("a\nb\nc", "a\nx\nc\nd")).toEqual([" a", "-b", "+x", " c", "+d"]);
   });

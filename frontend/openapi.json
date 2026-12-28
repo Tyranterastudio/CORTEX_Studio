@@ -2250,6 +2250,278 @@
         "title": "FieldCheck",
         "type": "object"
       },
+      "Fragment": {
+        "additionalProperties": false,
+        "description": "A copy of one revision of a shared fragment, so a harness never changes when it does.",
+        "properties": {
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 20000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "revision",
+          "text"
+        ],
+        "title": "Fragment",
+        "type": "object"
+      },
+      "FragmentIn": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "description": "How prompts refer to it. It cannot be changed later.",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 20000,
+            "pattern": "\\S",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ],
+        "title": "FragmentIn",
+        "type": "object"
+      },
+      "FragmentOut": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "author_name": {
+            "title": "Author Name",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The latest one, which `text` is from.",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "used_by": {
+            "description": "Harnesses whose latest revision has it.",
+            "items": {
+              "$ref": "#/components/schemas/FragmentUser"
+            },
+            "title": "Used By",
+            "type": "array"
+          },
+          "variables": {
+            "description": "Variables the text uses. Harnesses declare them.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Variables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "revision",
+          "text",
+          "variables",
+          "author_name",
+          "updated_at",
+          "archived_at",
+          "used_by"
+        ],
+        "title": "FragmentOut",
+        "type": "object"
+      },
+      "FragmentPatch": {
+        "properties": {
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "title": "FragmentPatch",
+        "type": "object"
+      },
+      "FragmentRevisionIn": {
+        "properties": {
+          "base_revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Message",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 20000,
+            "pattern": "\\S",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_revision",
+          "text"
+        ],
+        "title": "FragmentRevisionIn",
+        "type": "object"
+      },
+      "FragmentRevisionOut": {
+        "properties": {
+          "author_name": {
+            "title": "Author Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "text",
+          "message",
+          "author_name",
+          "created_at"
+        ],
+        "title": "FragmentRevisionOut",
+        "type": "object"
+      },
+      "FragmentRevisionPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FragmentRevisionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "required": [
+          "items",
+          "next_before"
+        ],
+        "title": "FragmentRevisionPage",
+        "type": "object"
+      },
+      "FragmentUser": {
+        "properties": {
+          "harness_id": {
+            "format": "uuid",
+            "title": "Harness Id",
+            "type": "string"
+          },
+          "harness_name": {
+            "title": "Harness Name",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision of the fragment that this harness has.",
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "harness_id",
+          "harness_name",
+          "revision"
+        ],
+        "title": "FragmentUser",
+        "type": "object"
+      },
       "Guardrail-Input": {
         "additionalProperties": false,
         "properties": {
@@ -3032,6 +3304,16 @@
             "title": "Developer",
             "type": "string"
           },
+          "fragments": {
+            "default": [],
+            "description": "Put in where a prompt says `{{> name}}`.",
+            "items": {
+              "$ref": "#/components/schemas/Fragment"
+            },
+            "maxItems": 20,
+            "title": "Fragments",
+            "type": "array"
+          },
           "system": {
             "default": "",
             "maxLength": 100000,
@@ -3076,6 +3358,16 @@
             "title": "Developer",
             "type": "string"
           },
+          "fragments": {
+            "default": [],
+            "description": "Put in where a prompt says `{{> name}}`.",
+            "items": {
+              "$ref": "#/components/schemas/Fragment"
+            },
+            "maxItems": 20,
+            "title": "Fragments",
+            "type": "array"
+          },
           "system": {
             "default": "",
             "maxLength": 100000,
@@ -3103,7 +3395,8 @@
           "developer",
           "conditional",
           "task",
-          "variables"
+          "variables",
+          "fragments"
         ],
         "title": "Instructions",
         "type": "object"
@@ -5891,6 +6184,18 @@
       },
       "Segment": {
         "properties": {
+          "fragment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fragment this text came from.",
+            "title": "Fragment"
+          },
           "state": {
             "anyOf": [
               {
@@ -8412,6 +8717,394 @@
         "summary": "Replace Secret",
         "tags": [
           "credentials"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/fragments": {
+      "get": {
+        "description": "Every fragment of the workspace at its latest revision, with archived ones, by name.",
+        "operationId": "list_fragments_v1_workspaces__workspace_id__fragments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FragmentOut"
+                  },
+                  "title": "Response List Fragments V1 Workspaces  Workspace Id  Fragments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Fragments",
+        "tags": [
+          "fragments"
+        ]
+      },
+      "post": {
+        "operationId": "create_fragment_v1_workspaces__workspace_id__fragments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FragmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FragmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Create Fragment",
+        "tags": [
+          "fragments"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/fragments/{name}": {
+      "patch": {
+        "description": "Describe, archive or restore it. Harnesses that have an archived one keep working.",
+        "operationId": "update_fragment_v1_workspaces__workspace_id__fragments__name__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FragmentPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FragmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Update Fragment",
+        "tags": [
+          "fragments"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/fragments/{name}/revisions": {
+      "get": {
+        "operationId": "list_fragment_revisions_v1_workspaces__workspace_id__fragments__name__revisions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FragmentRevisionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Fragment Revisions",
+        "tags": [
+          "fragments"
+        ]
+      },
+      "post": {
+        "description": "Save the text as a new revision. No harness changes until someone updates it there.",
+        "operationId": "save_fragment_v1_workspaces__workspace_id__fragments__name__revisions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FragmentRevisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FragmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Save Fragment",
+        "tags": [
+          "fragments"
         ]
       }
     },

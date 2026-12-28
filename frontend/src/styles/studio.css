@@ -179,10 +179,10 @@
 .change { margin-bottom: 14px; }
 .change h4 { font-weight: 400; margin-bottom: 5px; overflow-wrap: anywhere; }
 .change h4 span { color: var(--ink-2); font-size: 13.5px; }
-.change pre { padding: 8px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 13px/1.6 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto; }
-.change pre > span { display: block; padding: 0 12px; }
-.change pre .added { background: #dff3e7; color: #0f4a2e; }
-.change pre .removed { background: #fbe4e1; color: #7d1a14; }
+.line-diff { padding: 8px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 13px/1.6 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto; }
+.line-diff > span { display: block; padding: 0 12px; }
+.line-diff .added { background: #dff3e7; color: #0f4a2e; }
+.line-diff .removed { background: #fbe4e1; color: #7d1a14; }
 
 /* Settings */
 .settings { max-width: 780px; }
@@ -584,3 +584,43 @@ select.tag-filter { width: auto; max-width: 180px; }
 
 .example-response ul { display: grid; gap: 4px; margin-top: 6px; overflow-wrap: anywhere; }
 .example-response textarea { font-family: var(--code); font-size: 13.5px; }
+
+/* Prompt fragments */
+.fragments { flex: 1; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
+.fragment-list { padding: 18px 12px 40px; border-right: 1px solid var(--line); background: #f8faf9; }
+.fragment-list header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 12px 12px; }
+.fragment-list header h1 { font-size: 21px; }
+.fragment-list li a { display: grid; padding: 10px 12px; border-radius: 6px; text-decoration: none; overflow-wrap: anywhere; }
+.fragment-list li a:hover { background: var(--line); }
+.fragment-list li a.active { background: var(--pine-800); color: #fff; }
+.fragment-list a.active .hint { color: var(--pine-100); }
+.fragment-list .code { font-size: 14px; }
+.fragment { width: 100%; max-width: 860px; min-width: 0; padding: 24px 32px 80px; }
+.fragment-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+.fragment-head > div { flex: 1; min-width: 0; }
+.fragment-head h2 { font-family: var(--code); font-size: 19px; font-stretch: 100%; letter-spacing: 0; overflow-wrap: anywhere; }
+.fragment-save { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 34px; }
+.fragment-save input { flex: 1 1 240px; width: auto; }
+.fragment section { margin-bottom: 34px; }
+.fragment section > h3 { font-size: 17px; }
+.fragment-history details { border-bottom: 1px solid var(--line); }
+.fragment-history summary { padding: 10px 2px; cursor: pointer; }
+.fragment-history summary > .hint { display: block; padding-left: 16px; }
+.fragment-history details > .line-diff { margin-bottom: 14px; }
+.behind { color: var(--warning); font-size: 14px; font-weight: 560; }
+.notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; padding: 10px 14px; border-radius: var(--radius); background: #fdf3da; }
+.notice p { flex: 1 1 260px; }
+.notice > .line-diff { flex: 1 1 100%; }
+.fragment-text { max-height: 180px; margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: #f8faf9; font: 13.5px/1.6 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; }
+.fragment-add { display: flex; gap: 10px; }
+.fragment-add select { width: auto; min-width: 0; max-width: 360px; }
+.fragment-use { margin-bottom: 10px; }
+.preview-key .from-fragment { padding: 1px 3px; border-radius: 3px; }
+.from-fragment { background: #e2ecfa; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+@media (max-width: 800px) {
+  .fragments { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .fragment-list { max-height: 260px; padding-bottom: 14px; border-right: 0; border-bottom: 1px solid var(--line); overflow-y: auto; }
+  .fragment { padding: 20px 16px 60px; }
+  .fragment-head { flex-wrap: wrap; }
+  .topbar > nav { gap: 10px; font-size: 14px; }
+}

@@ -380,6 +380,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/fragments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Fragments
+         * @description Every fragment of the workspace at its latest revision, with archived ones, by name.
+         */
+        get: operations["list_fragments_v1_workspaces__workspace_id__fragments_get"];
+        put?: never;
+        /** Create Fragment */
+        post: operations["create_fragment_v1_workspaces__workspace_id__fragments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/fragments/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Fragment
+         * @description Describe, archive or restore it. Harnesses that have an archived one keep working.
+         */
+        patch: operations["update_fragment_v1_workspaces__workspace_id__fragments__name__patch"];
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/fragments/{name}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Fragment Revisions */
+        get: operations["list_fragment_revisions_v1_workspaces__workspace_id__fragments__name__revisions_get"];
+        put?: never;
+        /**
+         * Save Fragment
+         * @description Save the text as a new revision. No harness changes until someone updates it there.
+         */
+        post: operations["save_fragment_v1_workspaces__workspace_id__fragments__name__revisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/harnesses": {
         parameters: {
             query?: never;
@@ -1961,6 +2023,123 @@ export interface components {
             path: string;
             value: components["schemas"]["JsonValue"];
         };
+        /**
+         * Fragment
+         * @description A copy of one revision of a shared fragment, so a harness never changes when it does.
+         */
+        Fragment: {
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Text */
+            text: string;
+        };
+        /** FragmentIn */
+        FragmentIn: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Name
+             * @description How prompts refer to it. It cannot be changed later.
+             */
+            name: string;
+            /** Text */
+            text: string;
+        };
+        /** FragmentOut */
+        FragmentOut: {
+            /** Archived At */
+            archived_at: string | null;
+            /** Author Name */
+            author_name: string;
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /**
+             * Revision
+             * @description The latest one, which `text` is from.
+             */
+            revision: number;
+            /** Text */
+            text: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Used By
+             * @description Harnesses whose latest revision has it.
+             */
+            used_by: components["schemas"]["FragmentUser"][];
+            /**
+             * Variables
+             * @description Variables the text uses. Harnesses declare them.
+             */
+            variables: string[];
+        };
+        /** FragmentPatch */
+        FragmentPatch: {
+            /** Archived */
+            archived?: boolean | null;
+            /** Description */
+            description?: string | null;
+        };
+        /** FragmentRevisionIn */
+        FragmentRevisionIn: {
+            /** Base Revision */
+            base_revision: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Text */
+            text: string;
+        };
+        /** FragmentRevisionOut */
+        FragmentRevisionOut: {
+            /** Author Name */
+            author_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Message */
+            message: string;
+            /** Number */
+            number: number;
+            /** Text */
+            text: string;
+        };
+        /** FragmentRevisionPage */
+        FragmentRevisionPage: {
+            /** Items */
+            items: components["schemas"]["FragmentRevisionOut"][];
+            /** Next Before */
+            next_before: number | null;
+        };
+        /** FragmentUser */
+        FragmentUser: {
+            /**
+             * Harness Id
+             * Format: uuid
+             */
+            harness_id: string;
+            /** Harness Name */
+            harness_name: string;
+            /**
+             * Revision
+             * @description The revision of the fragment that this harness has.
+             */
+            revision: number;
+        };
         /** Guardrail */
         "Guardrail-Input": {
             /**
@@ -2326,6 +2505,12 @@ export interface components {
              */
             developer: string;
             /**
+             * Fragments
+             * @description Put in where a prompt says `{{> name}}`.
+             * @default []
+             */
+            fragments: components["schemas"]["Fragment"][];
+            /**
              * System
              * @default
              */
@@ -2354,6 +2539,12 @@ export interface components {
              * @default
              */
             developer: string;
+            /**
+             * Fragments
+             * @description Put in where a prompt says `{{> name}}`.
+             * @default []
+             */
+            fragments: components["schemas"]["Fragment"][];
             /**
              * System
              * @default
@@ -3501,6 +3692,11 @@ export interface components {
         SectionKey: "system" | "behaviour" | "developer" | "conditional" | "task";
         /** Segment */
         Segment: {
+            /**
+             * Fragment
+             * @description The fragment this text came from.
+             */
+            fragment?: string | null;
             state?: components["schemas"]["ValueState"] | null;
             /** Text */
             text: string;
@@ -4844,6 +5040,189 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_fragments_v1_workspaces__workspace_id__fragments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FragmentOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_fragment_v1_workspaces__workspace_id__fragments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FragmentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FragmentOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_fragment_v1_workspaces__workspace_id__fragments__name__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FragmentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FragmentOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_fragment_revisions_v1_workspaces__workspace_id__fragments__name__revisions_get: {
+        parameters: {
+            query?: {
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FragmentRevisionPage"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_fragment_v1_workspaces__workspace_id__fragments__name__revisions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FragmentRevisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FragmentOut"];
+                };
             };
             /** @description The request was refused */
             "4XX": {

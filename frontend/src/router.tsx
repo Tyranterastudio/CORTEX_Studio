@@ -44,6 +44,13 @@ export const router = createBrowserRouter([
               { index: true, element: <HarnessListPage /> },
               { path: "settings", element: <SettingsPage /> },
               {
+                path: "fragments/:name?",
+                // Its own chunk, because it brings in the code editor.
+                lazy: async () => ({
+                  Component: (await import("./features/fragments/FragmentsPage")).FragmentsPage,
+                }),
+              },
+              {
                 path: "h/:harnessId",
                 element: <HarnessLayout />,
                 children: [

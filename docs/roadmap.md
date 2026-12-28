@@ -20,6 +20,8 @@ is tested, not when its screens exist.
 - **Model registry** (`harness/domain/registry.py`): context windows, output limits, accepted
   parameters, lifecycle and list prices, with the date they were checked. Anthropic models only.
 - **Prompt preview** with test values. Sensitive values are redacted on the server.
+- **Prompt fragments** (`harness/fragments.py`), shared between a workspace's harnesses and versioned.
+  Each harness keeps the revision it has until someone updates it.
 - **Conditional instructions**, added when a variable matches. Routing rules use the same conditions
   (`harness/domain/condition.py`).
 - **Schema builder**: tool inputs and the response schema as a list of fields, or as JSON. Keywords
@@ -31,8 +33,7 @@ is tested, not when its screens exist.
 
 ## Phase 2, next
 
-1. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
-2. **Registry entries for OpenAI and Gemini**, with limits and prices checked against their
+1. **Registry entries for OpenAI and Gemini**, with limits and prices checked against their
    documentation. Until then their cost is not known.
 
 ## Phase 3, done so far

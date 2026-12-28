@@ -85,6 +85,12 @@ address on your own machine or network has to be allowed first, for example with
 
 Their prices are not in the model registry yet, so runs show no cost and a cost limit cannot stop them.
 
+## Share prompt text between harnesses
+
+Under **Fragments**, write text that several harnesses need, such as a refund policy. In a harness, add
+it under **Instructions** and write `{{> refund-policy}}` where it should go. The harness keeps the
+revision it has. When a newer one is out, the Builder shows what changed and lets you take it.
+
 ## Let a model use a tool
 
 Under **Tools**, give a tool a name, a description, its inputs and an HTTP address, then save. The
@@ -238,5 +244,5 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 
 - [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
 - [Roadmap](docs/roadmap.md): what each phase delivers
-- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md)
+- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md)
 - [CLAUDE.md](CLAUDE.md): the full product specification

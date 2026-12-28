@@ -7,6 +7,7 @@ import { newCondition } from "../../lib/condition";
 import { ConditionFields } from "../ConditionFields";
 import { CheckField, JsonField, PathIssues, SelectField, TextField } from "../fields";
 import { PreviewDialog } from "../PreviewDialog";
+import { SharedFragments } from "./SharedFragments";
 import { AddButton, freshName, ListItem, moveItem, replaceAt, useModule } from "./list";
 
 type Conditional = HarnessConfig["instructions"]["conditional"][number];
@@ -23,7 +24,8 @@ const PROMPTS = [
 export function InstructionsEditor() {
   const { value, patch } = useModule("instructions");
   const names = value.variables.map((v) => v.name).join(" ");
-  const known = useMemo(() => new Set([...BUILTIN, ...names.split(" ")]), [names]);
+  const fragments = value.fragments.map((f) => `> ${f.name}`).join("\n");
+  const known = useMemo(() => new Set([...BUILTIN, ...names.split(" "), ...fragments.split("\n")]), [names, fragments]);
 
   const [previewing, setPreviewing] = useState(false);
   // Kept here so test values survive closing the preview. They are never saved.
@@ -46,6 +48,7 @@ export function InstructionsEditor() {
         />
       ))}
       <ConditionalInstructions known={known} />
+      <SharedFragments />
       <section className="block">
         <h3>Variables</h3>
         <p className="hint">

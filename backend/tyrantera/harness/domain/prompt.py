@@ -8,11 +8,11 @@ import json
 from collections.abc import Iterator, Mapping
 from enum import StrEnum
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, Field, JsonValue
 
 from tyrantera.harness.domain.condition import effective_value, matches
 from tyrantera.harness.domain.config import Behaviour, HarnessConfig, Variable
-from tyrantera.harness.domain.template import BUILTIN_VARIABLES, split
+from tyrantera.harness.domain.template import BUILTIN_VARIABLES, split, split_fragments
 
 REDACTED = "[redacted]"
 
@@ -37,6 +37,7 @@ class Segment(BaseModel):
     text: str
     variable: str | None = None
     state: ValueState | None = None
+    fragment: str | None = Field(default=None, description="The fragment this text came from.")
 
 
 class Section(BaseModel):
@@ -161,19 +162,27 @@ def render(
     """
     ins = config.instructions
     declared = {v.name: v for v in ins.variables}
+    fragments = {f.name: f.text for f in ins.fragments}
     resolved: dict[str, tuple[str, ValueState]] = {}
 
     def segments(template: str) -> Iterator[Segment]:
+        for raw, name in split_fragments(template):
+            if name in fragments:
+                yield from filled(fragments[name], name)
+            else:
+                yield from filled(raw, None)
+
+    def filled(template: str, fragment: str | None) -> Iterator[Segment]:
         for raw, name in split(template):
             if name is None:
-                yield Segment(text=raw)
+                yield Segment(text=raw, fragment=fragment)
             else:
                 if name not in resolved:
                     value, state = _resolve(name, declared, values)
                     unresolved = state in (ValueState.missing, ValueState.undeclared)
                     resolved[name] = (raw if unresolved else _as_text(value), state)
                 text, state = resolved[name]
-                yield Segment(text=text, variable=name, state=state)
+                yield Segment(text=text, variable=name, state=state, fragment=fragment)
 
     applied = [
         c.text

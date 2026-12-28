@@ -10,6 +10,7 @@ from tyrantera.harness.domain.config import Module
 _LIST_KEYS = {
     "instructions.variables": "name",
     "instructions.conditional": "id",
+    "instructions.fragments": "name",
     "context.sources": "kind",
     "models.bindings": "id",
     "tools.items": "name",

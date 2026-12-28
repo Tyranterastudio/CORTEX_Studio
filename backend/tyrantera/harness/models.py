@@ -185,6 +185,41 @@ class AccessKey(IdMixin, Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PromptFragment(IdMixin, CreatedMixin, Base):
+    """Prompt text that harnesses share. Harnesses refer to its name, so it cannot be renamed."""
+
+    __tablename__ = "prompt_fragments"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "name"),
+        CheckConstraint("head_revision >= 1", name="head_positive"),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(64))
+    description: Mapped[str] = mapped_column(String(300))
+    head_revision: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PromptFragmentRevision(IdMixin, CreatedMixin, Base):
+    """One saved text of a fragment. Immutable: a database trigger rejects UPDATE."""
+
+    __tablename__ = "prompt_fragment_revisions"
+    __table_args__ = (
+        UniqueConstraint("fragment_id", "number"),
+        CheckConstraint("number >= 1", name="number_positive"),
+    )
+
+    fragment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("prompt_fragments.id", ondelete="CASCADE")
+    )
+    number: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    message: Mapped[str] = mapped_column(String(200))
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+
+
 class CaseSet(IdMixin, Base):
     """A named group of test cases. An evaluation runs one."""
 

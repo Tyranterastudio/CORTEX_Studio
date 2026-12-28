@@ -6,7 +6,7 @@ export interface DiffLine {
 const MAX_CELLS = 4_000_000;
 
 /** A line diff by longest common subsequence. Very large inputs fall back to remove-all, add-all. */
-export function lineDiff(before: string, after: string): DiffLine[] {
+export function diffLines(before: string, after: string): DiffLine[] {
   const a = before === "" ? [] : before.split("\n");
   const b = after === "" ? [] : after.split("\n");
   if (a.length * b.length > MAX_CELLS) {
