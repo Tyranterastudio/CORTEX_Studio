@@ -736,7 +736,13 @@ class Engine:
         out, binding = self.outcome, request.binding
         out.input_tokens = _add(out.input_tokens, used.input_tokens)
         out.output_tokens = _add(out.output_tokens, used.output_tokens)
-        cost = call_cost(binding, used.input_tokens, used.output_tokens)
+        cost = call_cost(
+            binding,
+            used.input_tokens,
+            used.output_tokens,
+            cached=used.cached_tokens,
+            cache_written=used.cache_write_tokens,
+        )
         if cost is None:
             self._unpriced = True
         else:

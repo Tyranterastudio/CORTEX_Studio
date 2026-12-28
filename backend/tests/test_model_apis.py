@@ -243,6 +243,49 @@ async def test_a_run_uses_the_stored_key_and_nothing_repeats_it(
         assert "4f9a8c21" not in place
 
 
+@pytest.mark.parametrize(
+    ("provider", "model", "details", "cost"),
+    [
+        # 600 read from the cache at $0.10, none written, 400 at $2, and 200 out at $10.
+        ("openai", "gpt-6.2-sol", {"cached_tokens": 600, "cache_write_tokens": 0}, 0.00286),
+        # Before the prompt is long enough to be kept, nothing can have been written.
+        ("openai", "gpt-6.2-sol", None, 0.004),
+        # 600 read from the cache at $0.20, 400 at $2, and 200 out at $12.
+        ("google_gemini", "gemini-3.1-pro-preview", 600, 0.00332),
+    ],
+)
+async def test_a_listed_model_has_a_cost_and_its_cached_input_is_cheaper(
+    sign_up: SignUp, api_server: FakeServer, provider: str, model: str, details, cost: float
+):
+    api = await with_key(sign_up, provider)
+    plain = SAYS[provider]("Hi")
+    text = plain.read().decode()
+    if provider == "openai":
+        text = text.replace(
+            '"total_tokens"', f'"input_tokens_details": {json.dumps(details)}, "total_tokens"'
+        )
+    else:
+        text = text.replace(
+            '"thoughtsTokenCount"', f'"cachedContentTokenCount": {details}, "thoughtsTokenCount"'
+        )
+    assert text != plain.text
+    api_server.script = [
+        httpx.Response(200, stream=httpx.ByteStream(text.encode()), headers=plain.headers)
+    ]
+    _, result = await run(api, config(binding(provider, model=model)))
+    assert result["run"]["input_tokens"] == 1_000
+    assert result["run"]["cost_usd"] == pytest.approx(cost)
+
+
+async def test_a_cost_limit_stops_a_listed_model_before_it_is_asked(
+    sign_up: SignUp, api_server: FakeServer
+):
+    api = await with_key(sign_up, "openai")
+    limits = {"max_cost_usd": 0.01, "max_output_tokens": 4_096}
+    _, result = await run(api, config(binding("openai", model="gpt-6.2-sol"), limits=limits))
+    assert result["run"]["error_code"] == "cost_limit" and not api_server.requests
+
+
 async def test_what_openai_is_asked(sign_up: SignUp, api_server: FakeServer):
     api = await with_key(sign_up, "openai")
     api_server.script = [SAYS["openai"]("Hi")]

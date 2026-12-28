@@ -83,7 +83,9 @@ gateway, choose **OpenAI-compatible** or **Self-hosted** and give its base URL. 
 address on your own machine or network has to be allowed first, for example with
 `TYR_MODEL_PRIVATE_HOSTS=["127.0.0.1:1234"]` in `backend/.env`.
 
-Their prices are not in the model registry yet, so runs show no cost and a cost limit cannot stop them.
+For the OpenAI (GPT-5.5 and newer) and Gemini models in the registry, the Builder shows limits and list
+prices, runs show an estimated cost, and a cost limit works. For any other model, for Azure and for your
+own server there is no price, so a cost limit cannot stop them.
 
 ## Share prompt text between harnesses
 

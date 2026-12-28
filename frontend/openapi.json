@@ -656,7 +656,7 @@
                 "type": "null"
               }
             ],
-            "description": "List price of one call that uses both limits in full, without caching.",
+            "description": "List price of one call that uses both limits in full, with none of it cached.",
             "title": "Max Call Cost Usd"
           },
           "output_reserved": {
@@ -4229,12 +4229,6 @@
             "title": "Apis",
             "type": "object"
           },
-          "checked_on": {
-            "description": "When these facts were last compared with the source.",
-            "format": "date",
-            "title": "Checked On",
-            "type": "string"
-          },
           "models": {
             "items": {
               "$ref": "#/components/schemas/ModelSpec"
@@ -4242,14 +4236,20 @@
             "title": "Models",
             "type": "array"
           },
-          "source": {
-            "title": "Source",
-            "type": "string"
+          "sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "description": "Where the facts came from, for each provider whose models are listed.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Provider"
+            },
+            "title": "Sources",
+            "type": "object"
           }
         },
         "required": [
-          "checked_on",
-          "source",
+          "sources",
           "models",
           "apis"
         ],
@@ -4260,7 +4260,7 @@
         "properties": {
           "adaptive_thinking": {
             "default": false,
-            "description": "Whether the model decides for itself when to think.",
+            "description": "Whether the Claude API takes its adaptive thinking setting.",
             "title": "Adaptive Thinking",
             "type": "boolean"
           },
@@ -4277,6 +4277,7 @@
             "type": "number"
           },
           "context_window": {
+            "description": "Input and output together.",
             "title": "Context Window",
             "type": "integer"
           },
@@ -4326,6 +4327,18 @@
             "title": "Limited Access",
             "type": "boolean"
           },
+          "max_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when input has a limit of its own.",
+            "title": "Max Input Tokens"
+          },
           "max_output_tokens": {
             "title": "Max Output Tokens",
             "type": "integer"
@@ -4352,7 +4365,7 @@
             "type": "array"
           },
           "prices": {
-            "description": "Ordered by `above_input_tokens`.",
+            "description": "Ordered by `from_date`, then `above_input_tokens`. A date replaces all before.",
             "items": {
               "$ref": "#/components/schemas/Price"
             },
@@ -4901,12 +4914,55 @@
         "type": "object"
       },
       "Price": {
-        "description": "US dollars per million tokens, for calls with more input than `above_input_tokens`.",
+        "description": "US dollars per million tokens, for calls with `above_input_tokens` of input or more.",
         "properties": {
           "above_input_tokens": {
             "default": 0,
             "title": "Above Input Tokens",
             "type": "integer"
+          },
+          "cache_write": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For input the provider keeps for later, when that costs more.",
+            "title": "Cache Write"
+          },
+          "cache_write_minimum": {
+            "default": 0,
+            "description": "Shorter input than this is never kept.",
+            "title": "Cache Write Minimum",
+            "type": "integer"
+          },
+          "cached_input": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For input the provider had kept. Null counts it as other input.",
+            "title": "Cached Input"
+          },
+          "from_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it takes over from the price before it.",
+            "title": "From Date"
           },
           "input": {
             "title": "Input",
@@ -6235,6 +6291,26 @@
         ],
         "title": "Severity",
         "type": "string"
+      },
+      "Source": {
+        "properties": {
+          "checked_on": {
+            "description": "When these facts were last compared with the source.",
+            "format": "date",
+            "title": "Checked On",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked_on",
+          "url"
+        ],
+        "title": "Source",
+        "type": "object"
       },
       "SourceStatus": {
         "enum": [

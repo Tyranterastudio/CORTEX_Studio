@@ -4,7 +4,7 @@ import { credentialsQuery, localModelsQuery, modelsQuery } from "@/api/queries";
 import { useWorkspace } from "@/features/shell/workspace";
 import { plural } from "../../lib/modules";
 import { newCondition } from "../../lib/condition";
-import { ADDRESSES, compactTokens, EFFORTS, findModel, installed, originOf, priceLabel, shownParameters } from "../../lib/registry";
+import { ADDRESSES, compactTokens, EFFORTS, findModel, installed, originOf, priceRows, rate, shownParameters } from "../../lib/registry";
 import { useDraft } from "../draft";
 import { ConditionFields } from "../ConditionFields";
 import { KeyField } from "../KeyField";
@@ -164,7 +164,7 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
         />
       )}
       {isOllama && local.data && <LocalFacts local={local.data} model={binding.model} onPick={(model) => onChange({ model })} />}
-      {!isOllama && binding.model && registry.data && <ModelFacts spec={spec} checkedOn={registry.data.checked_on} source={registry.data.source} />}
+      {!isOllama && binding.model && registry.data && <ModelFacts spec={spec} source={registry.data.sources[binding.provider]} />}
       <details className="more">
         <summary>Parameters ({set ? `${plural(set, "value")} set` : "none set"})</summary>
         <p className="hint">
@@ -195,13 +195,46 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
   );
 }
 
-function ModelFacts({ spec, checkedOn, source }: { spec: ModelSpec | undefined; checkedOn: string; source: string }) {
+function ModelFacts({ spec, source }: { spec: ModelSpec | undefined; source: { checked_on: string; url: string } | undefined }) {
   if (!spec) return <p className="model-facts">Not in the model registry, so its limits, parameters and price are unknown here.</p>;
+  const rows = priceRows(spec.prices, new Date().toISOString().slice(0, 10));
+  const cached = rows.some(({ price }) => price.cached_input != null);
+  const written = rows.some(({ price }) => price.cache_write != null);
   return (
-    <p className="model-facts">
-      <strong>{spec.name}</strong> holds {compactTokens(spec.context_window)} tokens and returns up to {compactTokens(spec.max_output_tokens)}. List price{" "}
-      {spec.prices.map(priceLabel).join("; ")}. <a href={source} target="_blank" rel="noreferrer">Provider’s documentation</a>, checked {checkedOn}.
-    </p>
+    <div className="model-facts">
+      <p>
+        <strong>{spec.name}</strong> holds {compactTokens(spec.context_window)} tokens and returns up to {compactTokens(spec.max_output_tokens)}.
+        {spec.lifecycle === "active" && spec.retires_on && ` Its provider may retire it from ${spec.retires_on}.`}
+      </p>
+      <table>
+        <caption>List price in US dollars per million tokens</caption>
+        <thead>
+          <tr>
+            <td />
+            <th scope="col">Input</th>
+            {cached && <th scope="col">Read from cache</th>}
+            {written && <th scope="col">Kept in cache</th>}
+            <th scope="col">Output</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ label, price }) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              <td>{rate(price.input)}</td>
+              {cached && <td>{rate(price.cached_input ?? price.input)}</td>}
+              {written && <td>{rate(price.cache_write ?? price.input)}</td>}
+              <td>{rate(price.output)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {source && (
+        <p>
+          <a href={source.url} target="_blank" rel="noreferrer">Provider’s documentation</a>, checked {source.checked_on}.
+        </p>
+      )}
+    </div>
   );
 }
 

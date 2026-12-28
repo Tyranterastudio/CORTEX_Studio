@@ -361,8 +361,8 @@ def _registry(config: HarnessConfig, path: str, binding: ModelBinding) -> Iterat
                 m,
                 f"{path}.model",
                 "model_unknown",
-                f"“{binding.model}” is not in the model registry. Check the spelling. Its limits "
-                "and parameters are not checked.",
+                f"“{binding.model}” is not in the model registry. Check the spelling. Its limits, "
+                "parameters and price are not known.",
             )
         return
 
@@ -405,6 +405,13 @@ def _registry(config: HarnessConfig, path: str, binding: ModelBinding) -> Iterat
             yield _error(Module.limits, "limits.max_output_tokens", "over_model_output", message)
         else:
             yield _error(m, f"{path}.parameters.max_output_tokens", "over_model_output", message)
+    elif spec.max_input_tokens and config.limits.max_input_tokens > spec.max_input_tokens:
+        yield _warning(
+            Module.limits,
+            "limits.max_input_tokens",
+            "over_context_window",
+            f"{spec.name} takes at most {spec.max_input_tokens:,} input tokens.",
+        )
     elif config.limits.max_input_tokens + output > spec.context_window:
         yield _warning(
             Module.limits,

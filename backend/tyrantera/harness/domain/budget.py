@@ -7,6 +7,7 @@ provider's own counting endpoint, which arrives with the provider adapters.
 import json
 import math
 from collections.abc import Sequence
+from datetime import UTC, date, datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -43,7 +44,7 @@ class Budget(BaseModel):
     estimated_tokens: int
     remaining: int = Field(description="Left for history and other sources. Can be negative.")
     max_call_cost_usd: float | None = Field(
-        description="List price of one call that uses both limits in full, without caching."
+        description="List price of one call that uses both limits in full, with none of it cached."
     )
 
 
@@ -53,16 +54,37 @@ def output_tokens(config: HarnessConfig, binding: ModelBinding | None) -> int:
 
 
 def call_cost(
-    binding: ModelBinding, input_tokens: int | None, output_tokens: int | None
+    binding: ModelBinding,
+    input_tokens: int | None,
+    output_tokens: int | None,
+    *,
+    cached: int | None = None,
+    cache_written: int | None = None,
+    on: date | None = None,
 ) -> float | None:
-    """What one call costs at list price in US dollars, or None when that cannot be known."""
+    """What one call costs at list price in US dollars, or None when that cannot be known.
+
+    `cached` and `cache_written` are parts of the input. Where writing costs extra and the count is
+    not known, all other input is taken as written, so the estimate is never too low for that.
+    """
     if binding.provider == Provider.ollama:
         return 0.0  # It runs on the person's own machine.
     spec = find_model(binding.provider, binding.model)
     if spec is None or input_tokens is None or output_tokens is None:
         return None
-    price = spec.price_for(input_tokens)
-    return (input_tokens * price.input + output_tokens * price.output) / 1_000_000
+    price = spec.price_for(input_tokens, on or datetime.now(UTC).date())
+    read = min(cached or 0, input_tokens) if price.cached_input is not None else 0
+    written = 0
+    if price.cache_write is not None and input_tokens >= price.cache_write_minimum:
+        rest = input_tokens - read
+        written = rest if cache_written is None else min(cache_written, rest)
+    total = (
+        (input_tokens - read - written) * price.input
+        + read * (price.cached_input or 0)
+        + written * (price.cache_write or 0)
+        + output_tokens * price.output
+    )
+    return total / 1_000_000
 
 
 def _first_model(config: HarnessConfig) -> tuple[ModelBinding | None, ModelSpec | None]:
@@ -105,7 +127,7 @@ def estimate(config: HarnessConfig, sections: Sequence[Section]) -> Budget:
     limit = config.limits.max_input_tokens
     cost = None
     if binding and spec:
-        limit = max(0, min(limit, spec.context_window - reserved))
+        limit = max(0, min(limit, spec.max_input_tokens or limit, spec.context_window - reserved))
         cost = call_cost(binding, limit, reserved)
     total = sum(p.estimated_tokens for p in parts)
     return Budget(

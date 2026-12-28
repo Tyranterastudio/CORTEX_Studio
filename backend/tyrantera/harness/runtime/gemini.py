@@ -132,6 +132,8 @@ def _finished(
         output_tokens=sum(counted) if counted else None,
         cut_off=reason == "MAX_TOKENS",
         replay=Replay(request.binding.id, parts) if parts else None,
+        # It does not report how much it wrote.
+        cached_tokens=usage.get("cachedContentTokenCount"),
     )
 
 

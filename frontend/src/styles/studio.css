@@ -277,6 +277,13 @@
 
 /* Models, token budget and prompt preview */
 .model-facts { margin: -4px 0 16px; padding-left: 12px; border-left: 4px solid var(--behaves); color: var(--ink-2); font-size: 14px; max-width: 76ch; }
+.model-facts p { margin: 0; }
+.model-facts table { margin: 8px 0; border-collapse: collapse; }
+.model-facts caption { margin-bottom: 4px; text-align: left; }
+.model-facts :is(th, td) { padding: 3px 0 3px 24px; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+.model-facts tbody :is(th, td) { border-top: 1px solid var(--line); }
+.model-facts tbody td { color: var(--ink); }
+.model-facts :is(th, td):first-child { padding-left: 0; text-align: left; }
 .model-facts strong { color: var(--ink); font-weight: 600; }
 .preview-button { margin-bottom: 20px; }
 .budget { padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }

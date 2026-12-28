@@ -104,6 +104,9 @@ class Finished:
     output_tokens: int | None
     cut_off: bool
     replay: Replay | None = None
+    # The parts of the input that were read from the provider's cache, and written to it.
+    cached_tokens: int | None = None
+    cache_write_tokens: int | None = None
 
 
 class Provider(Protocol):

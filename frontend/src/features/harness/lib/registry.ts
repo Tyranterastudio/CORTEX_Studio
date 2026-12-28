@@ -77,7 +77,22 @@ export function costLabel(cost: number | null): string {
   return cost === 0 ? "Free, on your machine" : `About ${usd(cost)}`;
 }
 
-export function priceLabel(price: ModelSpec["prices"][number]): string {
-  const rate = `$${price.input.toFixed(2)} in and $${price.output.toFixed(2)} out per million tokens`;
-  return price.above_input_tokens ? `${rate} once the input reaches ${price.above_input_tokens.toLocaleString("en")} tokens` : rate;
+type Price = ModelSpec["prices"][number];
+
+/** One row for each price that applies on `today`, then those that will. Dates are `YYYY-MM-DD`. */
+export function priceRows(prices: readonly Price[], today: string): { label: string; price: Price }[] {
+  const dates = [...new Set(prices.map((p) => p.from_date ?? null))];
+  const current = dates.filter((d) => d === null || d <= today).at(-1) ?? null;
+  return prices
+    .filter((p) => (p.from_date ?? null) === current || (p.from_date ?? "") > today)
+    .map((price) => {
+      const later = price.from_date && price.from_date > today ? [`from ${price.from_date}`] : [];
+      const long = price.above_input_tokens ? [`from ${price.above_input_tokens.toLocaleString("en")} input tokens`] : [];
+      const label = [...later, ...long].join(", ") || "now";
+      return { label: label.charAt(0).toUpperCase() + label.slice(1), price };
+    });
+}
+
+export function rate(amount: number): string {
+  return `$${amount.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 }
