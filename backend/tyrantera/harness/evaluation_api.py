@@ -27,7 +27,7 @@ from tyrantera.harness.domain.evaluation import (
     recommend,
 )
 from tyrantera.harness.domain.validation import Severity, validate
-from tyrantera.harness.evaluation_report import find_evaluation, measure, results_of
+from tyrantera.harness.evaluation_report import find_evaluation, measure, results_of, scores_of
 from tyrantera.harness.models import Evaluation, EvaluationCase, EvaluationResult, Harness
 from tyrantera.harness.runtime.engine import Step
 from tyrantera.harness.runtime.evaluator import (
@@ -270,6 +270,13 @@ async def list_evaluations(
     def count(status: ResultStatus):  # type: ignore[no-untyped-def]
         return func.sum(sql_case((EvaluationResult.status == status, 1), else_=0))
 
+    # Chosen first, so that only their results are counted and not those of every evaluation.
+    latest = (
+        select(Evaluation.id)
+        .where(Evaluation.harness_id == harness.id)
+        .order_by(Evaluation.started_at.desc(), Evaluation.id)
+        .limit(limit)
+    )
     rows = await session.execute(
         select(
             Evaluation,
@@ -278,10 +285,9 @@ async def list_evaluations(
             count(ResultStatus.failed),
         )
         .join(EvaluationResult, EvaluationResult.evaluation_id == Evaluation.id)
-        .where(Evaluation.harness_id == harness.id)
+        .where(Evaluation.id.in_(latest))
         .group_by(Evaluation.id)
         .order_by(Evaluation.started_at.desc(), Evaluation.id)
-        .limit(limit)
     )
     return [_summary(e, total, passed, failed) for e, total, passed, failed in rows]
 
@@ -319,7 +325,7 @@ async def get_evaluation(
     measured = measure(
         load_config(revision.config).evaluation,
         rows,
-        await results_of(session, before) if before else None,
+        await scores_of(session, before) if before else None,
     )
     comparison, moved = None, None
     if before and (compared := measured.compared):

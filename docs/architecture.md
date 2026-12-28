@@ -310,12 +310,17 @@ Every failure has the same body. `code` is stable; `message` is for people.
   and has not been measured here. Check it with your own test cases before relying on it.
 - **A reviewer is not notified** by email or chat. The Reviews link counts what waits while Tyrantera
   is open. A waiting run also takes up one of the workspace's concurrent runs.
+- **If a run ends while a reviewer's answer is being saved**, the audit log keeps the answer although the
+  run did not get it. The reviewer is told so.
+- **A very long text made to look like tokens can hold up the server** for seconds in the secret policy:
+  about 3 seconds for 1 MB. Ordinary text takes about 12 ms for 100 kB.
 - **Whoever made an access key can review the runs it starts**, since the server only knows the key.
 - **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
   The limit on concurrent runs is per process.
 - **A warning near a limit changes nothing about the run.** It is in the trace and the Playground, and
   the usage page counts such runs. Nobody is told in another way.
-- **Checking a response gives up after about two seconds** for a schema whose definitions multiply.
+- **Checking a response gives up after about two seconds.** That takes a schema whose definitions
+  multiply, or one with very many choices.
 - **Schemas with `pattern` cannot be run**, because checking one could stall the server.
 - **The model registry is a hand-checked list, not a live lookup**, and covers Anthropic, OpenAI and
   Google. Other models are reported as unknown rather than guessed at. Update `SOURCES` when you

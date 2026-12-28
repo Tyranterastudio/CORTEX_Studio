@@ -11,7 +11,7 @@ from pydantic import JsonValue
 
 from tyrantera.harness.domain.config import Guardrail, GuardrailStage, JsonObject
 from tyrantera.harness.runtime.output import check_value, parse
-from tyrantera.harness.runtime.provider import Message
+from tyrantera.harness.runtime.provider import Message, readable
 
 VERDICT: JsonObject = {
     "type": "object",
@@ -70,7 +70,7 @@ def read(text: str) -> Verdict | None:
     parsed = parse(text)
     if parsed is None or check_value(parsed.value, VERDICT):
         return None
-    return Verdict(parsed.value["breaks_rule"], parsed.value["reason"])
+    return Verdict(parsed.value["breaks_rule"], readable(parsed.value["reason"]))
 
 
 def assess(criterion: str, data: JsonValue) -> list[Message]:
@@ -85,7 +85,7 @@ def read_assessment(text: str) -> tuple[bool, str] | None:
     parsed = parse(text)
     if parsed is None or check_value(parsed.value, ASSESSMENT):
         return None
-    return parsed.value["holds"], parsed.value["reason"]
+    return parsed.value["holds"], readable(parsed.value["reason"])
 
 
 def _rule(policy: Guardrail) -> str:

@@ -3,6 +3,8 @@
 Errors mean the harness cannot run as written. Warnings mean it can, but probably not as intended.
 """
 
+import hashlib
+import json
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
@@ -10,8 +12,7 @@ from enum import StrEnum
 from typing import Any
 from urllib.parse import urlsplit
 
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import SchemaError
+from jsonschema.exceptions import ValidationError
 from pydantic import BaseModel
 
 from tyrantera.harness.domain.budget import Budget, estimate, output_tokens
@@ -28,6 +29,7 @@ from tyrantera.harness.domain.config import (
     Tool,
     Variable,
 )
+from tyrantera.harness.domain.json_schema import schema_error
 from tyrantera.harness.domain.prompt import matches_type, render
 from tyrantera.harness.domain.registry import API_LIMITS, LISTED_PROVIDERS, Lifecycle, find_model
 from tyrantera.harness.domain.template import (
@@ -442,13 +444,34 @@ def _remote_refs(node: Any) -> Iterator[str]:
             yield from _remote_refs(child)
 
 
+# Checking a schema takes longer than all other checks together, and most are checked again and
+# again as they were. Only hashes of valid ones are kept, so this stays small.
+_MOST_VALID = 10_000
+_valid: set[bytes] = set()
+
+
+def _schema_error(schema: dict[str, Any]) -> ValidationError | None:
+    key = hashlib.sha256(json.dumps(schema).encode()).digest()
+    if key in _valid:
+        return None
+    wrong = schema_error(schema)
+    if wrong is None:
+        if len(_valid) >= _MOST_VALID:
+            _valid.clear()
+        _valid.add(key)
+    return wrong
+
+
 def _json_schema(module: Module, path: str, schema: dict[str, Any]) -> Iterator[Issue]:
     try:
-        Draft202012Validator.check_schema(schema)
-    except SchemaError as exc:
-        where = "".join(f"[{p}]" if isinstance(p, int) else f".{p}" for p in exc.absolute_path)
+        wrong = _schema_error(schema)
+    except RecursionError:
+        yield _error(module, path, "schema_too_deep", "The schema is nested too deeply to check.")
+        return
+    if wrong is not None:
+        where = "".join(f"[{p}]" if isinstance(p, int) else f".{p}" for p in wrong.absolute_path)
         yield _error(
-            module, path + where, "schema_invalid", f"Not valid JSON Schema: {exc.message[:300]}"
+            module, path + where, "schema_invalid", f"Not valid JSON Schema: {wrong.message[:300]}"
         )
         return
     for ref in _remote_refs(schema):

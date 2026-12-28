@@ -1,13 +1,17 @@
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 
 /** A modal on the native dialog element, which handles focus trapping, Escape and inertness. */
 export function Dialog({ title, wide, sticky, onClose, children }: { title: string; wide?: boolean; /** A click beside it does not close it. */ sticky?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
+  // Closing gives focus back to what had it, which only works while the dialog is still on the page.
+  // A layout effect cleans up before the dialog is removed. A passive one would be too late.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    // Without this the close button comes first, even in a form.
+    dialog?.querySelector<HTMLElement>("form :is(input, select, textarea)")?.focus();
     return () => dialog?.close();
   }, []);
   return (

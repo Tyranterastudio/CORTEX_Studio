@@ -17,7 +17,7 @@ from tyrantera.harness.domain.config import HarnessConfig, JsonObject, Tool
 from tyrantera.harness.runtime.guardrails import PolicyEvent, screen_tool
 from tyrantera.harness.runtime.http_tool import HttpTools, Sign, ToolError
 from tyrantera.harness.runtime.output import check_value, parse
-from tyrantera.harness.runtime.provider import ToolCall, ToolSpec
+from tyrantera.harness.runtime.provider import ToolCall, ToolSpec, readable
 
 
 class ToolEvent(BaseModel):
@@ -151,6 +151,7 @@ class Toolbox:
         kept, decisions = await asyncio.to_thread(screen_tool, self._config, value)
         if kept != value:
             text = kept if isinstance(kept, str) else json.dumps(kept, ensure_ascii=False)
+            text = readable(text)
         size = f"Answered with {len(text):,} characters."
         return Answer(text, _event(tool, "done", size, started, attempt, approved), decisions)
 

@@ -14,7 +14,7 @@ from enum import StrEnum
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tyrantera.core.db import storable
+from tyrantera.core.db import storable, storable_fields
 from tyrantera.core.errors import Invalid
 from tyrantera.harness.domain.config import HarnessConfig, JsonObject
 from tyrantera.harness.domain.evaluation import (
@@ -244,18 +244,14 @@ class Evaluator:
                 .where(EvaluationResult.id == result_id)
                 .values(
                     status=ResultStatus.passed if passed else ResultStatus.failed,
-                    checks=[_storable(c.model_dump(mode="json")) for c in checks],
+                    checks=[storable_fields(c.model_dump(mode="json")) for c in checks],
                     output=None if out.output is None else storable(out.output),
                     model=out.model,
                     input_tokens=out.input_tokens,
                     output_tokens=out.output_tokens,
                     cost_usd=out.cost_usd,
                     duration_ms=out.duration_ms,
-                    steps=[_storable(s.model_dump(mode="json")) for s in out.steps],
+                    steps=[storable_fields(s.model_dump(mode="json")) for s in out.steps],
                 )
             )
             await session.commit()
-
-
-def _storable(fields: dict[str, object]) -> dict[str, object]:
-    return {k: storable(v) if isinstance(v, str) else v for k, v in fields.items()}

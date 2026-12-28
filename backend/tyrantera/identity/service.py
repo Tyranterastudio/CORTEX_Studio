@@ -50,6 +50,8 @@ async def authenticate(
     session: AsyncSession, settings: Settings, *, email: str, password: str
 ) -> User:
     email = email.lower()
+    # One at a time for each email, so that guesses sent together are all counted.
+    await session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))
     since = datetime.now(UTC) - timedelta(minutes=settings.login_window_minutes)
     failures = await session.scalar(
         select(func.count())
@@ -61,13 +63,13 @@ async def authenticate(
             f"Too many failed sign-ins. Try again in {settings.login_window_minutes} minutes."
         )
     user = await session.scalar(select(User).where(User.email == email))
+    # Counted as failed until the password turns out right.
+    await session.execute(delete(LoginFailure).where(LoginFailure.created_at <= since))
+    session.add(LoginFailure(email=email))
     # Return the connection to the pool while argon2 runs.
     await session.commit()
     ok = await _verify(user.password_hash if user else _DUMMY_HASH, password)
     if user is None or not ok:
-        await session.execute(delete(LoginFailure).where(LoginFailure.created_at <= since))
-        session.add(LoginFailure(email=email))
-        await session.commit()
         raise Unauthenticated("Email or password is incorrect.", code="credentials_invalid")
     await session.execute(delete(LoginFailure).where(LoginFailure.email == email))
     return user

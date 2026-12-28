@@ -54,3 +54,15 @@ answer, always labelled as its opinion.
 ## Phase 5, next
 
 1. **A queue** for evaluations, so one survives a restart. Same decision as in Phase 3.
+
+## Phase 8, done so far
+
+Every workspace route is tested against outsiders, all six roles and ids of another workspace. Pages stay
+quick with 100,000 runs. Broken answers from models, a database that goes away and a stop in the middle of
+a run are handled and tested. Every screen works by keyboard and on a phone. The
+[runbook](operations.md) covers starting, upgrading, backup and incidents.
+
+## Phase 8, next
+
+1. **Building and running the image** as part of the checks, which nothing does yet.
+2. **A test with real screen readers**, and in Firefox and Safari.

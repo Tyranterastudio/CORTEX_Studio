@@ -20,6 +20,7 @@ from tyrantera.harness.runtime.network import (
     PrivateAddress,
     host_and_port,
     origin_of,
+    parse_url,
 )
 
 MAX_RESPONSE_BYTES = 64_000
@@ -74,6 +75,8 @@ class HttpTools:
         address = await self._address(host, port)
         in_query = handler.method in ("GET", "DELETE")
         if in_query and rest:
+            if fixed := sorted(url.params.keys() & rest.keys()):
+                raise ToolError(f"“{fixed[0]}” is set by the tool's address and cannot be changed.")
             url = url.copy_merge_params({k: _plain(v) for k, v in rest.items()})
         headers = {
             "Host": url.netloc.decode(),
@@ -143,8 +146,11 @@ def _fill(template: str, arguments: Mapping[str, JsonValue]) -> tuple[httpx.URL,
             raise ToolError(f"“{name}” cannot be used in the address.")
         filled = filled.replace("{" + name + "}", quote(text, safe=""))
         rest.pop(name, None)
+    # Two inputs side by side can make up the “..” that neither may be.
+    if {".", ".."} & (set(filled.split("/")) - set(template.split("/"))):
+        raise ToolError("The input cannot be used in the address.")
     try:
-        return httpx.URL(filled), rest
+        return parse_url(filled), rest
     except httpx.InvalidURL:
         raise ToolError("The tool's address is not a web address.") from None
 

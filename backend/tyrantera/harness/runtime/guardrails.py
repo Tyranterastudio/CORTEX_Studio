@@ -16,6 +16,7 @@ from tyrantera.harness.domain.config import (
 )
 from tyrantera.harness.runtime.detect import Detector, citations, detectors, find, redact
 from tyrantera.harness.runtime.prepare import Turn
+from tyrantera.harness.runtime.provider import readable
 
 Decision = Literal[
     "passed",
@@ -142,7 +143,7 @@ def review(config: HarnessConfig, text: str) -> tuple[str, list[PolicyEvent]]:
                 # Inside the parsed value, so an escape such as \u0040 hides nothing.
                 value = check.apply(json.loads(text))
                 if check.found and policy.enforcement == "redact":
-                    text = json.dumps(value, ensure_ascii=False)
+                    text = readable(json.dumps(value, ensure_ascii=False))
             else:
                 text = check.text(text)
             decisions.append(check.decide())

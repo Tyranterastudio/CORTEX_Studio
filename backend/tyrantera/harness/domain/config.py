@@ -37,8 +37,23 @@ Effort = Literal["low", "medium", "high", "xhigh", "max"]
 StopSequence = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
-def _encodable[T](value: T) -> T:
+# Pydantic reads 255 levels on Linux and 99 on Windows. Staying under both means that what one
+# server saved, every other can open. Nobody writes this by hand.
+_MAX_DEPTH = 80
+
+
+def _usable[T](value: T) -> T:
     """Refuse lone surrogates, which parse as JSON but can be neither stored nor sent."""
+    level: list[Any] = [value]
+    for _ in range(_MAX_DEPTH):
+        level = [
+            child
+            for item in level
+            if isinstance(item, dict | list)
+            for child in (item.values() if isinstance(item, dict) else item)
+        ]
+    if level:
+        raise ValueError(f"is nested more than {_MAX_DEPTH} levels deep")
     try:
         json.dumps(value, ensure_ascii=False).encode()
     except UnicodeEncodeError:
@@ -46,8 +61,8 @@ def _encodable[T](value: T) -> T:
     return value
 
 
-Json = Annotated[JsonValue, AfterValidator(_encodable)]
-JsonObject = Annotated[dict[str, JsonValue], AfterValidator(_encodable)]
+Json = Annotated[JsonValue, AfterValidator(_usable)]
+JsonObject = Annotated[dict[str, JsonValue], AfterValidator(_usable)]
 
 
 class Strict(BaseModel):

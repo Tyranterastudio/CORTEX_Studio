@@ -44,7 +44,8 @@ _NOTES = ("$schema", "$id", "$comment", "title", "examples", "default")
 
 
 def make_client() -> httpx2.AsyncClient:
-    return DefaultAsyncHttpxClient()
+    # A redirect would take the prompt and the API key to another server.
+    return DefaultAsyncHttpxClient(follow_redirects=False)
 
 
 class Anthropic:
@@ -78,6 +79,11 @@ class Anthropic:
                     elif event.delta.type == "thinking_delta" and event.delta.thinking:
                         yield Delta(event.delta.thinking, thinking=True)
                 message = await stream.get_final_message()
+        if message.stop_reason is None:
+            raise ProviderError(
+                FailureKind.provider_unavailable,
+                "The Claude API stopped before the answer was complete.",
+            )
         yield _finished(request, message)
         _refuse_unusable(request, message)
         for block in message.content:
@@ -135,9 +141,9 @@ def _errors(request: ModelRequest, secret: str) -> Iterator[None]:
     except APIStatusError as error:
         said = (error.api_message or f"status {error.status_code}").replace(secret, _REMOVED)
         raise _status_error(request, error, f"The Claude API said: {said[:300]}") from None
-    except (ValueError, TypeError, RuntimeError):
+    except (ValueError, TypeError, RuntimeError, AttributeError, LookupError, AssertionError):
         # The SDK raises these when a stream breaks its own format, such as a tool input that
-        # is not JSON.
+        # is not JSON, or an answer that is empty.
         raise ProviderError(
             FailureKind.provider_unavailable, "The Claude API sent an answer that cannot be read."
         ) from None

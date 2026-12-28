@@ -229,7 +229,9 @@ async def config_schema() -> dict[str, Any]:
 @router.post("/harness-config/validate")
 async def validate_config(config: HarnessConfig, _: CurrentUser) -> ValidationOut:
     """Check a configuration without saving it."""
-    return ValidationOut(config=config, report=ConfigReport.build(config))
+    # A large schema takes a second or more to check.
+    report = await asyncio.to_thread(ConfigReport.build, config)
+    return ValidationOut(config=config, report=report)
 
 
 @router.post("/harness-config/preview")

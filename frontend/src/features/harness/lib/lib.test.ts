@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/api/client";
 import { formatPath, structuralIssues } from "./issues";
 import { diffLines } from "@/components/diffLines";
+import { pageName } from "./modules";
 
 const show = (before: string, after: string) =>
   diffLines(before, after).map((l) => ({ same: " ", added: "+", removed: "-" })[l.kind] + l.text);
@@ -33,5 +34,11 @@ describe("structuralIssues", () => {
   it("ignores other failures", () => {
     expect(structuralIssues(new Error("x"))).toEqual([]);
     expect(structuralIssues(refused(["body", "name"]))).toEqual([]);
+  });
+});
+
+describe("pageName", () => {
+  it("names each page of a harness from its address", () => {
+    expect(["build", "build/limits", "build/nope", "traces", "traces/r1", "evaluations/e1", "releases"].map(pageName)).toEqual(["Builder", "Execution limits", "Builder", "Traces", "Trace", "Evaluation report", "Releases"]);
   });
 });

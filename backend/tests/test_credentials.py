@@ -1,6 +1,10 @@
 """Stored API keys: encrypted, tied to one server, and never shown to a person or a model."""
 
+import asyncio
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 from fastapi import FastAPI
@@ -222,6 +226,24 @@ async def test_the_server_key_can_be_replaced(app: FastAPI, settings: Settings, 
         assert await session.scalar(text("SELECT key_id FROM credentials")) == lost.key_id
     listed = await api.http.get(f"{api.ws}/credentials")
     assert listed.json()["items"][0]["readable"] is False
+
+
+async def test_the_rekey_command_works_by_itself(sign_up: SignUp, settings: Settings):
+    """In a process of its own, since here the rest of the server is loaded too."""
+    api = await sign_up()
+    assert (await store(api, "https://api.example.com")).status_code == 201
+    assert settings.secret_key
+    env = os.environ | {
+        "TYR_DATABASE_URL": settings.database_url,
+        "TYR_SECRET_KEY": new_key(),
+        "TYR_OLD_SECRET_KEYS": json.dumps([settings.secret_key.get_secret_value()]),
+    }
+    command = [sys.executable, "-m", "tyrantera.harness.rekey"]
+    done = await asyncio.to_thread(
+        subprocess.run, command, env=env, capture_output=True, text=True, check=False
+    )
+    assert (done.returncode, done.stderr) == (0, "")
+    assert done.stdout.startswith("Encrypted 1 again.")
 
 
 async def test_a_sealed_secret_opens_only_as_it_was_sealed():

@@ -22,7 +22,7 @@ from pydantic import (
 )
 
 from tyrantera.harness.domain.config import Evaluation as Bars
-from tyrantera.harness.domain.config import JsonObject
+from tyrantera.harness.domain.config import Json, JsonObject
 
 MAX_CASE_CHARACTERS = 100_000
 
@@ -48,7 +48,7 @@ class TextCheck(_Strict):
 class FieldCheck(_Strict):
     kind: Literal["field_equals"]
     path: Name = Field(description="Keys and list positions joined by dots: `items.0.name`.")
-    value: JsonValue
+    value: Json
 
 
 class ToolCheck(_Strict):
