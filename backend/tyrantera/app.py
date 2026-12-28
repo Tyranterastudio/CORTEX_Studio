@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
@@ -13,7 +14,7 @@ from sqlalchemy import text
 from tyrantera.audit.api import router as audit_router
 from tyrantera.core.config import Settings, get_settings
 from tyrantera.core.db import SessionDep, make_engine, make_sessionmaker
-from tyrantera.core.errors import ErrorResponse, NotFound, install_error_handlers
+from tyrantera.core.errors import ErrorResponse, NotFound, Unavailable, install_error_handlers
 from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
 from tyrantera.core.rate import RateLimit
@@ -50,6 +51,8 @@ _CSP = (
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 )
+
+READY_SECONDS = 3
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -116,7 +119,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/readyz", tags=["operations"])
     async def readyz(session: SessionDep) -> dict[str, str]:
-        await session.execute(text("SELECT 1"))
+        try:
+            async with asyncio.timeout(READY_SECONDS):
+                await session.execute(text("SELECT 1"))
+        except TimeoutError:
+            raise Unavailable("The database is not answering.") from None
         return {"status": "ready"}
 
     if settings.static_dir:

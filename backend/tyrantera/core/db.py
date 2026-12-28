@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from sqlalchemy import DateTime, MetaData, func
@@ -37,7 +37,14 @@ class CreatedMixin:
 
 
 def make_engine(url: str) -> AsyncEngine:
-    return create_async_engine(url, pool_pre_ping=True)
+    return create_async_engine(
+        url,
+        pool_pre_ping=True,
+        # Errors are logged, and the values of a query can be a prompt or an email address.
+        hide_parameters=True,
+        # Otherwise a database host that is gone holds each request for minutes.
+        connect_args={"connect_timeout": 10, "tcp_user_timeout": 30_000},
+    )
 
 
 def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
@@ -57,3 +64,7 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 def storable(text: str) -> str:
     """Postgres cannot store NUL, which a model can write."""
     return text.replace("\0", "\N{REPLACEMENT CHARACTER}")
+
+
+def storable_fields(fields: dict[str, Any]) -> dict[str, Any]:
+    return {k: storable(v) if isinstance(v, str) else v for k, v in fields.items()}

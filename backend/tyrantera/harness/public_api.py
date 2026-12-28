@@ -133,7 +133,16 @@ async def call_harness(
         async for event in events:
             if isinstance(event, ResultEvent):
                 return CallOut.build(event)
+    if await request.is_disconnected():
+        raise CallerLeft("The connection was closed, so the run was stopped.")
     raise RunLost("The run ended without a result.")
+
+
+class CallerLeft(AppError):
+    """Nobody gets this answer. It keeps the log from counting a failure of the server."""
+
+    status = 499
+    code = "caller_left"
 
 
 class RunLost(AppError):

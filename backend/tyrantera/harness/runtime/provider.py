@@ -1,7 +1,9 @@
 """What the engine needs from a model provider. Each adapter translates to and from this."""
 
+import json
+import re
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Literal, Protocol
 
@@ -33,7 +35,7 @@ class ProviderError(Exception):
     def __init__(self, kind: FailureKind, message: str) -> None:
         super().__init__(message)
         self.kind = kind
-        self.message = message
+        self.message = whole(message)
 
     def retryable(self, retry_on: list[RetryableError]) -> bool:
         return self.kind.value in {r.value for r in retry_on}
@@ -107,6 +109,28 @@ class Finished:
     # The parts of the input that were read from the provider's cache, and written to it.
     cached_tokens: int | None = None
     cache_write_tokens: int | None = None
+
+
+def whole(text: str) -> str:
+    """JSON can carry half of a character, which can be neither sent on nor stored."""
+    return re.sub("[\ud800-\udfff]", "\N{REPLACEMENT CHARACTER}", text)
+
+
+def sound(part: Delta | ToolCall | Finished, model: str) -> Delta | ToolCall | Finished:
+    """What an adapter passed on, or an error when the provider sent something else in its place."""
+    match part:
+        case Delta(text=str()):
+            return replace(part, text=whole(part.text))
+        case ToolCall(name=str()):
+            arguments = json.loads(whole(json.dumps(part.arguments, ensure_ascii=False)))
+            return ToolCall(whole(part.name), arguments)
+        case Finished():
+            counts = part.input_tokens, part.output_tokens, part.cached_tokens
+            if all(n is None or isinstance(n, int) for n in (*counts, part.cache_write_tokens)):
+                return part
+    raise ProviderError(
+        FailureKind.provider_unavailable, f"{model} sent an answer that cannot be read."
+    )
 
 
 class Provider(Protocol):

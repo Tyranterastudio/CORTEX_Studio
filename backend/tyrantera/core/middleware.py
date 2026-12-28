@@ -6,6 +6,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tyrantera.core.errors import error_response
+from tyrantera.core.logging import request_id
 
 access_log = logging.getLogger("tyrantera.access")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -28,16 +29,17 @@ class RequestGuard:
             await self.app(scope, receive, send)
             return
 
-        request_id = uuid.uuid4().hex
+        current = uuid.uuid4().hex
+        request_id.set(current)
         started = time.perf_counter()
-        status = 500
+        status: int | None = None
 
         async def send_logged(message: Message) -> None:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
                 headers = MutableHeaders(scope=message)
-                headers["X-Request-Id"] = request_id
+                headers["X-Request-Id"] = current
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["Referrer-Policy"] = "same-origin"
                 headers["X-Frame-Options"] = "DENY"
@@ -45,14 +47,15 @@ class RequestGuard:
 
         try:
             await self._guarded(scope, receive, send_logged)
+            # The caller left before there was an answer.
+            status = status or 499
         finally:
             access_log.info(
                 "request",
                 extra={
-                    "request_id": request_id,
                     "method": scope["method"],
                     "path": scope["path"],
-                    "status": status,
+                    "status": status or 500,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                 },
             )
