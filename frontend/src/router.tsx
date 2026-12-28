@@ -2,14 +2,10 @@ import { createBrowserRouter, Link, useRouteError } from "react-router";
 import { EmptyState, ErrorState, Loading } from "./components/feedback";
 import { AuthPage } from "./features/auth/AuthPage";
 import { HarnessLayout } from "./features/harness/HarnessLayout";
-import { ReleasesPage } from "./features/harness/releases/ReleasesPage";
-import { EvaluationsPage } from "./features/harness/evaluations/EvaluationsPage";
 import { HarnessListPage } from "./features/harness/list/HarnessListPage";
-import { PlaygroundPage } from "./features/harness/playground/PlaygroundPage";
 import { RevisionsPage } from "./features/harness/revisions/RevisionsPage";
 import { ReviewsPage } from "./features/reviews/ReviewsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
-import { TracesPage } from "./features/harness/traces/TracesPage";
 import { HomeRedirect, RequireUser, WorkspaceRoute } from "./features/shell/AppShell";
 
 function RouteError() {
@@ -63,10 +59,30 @@ export const router = createBrowserRouter([
                       Component: (await import("./features/harness/builder/BuilderPage")).BuilderPage,
                     }),
                   },
-                  { path: "playground", element: <PlaygroundPage /> },
-                  { path: "evaluations/:evaluationId?", element: <EvaluationsPage /> },
-                  { path: "traces/:runId?", element: <TracesPage /> },
-                  { path: "releases", element: <ReleasesPage /> },
+                  {
+                    path: "playground",
+                    lazy: async () => ({
+                      Component: (await import("./features/harness/playground/PlaygroundPage")).PlaygroundPage,
+                    }),
+                  },
+                  {
+                    path: "evaluations/:evaluationId?",
+                    lazy: async () => ({
+                      Component: (await import("./features/harness/evaluations/EvaluationsPage")).EvaluationsPage,
+                    }),
+                  },
+                  {
+                    path: "traces/:runId?",
+                    lazy: async () => ({
+                      Component: (await import("./features/harness/traces/TracesPage")).TracesPage,
+                    }),
+                  },
+                  {
+                    path: "releases",
+                    lazy: async () => ({
+                      Component: (await import("./features/harness/releases/ReleasesPage")).ReleasesPage,
+                    }),
+                  },
                   { path: "revisions", element: <RevisionsPage /> },
                 ],
               },

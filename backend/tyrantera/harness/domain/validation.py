@@ -3,6 +3,8 @@
 Errors mean the harness cannot run as written. Warnings mean it can, but probably not as intended.
 """
 
+import hashlib
+import json
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
@@ -442,9 +444,25 @@ def _remote_refs(node: Any) -> Iterator[str]:
             yield from _remote_refs(child)
 
 
+# Checking a schema takes longer than all other checks together, and most are checked again and
+# again as they were. Only hashes of valid ones are kept, so this stays small.
+_MOST_VALID = 10_000
+_valid: set[bytes] = set()
+
+
+def _check_schema(schema: dict[str, Any]) -> None:
+    key = hashlib.sha256(json.dumps(schema).encode()).digest()
+    if key in _valid:
+        return
+    Draft202012Validator.check_schema(schema)
+    if len(_valid) >= _MOST_VALID:
+        _valid.clear()
+    _valid.add(key)
+
+
 def _json_schema(module: Module, path: str, schema: dict[str, Any]) -> Iterator[Issue]:
     try:
-        Draft202012Validator.check_schema(schema)
+        _check_schema(schema)
     except SchemaError as exc:
         where = "".join(f"[{p}]" if isinstance(p, int) else f".{p}" for p in exc.absolute_path)
         yield _error(

@@ -233,13 +233,13 @@ async def users(
         .where(
             Harness.workspace_id == access.workspace.id,
             Harness.archived_at.is_(None),
-            # Null in configurations saved before fragments existed.
-            func.jsonb_array_length(func.coalesce(copies, func.jsonb_build_array())) > 0,
         )
         .order_by(Harness.name, Harness.id)
     )
     found: dict[str, list[tuple[uuid.UUID, str, int]]] = {}
     for id_, harness, fragments in rows:
-        for copy in fragments:
+        # Null in configurations saved before fragments existed. Not left to the query, which would
+        # then read every revision ever saved.
+        for copy in fragments or []:
             found.setdefault(copy["name"], []).append((id_, harness, copy["revision"]))
     return found

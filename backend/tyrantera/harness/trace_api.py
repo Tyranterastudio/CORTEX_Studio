@@ -182,11 +182,19 @@ async def get_usage(
                 func.count()
                 .filter(HarnessRun.input_tokens.is_not(None), HarnessRun.cost_usd.is_(None))
                 .label("without_cost"),
+                func.count().filter(HarnessRun.error_code == "policy_blocked").label("blocked"),
+            ).where(*within)
+        )
+    ).one()
+    # Steps take most of the time to read. Postgres can only share that between its workers when it
+    # is apart from the percentile above.
+    steps = (
+        await session.execute(
+            select(
                 _has_step('@.type == "failure" && @.then == "fallback"').label("fallback"),
                 _has_step('@.type == "failure" && @.then == "retry"').label("retry"),
                 _has_step('@.type == "tool"').label("tools"),
                 _has_step('@.type == "warning"').label("warned"),
-                func.count().filter(HarnessRun.error_code == "policy_blocked").label("blocked"),
             ).where(*within)
         )
     ).one()
@@ -215,10 +223,10 @@ async def get_usage(
         cached_tokens=totals.cached,
         cost_usd=totals.cost,
         without_cost=totals.without_cost,
-        with_fallback=totals.fallback,
-        with_retry=totals.retry,
-        with_tools=totals.tools,
-        near_limit=totals.warned,
+        with_fallback=steps.fallback,
+        with_retry=steps.retry,
+        with_tools=steps.tools,
+        near_limit=steps.warned,
         blocked=totals.blocked,
         days=[
             UsageDay(day=when, completed=ok, unsuccessful=bad)
