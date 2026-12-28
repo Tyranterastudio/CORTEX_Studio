@@ -2,11 +2,11 @@ import asyncio
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
-from typing import Annotated
+from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, RootModel
+from pydantic import BaseModel, Field, RootModel, model_validator
 
 from tyrantera.audit import service as audit
 from tyrantera.core.config import SettingsDep
@@ -16,6 +16,7 @@ from tyrantera.harness import service
 from tyrantera.harness.credentials import require_credentials, require_tool_credential
 from tyrantera.harness.domain.config import GuardrailStage, JsonObject, load_config
 from tyrantera.harness.domain.validation import Severity, validate
+from tyrantera.harness.releases import ReleaseStage, revision_in
 from tyrantera.harness.runtime.guardrails import PolicyEvent, policies, screen
 from tyrantera.harness.runtime.ollama import LocalModel, Ollama
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare, run_blockers
@@ -33,12 +34,21 @@ class RunIn(BaseModel):
     revision: Annotated[int, Field(ge=1, le=2_147_483_647)] | None = Field(
         default=None, description="Null runs the latest."
     )
+    stage: ReleaseStage | None = Field(
+        default=None, description="Run whatever revision is in this stage. Not with `revision`."
+    )
     values: Annotated[JsonObject, Field(max_length=200)] = Field(
         default={}, description="Variables, and `user_message`."
     )
     history: Annotated[list[Turn], Field(max_length=500)] = Field(
         default=[], description="Earlier turns, oldest first."
     )
+
+    @model_validator(mode="after")
+    def _one_choice(self) -> Self:
+        if self.revision is not None and self.stage is not None:
+            raise ValueError("name a revision or a stage, not both")
+        return self
 
 
 class ApprovalIn(BaseModel):
@@ -101,7 +111,10 @@ async def run_harness(
     harness = await service.get(session, access, harness_id)
     if harness.archived_at is not None:
         raise Conflict("This harness is archived. Restore it to run it.", code="archived")
-    revision = await service.get_revision(session, harness, body.revision or harness.head_revision)
+    number = body.revision or harness.head_revision
+    if body.stage is not None:
+        number = await revision_in(session, harness, body.stage)
+    revision = await service.get_revision(session, harness, number)
     config = load_config(revision.config)
     errors = [i for i in validate(config) if i.severity == Severity.error]
     if blocked := errors or run_blockers(config):
@@ -121,6 +134,7 @@ async def run_harness(
             harness_id=harness.id,
             user_id=access.user.id,
             revision=revision.number,
+            stage=body.stage,
             config=config,
             prepared=prepared,
             candidates=bindings,

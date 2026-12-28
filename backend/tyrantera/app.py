@@ -22,6 +22,7 @@ from tyrantera.harness.credential_api import router as credential_router
 from tyrantera.harness.credentials import model_urls
 from tyrantera.harness.domain.config import Provider
 from tyrantera.harness.evaluation_api import router as evaluation_router
+from tyrantera.harness.release_api import router as release_router
 from tyrantera.harness.run_api import router as run_router
 from tyrantera.harness.runtime import anthropic
 from tyrantera.harness.runtime.evaluator import Evaluator
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         trace_router,
         case_router,
         evaluation_router,
+        release_router,
         credential_router,
         audit_router,
     ):

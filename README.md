@@ -4,7 +4,7 @@ Tyrantera is an AI model engineering platform. Its first product is the **Model 
 where you engineer the control layer around a model: what it sees, how it behaves, what it may do,
 what happens when it fails, and how you know it works.
 
-**Status: Phases 2 to 4 of 8, in progress.** You can create, configure, validate, version and compare
+**Status: Phases 2 to 7 of 8, in progress.** You can create, configure, validate, version, evaluate and release
 harnesses, with workspaces, roles and an audit log, and run them in the Playground on models
 installed in [Ollama](https://ollama.com), on Claude, OpenAI, Gemini and Azure models, or on any
 server that speaks OpenAI's Chat Completions API. Guardrails are enforced on
@@ -144,6 +144,26 @@ the model in the Builder, under **Evaluation**. Any model of the harness will do
 Ollama. The report shows its reason. It is an opinion and can be wrong, above all from a small model,
 so read some of them before you trust the pass rate.
 
+## Release a revision
+
+**Releases** shows what runs in staging and in production. Put a revision in staging, try it, then
+promote it. Production only takes the revision that is in staging. If that revision sets release bars,
+it has to be evaluated and to clear them on every test set it was evaluated on. A revision without
+bars is not held back.
+
+**Roll back** puts back a revision that production has run before, without evaluating it again.
+Developers can change staging. Production takes an operator, an admin or an owner.
+
+To run what is in production, leave out the revision and name the stage. The answer comes as a stream
+of events:
+
+```
+POST /v1/workspaces/{workspace_id}/harnesses/{harness_id}/runs
+{ "stage": "production", "values": { "user_message": "Hello" } }
+```
+
+This needs a signed-in session for now. Keys for other applications come next.
+
 ## Look back at runs
 
 **Traces** shows where the time of each run went, and what all runs add up to. Prompts and responses
@@ -206,5 +226,5 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 
 - [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
 - [Roadmap](docs/roadmap.md): what each phase delivers
-- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md)
+- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md)
 - [CLAUDE.md](CLAUDE.md): the full product specification

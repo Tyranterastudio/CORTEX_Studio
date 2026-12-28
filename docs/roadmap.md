@@ -12,7 +12,7 @@ is tested, not when its screens exist.
 | 4. Playground | End-to-end testing of a harness | First version, for every provider the Builder lists |
 | 5. Evaluation | Repeatable quality measurement | In progress; see below |
 | 6. Observability | Trace explorer and analytics | First version, per harness, with estimated costs |
-| 7. Versions and deployment | Registration, promotion, rollback | Revision history, comparison and restore exist |
+| 7. Versions and deployment | Registration, promotion, rollback | Staging, production, release checks and rollback work. API keys are next |
 | 8. Hardening | Release candidate | Not started |
 
 ## Phase 2, done so far
@@ -55,9 +55,9 @@ output, guardrails decided by code, by a model that judges or by the person runn
 ## Phase 5, done so far
 
 Test cases in sets, with tags, JSONL import and export and CSV import, deterministic checks, evaluations in the background,
-comparison with an earlier evaluation, and release bars. A model can judge a statement about the
+comparison with an earlier evaluation, and release bars that block promotion to production. A model can judge a statement about the
 answer, always labelled as its opinion.
 
 ## Phase 5, next
 
-1. **Release gates** that block promotion, with Phase 7.
+1. **A queue** for evaluations, so one survives a restart. Same decision as in Phase 3.

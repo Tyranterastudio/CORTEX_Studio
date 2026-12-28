@@ -49,7 +49,7 @@ def _revision(
     )
 
 
-def _audit(
+def record(
     session: AsyncSession, access: Access, harness: Harness, action: str, **details: Any
 ) -> None:
     audit.record(
@@ -77,7 +77,7 @@ async def create(
     session.add(harness)
     await session.flush()
     session.add(_revision(access, harness, config, message="Created"))
-    _audit(session, access, harness, "harness.created")
+    record(session, access, harness, "harness.created")
     return harness
 
 
@@ -99,7 +99,7 @@ async def get(session: AsyncSession, access: Access, harness_id: uuid.UUID) -> H
     return harness
 
 
-async def _get_for_update(session: AsyncSession, access: Access, harness_id: uuid.UUID) -> Harness:
+async def get_for_update(session: AsyncSession, access: Access, harness_id: uuid.UUID) -> Harness:
     harness = await session.scalar(_locked(access, harness_id))
     if harness is None:
         raise NotFound("Harness not found.")
@@ -146,7 +146,7 @@ async def update_details(
     name: str | None,
     description: str | None,
 ) -> Harness:
-    harness = await _get_for_update(session, access, harness_id)
+    harness = await get_for_update(session, access, harness_id)
     changed: list[str] = []
     if name is not None and name != harness.name:
         harness.name = name
@@ -156,7 +156,7 @@ async def update_details(
         changed.append("description")
     if changed:
         harness.updated_at = datetime.now(UTC)
-        _audit(session, access, harness, "harness.updated", fields=changed)
+        record(session, access, harness, "harness.updated", fields=changed)
     return harness
 
 
@@ -168,7 +168,7 @@ async def set_archived(
         raise NotFound("Harness not found.")
     if (harness.archived_at is not None) != archived:
         harness.archived_at = datetime.now(UTC) if archived else None
-        _audit(session, access, harness, "harness.archived" if archived else "harness.unarchived")
+        record(session, access, harness, "harness.archived" if archived else "harness.unarchived")
     return harness
 
 
@@ -209,7 +209,7 @@ async def save_config(
     restored_from: int | None = None,
 ) -> tuple[Harness, HarnessRevision]:
     """Append a revision. `base_revision` must be the latest, or someone else saved first."""
-    harness = await _get_for_update(session, access, harness_id)
+    harness = await get_for_update(session, access, harness_id)
     if harness.head_revision != base_revision:
         raise Conflict(
             f"This harness is now at revision {harness.head_revision}. "
@@ -230,7 +230,7 @@ async def save_config(
     revision = _revision(access, harness, config, message=message, restored_from=restored_from)
     session.add(revision)
     await session.flush()
-    _audit(
+    record(
         session,
         access,
         harness,

@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, errorMessage, http, type Change } from "@/api/client";
-import { harnessKeys, useHarnessMutation } from "@/api/queries";
+import { harnessKeys, releasesQuery, useHarnessMutation } from "@/api/queries";
 import { ConfirmDialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useToast } from "@/components/Toast";
@@ -30,6 +30,7 @@ export function RevisionsPage() {
     initialPageParam: 0,
     getNextPageParam: (page) => page.next_before,
   });
+  const releases = useQuery(releasesQuery(workspace.id, harness.id)).data;
   const after = selected ?? harness.head_revision;
   const before = against !== null && against !== after ? against : Math.max(1, after - 1);
 
@@ -64,7 +65,11 @@ export function RevisionsPage() {
           {revisions.map((r) => (
             <li key={r.number}>
               <button type="button" aria-pressed={r.number === after} onClick={() => setSelected(r.number)}>
-                <strong>Revision {r.number}</strong>
+                <strong>
+                  Revision {r.number}
+                  {r.number === releases?.production && ", in production"}
+                  {r.number === releases?.staging && r.number !== releases.production && ", in staging"}
+                </strong>
                 <span>{r.message || "No description"}</span>
                 <span className="hint">
                   {r.author_name}, <TimeAgo iso={r.created_at} />

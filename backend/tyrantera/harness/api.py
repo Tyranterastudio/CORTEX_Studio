@@ -33,6 +33,7 @@ from tyrantera.harness.domain.validation import (
     validate,
 )
 from tyrantera.harness.models import Harness, HarnessRevision
+from tyrantera.harness.releases import refuse_while_live
 from tyrantera.harness.runtime.prepare import run_blockers
 from tyrantera.identity.access import Access, CurrentUser, Permission, require
 
@@ -324,6 +325,7 @@ async def archive_harness(
     harness_id: uuid.UUID, access: CanArchive, session: SessionDep
 ) -> HarnessOut:
     harness = await service.set_archived(session, access, harness_id, True)
+    await refuse_while_live(session, harness)
     await session.commit()
     return await _out(session, harness)
 
