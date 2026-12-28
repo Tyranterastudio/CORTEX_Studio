@@ -47,7 +47,7 @@ Send SIGTERM, as `docker compose stop` does. The server takes no new requests, g
 `interrupted`. Reviews and approvals end with their run.
 
 Allow 30 seconds before killing it. It normally takes under 6, but writing those records can take longer
-if the database hangs. The exit code is 143.
+if the database hangs. The exit code is 0 in the container and 143 outside it.
 
 If it is killed, runs in progress leave no record. A running evaluation reads as interrupted after
 60 seconds, and until then the workspace cannot start another one.

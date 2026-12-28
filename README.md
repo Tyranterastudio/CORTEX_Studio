@@ -240,6 +240,10 @@ Refusals have a status of their own: `401` for a key that is unknown, expired or
 nothing is in the stage, and `429` when the key or the workspace has too many runs. After `rate_limited`,
 wait for the seconds in `Retry-After`.
 
+From TypeScript or JavaScript, use the client in [sdk/typescript](sdk/typescript/README.md) instead. It
+throws when a run failed, waits long enough for a reviewer, and repeats only what is safe to repeat.
+It is not published to npm: build it from this repository.
+
 Keep keys on a server. To replace one, make a second, switch your application over, then revoke the first.
 
 ## Look back at runs
@@ -259,10 +263,14 @@ docker compose exec db createdb -U tyrantera tyrantera_e2e
 
 cd backend  && uv run ruff check . && uv run mypy && uv run pytest
 cd frontend && npm run lint && npm test && npm run build && npm run e2e
+cd sdk/typescript && npm run lint && npm test    # uses the tools installed in frontend
 ```
 
 `npm run e2e` drives the production build through the real API. It needs Chromium once:
 `npx playwright install chromium`.
+
+`scripts/check-image.sh` builds the Docker image, starts it with a database of its own, checks it and
+removes it again. It needs Docker, curl, and ports 8000 and 15432 free. On Windows, run it in WSL.
 
 ## Change the API
 
@@ -273,6 +281,9 @@ route or the harness configuration:
 cd backend  && uv run python -m tyrantera.openapi ../frontend/openapi.json
 cd frontend && npm run api:types
 ```
+
+The types of the TypeScript client are written by hand and compared with the same document, so its
+`npm test` fails when what an application sends or gets has changed.
 
 After changing a table: `cd backend && uv run alembic revision --autogenerate -m "what changed"`.
 

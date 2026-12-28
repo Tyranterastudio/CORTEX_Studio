@@ -1,0 +1,25 @@
+{
+  "name": "@tyrantera/harness",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Call a Tyrantera harness from a server, with an access key.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node ../../frontend/node_modules/typescript/bin/tsc",
+    "lint": "node ../../frontend/node_modules/eslint/bin/eslint.js .",
+    "test": "npm run build && node ../../frontend/node_modules/typescript/bin/tsc -p test && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  }
+}
