@@ -1842,6 +1842,58 @@
         "title": "EvaluationSummary",
         "type": "object"
       },
+      "Evidence": {
+        "description": "What the latest evaluation of a revision on one test set showed.",
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/BarResult"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "baseline_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The evaluation of the revision in production that this was compared with.",
+            "title": "Baseline Id"
+          },
+          "evaluation_id": {
+            "format": "uuid",
+            "title": "Evaluation Id",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "set_name": {
+            "title": "Set Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evaluation_id",
+          "set_name",
+          "passed",
+          "total",
+          "baseline_id",
+          "bars"
+        ],
+        "title": "Evidence",
+        "type": "object"
+      },
       "FailureEvent": {
         "description": "A call or a response was not usable. Stored even when a later attempt succeeds.",
         "properties": {
@@ -4067,6 +4119,8 @@
           "harness:write",
           "harness:run",
           "evaluation:write",
+          "release:staging",
+          "release:production",
           "harness:archive",
           "credentials:manage",
           "workspace:manage",
@@ -4241,6 +4295,46 @@
         "title": "Price",
         "type": "object"
       },
+      "PromoteIn": {
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The revision you saw in the stage, or null for none. Refused if it changed.",
+            "title": "Replaces"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReleaseStage"
+          }
+        },
+        "required": [
+          "replaces",
+          "stage",
+          "revision"
+        ],
+        "title": "PromoteIn",
+        "type": "object"
+      },
       "Provider": {
         "description": "Adapter families a binding can name. `runtime/prepare.py` lists those that can run.",
         "enum": [
@@ -4254,6 +4348,46 @@
         ],
         "title": "Provider",
         "type": "string"
+      },
+      "Readiness": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "has_bars": {
+            "description": "Whether the revision sets any release bar.",
+            "title": "Has Bars",
+            "type": "boolean"
+          },
+          "problems": {
+            "description": "Empty when the revision can take over the stage.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReleaseStage"
+          }
+        },
+        "required": [
+          "stage",
+          "revision",
+          "problems",
+          "has_bars",
+          "evidence"
+        ],
+        "title": "Readiness",
+        "type": "object"
       },
       "RegisterIn": {
         "properties": {
@@ -4281,6 +4415,145 @@
           "password"
         ],
         "title": "RegisterIn",
+        "type": "object"
+      },
+      "ReleaseKind": {
+        "enum": [
+          "promoted",
+          "rolled_back",
+          "withdrawn"
+        ],
+        "title": "ReleaseKind",
+        "type": "string"
+      },
+      "ReleaseOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "What its evaluations showed at the time.",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReleaseKind"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "replaced": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the stage was emptied.",
+            "title": "Revision"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReleaseStage"
+          },
+          "user_name": {
+            "title": "User Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "stage",
+          "kind",
+          "revision",
+          "replaced",
+          "note",
+          "evidence",
+          "user_name",
+          "created_at"
+        ],
+        "title": "ReleaseOut",
+        "type": "object"
+      },
+      "ReleaseStage": {
+        "enum": [
+          "staging",
+          "production"
+        ],
+        "title": "ReleaseStage",
+        "type": "string"
+      },
+      "ReleasesOut": {
+        "properties": {
+          "earlier": {
+            "description": "Revisions that production has run before and can go back to, latest first.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Earlier",
+            "type": "array"
+          },
+          "history": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "production": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production"
+          },
+          "staging": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The revision in the stage. Null when it is empty.",
+            "title": "Staging"
+          }
+        },
+        "required": [
+          "staging",
+          "production",
+          "history",
+          "earlier"
+        ],
+        "title": "ReleasesOut",
         "type": "object"
       },
       "Reliability-Input": {
@@ -4772,6 +5045,42 @@
         "title": "RoleIn",
         "type": "object"
       },
+      "RollbackIn": {
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The revision you saw in the stage, or null for none. Refused if it changed.",
+            "title": "Replaces"
+          },
+          "revision": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "replaces",
+          "revision"
+        ],
+        "title": "RollbackIn",
+        "type": "object"
+      },
       "RoutingRule": {
         "additionalProperties": false,
         "properties": {
@@ -4902,6 +5211,17 @@
             ],
             "description": "Null runs the latest.",
             "title": "Revision"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseStage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Run whatever revision is in this stage. Not with `revision`."
           },
           "values": {
             "additionalProperties": {
@@ -5055,6 +5375,18 @@
             "title": "Revision",
             "type": "integer"
           },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stage that was asked to run. Null when a revision was.",
+            "title": "Stage"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -5087,6 +5419,7 @@
         "required": [
           "id",
           "revision",
+          "stage",
           "status",
           "provider",
           "model",
@@ -6347,6 +6680,39 @@
         ],
         "title": "VariableSource",
         "type": "string"
+      },
+      "WithdrawIn": {
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The revision you saw in the stage, or null for none. Refused if it changed.",
+            "title": "Replaces"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ReleaseStage"
+          }
+        },
+        "required": [
+          "replaces",
+          "stage"
+        ],
+        "title": "WithdrawIn",
+        "type": "object"
       },
       "WorkspaceIn": {
         "properties": {
@@ -8746,6 +9112,414 @@
         "summary": "Cancel Evaluation",
         "tags": [
           "evaluations"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases": {
+      "get": {
+        "operationId": "list_releases_v1_workspaces__workspace_id__harnesses__harness_id__releases_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "List Releases",
+        "tags": [
+          "releases"
+        ]
+      },
+      "post": {
+        "description": "Let a revision serve a stage.\n\nProduction takes only the revision in staging, and only when its latest evaluation on every\ntest set it was evaluated on clears its release bars.",
+        "operationId": "promote_v1_workspaces__workspace_id__harnesses__harness_id__releases_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Promote",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases/readiness": {
+      "get": {
+        "description": "What promoting would check, without doing it.",
+        "operationId": "check_readiness_v1_workspaces__workspace_id__harnesses__harness_id__releases_readiness_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseStage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Check Readiness",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases/rollback": {
+      "post": {
+        "description": "Put a revision back into production that has been there before, without evaluating again.",
+        "operationId": "roll_back_v1_workspaces__workspace_id__harnesses__harness_id__releases_rollback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Roll Back",
+        "tags": [
+          "releases"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases/withdraw": {
+      "post": {
+        "description": "Empty a stage. Requests to run it are refused from then on.",
+        "operationId": "withdraw_v1_workspaces__workspace_id__harnesses__harness_id__releases_withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Withdraw",
+        "tags": [
+          "releases"
         ]
       }
     },

@@ -94,6 +94,8 @@ class HarnessRun(IdMixin, Base):
     workspace_id: Mapped[uuid.UUID]
     harness_id: Mapped[uuid.UUID]
     revision: Mapped[int] = mapped_column(Integer)
+    # The stage that was asked to run. None when the revision was.
+    stage: Mapped[str | None] = mapped_column(String(20))
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(String(20))
     provider: Mapped[str | None] = mapped_column(String(40))
@@ -112,6 +114,40 @@ class HarnessRun(IdMixin, Base):
     # What was sent and accepted. Only for harnesses that ask for it to be stored.
     content: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), deferred=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Release(IdMixin, Base):
+    """One change to what a stage runs. Append-only: the latest one for a stage is in force."""
+
+    __tablename__ = "releases"
+    __table_args__ = (
+        UniqueConstraint("harness_id", "number"),
+        ForeignKeyConstraint(
+            ["workspace_id", "harness_id"],
+            ["harnesses.workspace_id", "harnesses.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["harness_id", "revision"],
+            ["harness_revisions.harness_id", "harness_revisions.number"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "(kind = 'withdrawn') = (revision IS NULL)", name="withdrawn_has_no_revision"
+        ),
+    )
+
+    workspace_id: Mapped[uuid.UUID]
+    harness_id: Mapped[uuid.UUID]
+    number: Mapped[int] = mapped_column(Integer)
+    stage: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(20))
+    revision: Mapped[int | None] = mapped_column(Integer)
+    replaced: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(500))
+    evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class CaseSet(IdMixin, Base):

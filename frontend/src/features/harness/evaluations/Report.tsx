@@ -9,6 +9,7 @@ import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
 import { costLabel } from "../lib/registry";
 import { TagFilter, Tags } from "./Tags";
+import { barText, percent } from "./bars";
 import { duration, RunTimeline } from "../playground/RunTimeline";
 
 type Result = Evaluation["results"][number];
@@ -20,8 +21,6 @@ export const STATUS: Record<Evaluation["status"], string> = {
   cancelled: "Stopped",
   interrupted: "Interrupted",
 };
-
-export const percent = (rate: number) => `${Math.floor(rate * 1000) / 10}%`;
 
 export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
   const { workspace, can } = useWorkspace();
@@ -149,15 +148,10 @@ function verdict({ recommendation, status, comparison, bars }: Evaluation): stri
 }
 
 function BarLine({ bar }: { bar: Bar }) {
-  const text = {
-    min_pass_rate: () => `At least ${percent(bar.limit)} pass${bar.actual === null ? "" : `: ${percent(bar.actual)}`}`,
-    max_regressions: () => `At most ${plural(bar.limit, "regression")}${bar.actual === null ? ": needs an evaluation to compare with" : `: ${bar.actual}`}`,
-    max_p95_latency_ms: () => `95% within ${duration(bar.limit)}${bar.actual === null ? "" : `: ${duration(bar.actual)}`}`,
-  }[bar.bar]();
   const [Icon, kind, label] = bar.met === null ? [Minus, "", "Not measured"] : bar.met ? [Check, "ok", "Met"] : [X, "bad", "Not met"];
   return (
     <li>
-      <span className={`verdict ${kind}`}><Icon size={15} aria-hidden /> {label}</span> {text}
+      <span className={`verdict ${kind}`}><Icon size={15} aria-hidden /> {label}</span> {barText(bar)}
     </li>
   );
 }

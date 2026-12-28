@@ -6,7 +6,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { ApiError, call, http, type Harness, type Me } from "./client";
+import { ApiError, call, http, type Harness, type Me, type Release } from "./client";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -68,6 +68,7 @@ export const harnessKeys = {
   runs: (workspaceId: string, id: string) => ["harness", workspaceId, id, "runs"] as const,
   cases: (workspaceId: string, id: string) => ["harness", workspaceId, id, "cases"] as const,
   evaluations: (workspaceId: string, id: string) => ["harness", workspaceId, id, "evaluations"] as const,
+  releases: (workspaceId: string, id: string) => ["harness", workspaceId, id, "releases"] as const,
 };
 
 export const harnessQuery = (workspaceId: string, id: string) =>
@@ -174,6 +175,32 @@ export const evaluationsQuery = (workspaceId: string, id: string) =>
         }),
       ),
     refetchInterval: ({ state }) => (state.data?.some((e) => e.status === "running") ? WHILE_RUNNING_MS : false),
+  });
+
+export const releasesQuery = (workspaceId: string, id: string) =>
+  queryOptions({
+    queryKey: [...harnessKeys.releases(workspaceId, id), "list"],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases", {
+          params: { path: { workspace_id: workspaceId, harness_id: id } },
+        }),
+      ),
+    // Someone else can release while this page is open.
+    staleTime: 0,
+  });
+
+export const readinessQuery = (workspaceId: string, id: string, stage: Release["stage"], revision: number) =>
+  queryOptions({
+    queryKey: [...harnessKeys.releases(workspaceId, id), "readiness", stage, revision],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases/readiness", {
+          params: { path: { workspace_id: workspaceId, harness_id: id }, query: { stage, revision } },
+        }),
+      ),
+    // An evaluation or a removed key changes the answer.
+    staleTime: 0,
   });
 
 export const evaluationQuery = (workspaceId: string, id: string, evaluationId: string, baseline: string | null) =>

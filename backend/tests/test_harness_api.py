@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from tests.conftest import Api, SignUp
+from tests.test_runs import config
 
 CONFIG = {
     "instructions": {"system": "Help customers."},
@@ -221,11 +222,16 @@ async def test_changes_are_audited_without_content(sign_up: SignUp):
         "DELETE FROM harness_revisions",
         "UPDATE audit_events SET action = 'x'",
         "DELETE FROM audit_events",
+        "UPDATE releases SET revision = 1",
+        "DELETE FROM releases",
     ],
 )
 async def test_history_is_immutable_in_the_database(sign_up: SignUp, app, statement: str):
     ada = await sign_up()
-    await ada.create_harness()
+    harness = await ada.create_harness(config=config())
+    staged = {"stage": "staging", "revision": 1, "replaces": None}
+    url = f"{ada.ws}/harnesses/{harness['id']}/releases"
+    assert (await ada.http.post(url, json=staged)).status_code == 201
     async with app.state.sessionmaker() as session:
         with pytest.raises(IntegrityError, match="append-only"):
             await session.execute(text(statement))

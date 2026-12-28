@@ -50,6 +50,9 @@ logger = logging.getLogger(__name__)
 class RunOut(BaseModel):
     id: uuid.UUID
     revision: int
+    stage: str | None = Field(
+        description="The stage that was asked to run. Null when a revision was."
+    )
     status: RunState
     provider: str | None
     model: str | None
@@ -134,6 +137,7 @@ class RunRequest(BaseModel):
     harness_id: uuid.UUID
     user_id: uuid.UUID
     revision: int
+    stage: str | None = None
     config: HarnessConfig
     prepared: Prepared
     candidates: Sequence[ModelBinding]
@@ -284,6 +288,7 @@ class Runner:
             harness_id=request.harness_id,
             user_id=request.user_id,
             revision=request.revision,
+            stage=request.stage,
             status=out.state,
             provider=out.provider,
             model=out.model,

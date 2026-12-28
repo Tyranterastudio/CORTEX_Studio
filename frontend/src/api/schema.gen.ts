@@ -530,6 +530,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Releases */
+        get: operations["list_releases_v1_workspaces__workspace_id__harnesses__harness_id__releases_get"];
+        put?: never;
+        /**
+         * Promote
+         * @description Let a revision serve a stage.
+         *
+         *     Production takes only the revision in staging, and only when its latest evaluation on every
+         *     test set it was evaluated on clears its release bars.
+         */
+        post: operations["promote_v1_workspaces__workspace_id__harnesses__harness_id__releases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check Readiness
+         * @description What promoting would check, without doing it.
+         */
+        get: operations["check_readiness_v1_workspaces__workspace_id__harnesses__harness_id__releases_readiness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll Back
+         * @description Put a revision back into production that has been there before, without evaluating again.
+         */
+        post: operations["roll_back_v1_workspaces__workspace_id__harnesses__harness_id__releases_rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw
+         * @description Empty a stage. Requests to run it are refused from then on.
+         */
+        post: operations["withdraw_v1_workspaces__workspace_id__harnesses__harness_id__releases_withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/revisions": {
         parameters: {
             query?: never;
@@ -1603,6 +1687,30 @@ export interface components {
             total: number;
         };
         /**
+         * Evidence
+         * @description What the latest evaluation of a revision on one test set showed.
+         */
+        Evidence: {
+            /** Bars */
+            bars: components["schemas"]["BarResult"][];
+            /**
+             * Baseline Id
+             * @description The evaluation of the revision in production that this was compared with.
+             */
+            baseline_id: string | null;
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /** Passed */
+            passed: number;
+            /** Set Name */
+            set_name: string;
+            /** Total */
+            total: number;
+        };
+        /**
          * FailureEvent
          * @description A call or a response was not usable. Stored even when a later attempt succeeds.
          */
@@ -2577,7 +2685,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "harness:read" | "harness:write" | "harness:run" | "evaluation:write" | "harness:archive" | "credentials:manage" | "workspace:manage" | "members:manage" | "audit:read";
+        Permission: "harness:read" | "harness:write" | "harness:run" | "evaluation:write" | "release:staging" | "release:production" | "harness:archive" | "credentials:manage" | "workspace:manage" | "members:manage" | "audit:read";
         /**
          * PersonalData
          * @enum {string}
@@ -2666,12 +2774,46 @@ export interface components {
             /** Output */
             output: number;
         };
+        /** PromoteIn */
+        PromoteIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Replaces
+             * @description The revision you saw in the stage, or null for none. Refused if it changed.
+             */
+            replaces: number | null;
+            /** Revision */
+            revision: number;
+            stage: components["schemas"]["ReleaseStage"];
+        };
         /**
          * Provider
          * @description Adapter families a binding can name. `runtime/prepare.py` lists those that can run.
          * @enum {string}
          */
         Provider: "anthropic" | "openai" | "openai_compatible" | "google_gemini" | "azure" | "self_hosted" | "ollama";
+        /** Readiness */
+        Readiness: {
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+            /**
+             * Has Bars
+             * @description Whether the revision sets any release bar.
+             */
+            has_bars: boolean;
+            /**
+             * Problems
+             * @description Empty when the revision can take over the stage.
+             */
+            problems: string[];
+            /** Revision */
+            revision: number;
+            stage: components["schemas"]["ReleaseStage"];
+        };
         /** RegisterIn */
         RegisterIn: {
             /**
@@ -2683,6 +2825,64 @@ export interface components {
             name: string;
             /** Password */
             password: string;
+        };
+        /**
+         * ReleaseKind
+         * @enum {string}
+         */
+        ReleaseKind: "promoted" | "rolled_back" | "withdrawn";
+        /** ReleaseOut */
+        ReleaseOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Evidence
+             * @description What its evaluations showed at the time.
+             */
+            evidence: components["schemas"]["Evidence"][];
+            kind: components["schemas"]["ReleaseKind"];
+            /** Note */
+            note: string;
+            /** Number */
+            number: number;
+            /** Replaced */
+            replaced: number | null;
+            /**
+             * Revision
+             * @description Null when the stage was emptied.
+             */
+            revision: number | null;
+            stage: components["schemas"]["ReleaseStage"];
+            /** User Name */
+            user_name: string;
+        };
+        /**
+         * ReleaseStage
+         * @enum {string}
+         */
+        ReleaseStage: "staging" | "production";
+        /** ReleasesOut */
+        ReleasesOut: {
+            /**
+             * Earlier
+             * @description Revisions that production has run before and can go back to, latest first.
+             */
+            earlier: number[];
+            /**
+             * History
+             * @description Newest first.
+             */
+            history: components["schemas"]["ReleaseOut"][];
+            /** Production */
+            production: number | null;
+            /**
+             * Staging
+             * @description The revision in the stage. Null when it is empty.
+             */
+            staging: number | null;
         };
         /** Reliability */
         "Reliability-Input": {
@@ -2896,6 +3096,21 @@ export interface components {
         RoleIn: {
             role: components["schemas"]["Role"];
         };
+        /** RollbackIn */
+        RollbackIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Replaces
+             * @description The revision you saw in the stage, or null for none. Refused if it changed.
+             */
+            replaces: number | null;
+            /** Revision */
+            revision: number;
+        };
         /** RoutingRule */
         RoutingRule: {
             /**
@@ -2937,6 +3152,8 @@ export interface components {
              * @description Null runs the latest.
              */
             revision?: number | null;
+            /** @description Run whatever revision is in this stage. Not with `revision`. */
+            stage?: components["schemas"]["ReleaseStage"] | null;
             /**
              * Values
              * @description Variables, and `user_message`.
@@ -2996,6 +3213,11 @@ export interface components {
             provider: string | null;
             /** Revision */
             revision: number;
+            /**
+             * Stage
+             * @description The stage that was asked to run. Null when a revision was.
+             */
+            stage: string | null;
             /**
              * Started At
              * Format: date-time
@@ -3599,6 +3821,20 @@ export interface components {
          * @enum {string}
          */
         VariableSource: "request" | "application" | "session";
+        /** WithdrawIn */
+        WithdrawIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Replaces
+             * @description The revision you saw in the stage, or null for none. Refused if it changed.
+             */
+            replaces: number | null;
+            stage: components["schemas"]["ReleaseStage"];
+        };
         /** WorkspaceIn */
         WorkspaceIn: {
             /** Name */
@@ -4819,6 +5055,193 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_releases_v1_workspaces__workspace_id__harnesses__harness_id__releases_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleasesOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    promote_v1_workspaces__workspace_id__harnesses__harness_id__releases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_readiness_v1_workspaces__workspace_id__harnesses__harness_id__releases_readiness_get: {
+        parameters: {
+            query: {
+                stage: components["schemas"]["ReleaseStage"];
+                revision: number;
+            };
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    roll_back_v1_workspaces__workspace_id__harnesses__harness_id__releases_rollback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    withdraw_v1_workspaces__workspace_id__harnesses__harness_id__releases_withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseOut"];
+                };
             };
             /** @description The request was refused */
             "4XX": {

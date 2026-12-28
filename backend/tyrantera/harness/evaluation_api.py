@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
-from tyrantera.core.errors import Conflict, Invalid, NotFound
+from tyrantera.core.errors import Conflict, Invalid
 from tyrantera.harness import service
 from tyrantera.harness.case_api import cases_of, find_set, open_harness, record, stored
 from tyrantera.harness.credentials import require_credentials
@@ -23,14 +23,11 @@ from tyrantera.harness.domain.evaluation import (
     CheckResult,
     Recommendation,
     ResultStatus,
-    Scored,
     Summary,
-    against_bars,
-    changes,
     recommend,
-    summarise,
 )
 from tyrantera.harness.domain.validation import Severity, validate
+from tyrantera.harness.evaluation_report import find_evaluation, measure, results_of
 from tyrantera.harness.models import Evaluation, EvaluationCase, EvaluationResult, Harness
 from tyrantera.harness.runtime.engine import Step
 from tyrantera.harness.runtime.evaluator import (
@@ -304,43 +301,6 @@ def _summary(evaluation: Evaluation, total: int, passed: int, failed: int) -> Ev
     )
 
 
-async def _evaluation(
-    session: AsyncSession, harness: Harness, evaluation_id: uuid.UUID
-) -> Evaluation:
-    row = await session.scalar(
-        select(Evaluation).where(
-            Evaluation.id == evaluation_id, Evaluation.harness_id == harness.id
-        )
-    )
-    if row is None:
-        raise NotFound("Evaluation not found.")
-    return row
-
-
-async def _results(session: AsyncSession, evaluation: Evaluation) -> list[EvaluationResult]:
-    rows = await session.scalars(
-        select(EvaluationResult)
-        .where(EvaluationResult.evaluation_id == evaluation.id)
-        .order_by(EvaluationResult.position)
-    )
-    return list(rows)
-
-
-def _scored(rows: list[EvaluationResult]) -> list[Scored]:
-    return [
-        Scored(
-            case_key=str(r.case_id),
-            case_hash=r.case_hash,
-            status=ResultStatus(r.status),
-            duration_ms=r.duration_ms,
-            input_tokens=r.input_tokens,
-            output_tokens=r.output_tokens,
-            cost_usd=r.cost_usd,
-        )
-        for r in rows
-    ]
-
-
 @router.get("/evaluations/{evaluation_id}")
 async def get_evaluation(
     harness_id: uuid.UUID,
@@ -352,33 +312,25 @@ async def get_evaluation(
     ] = None,
 ) -> EvaluationOut:
     harness = await service.get(session, access, harness_id)
-    evaluation = await _evaluation(session, harness, evaluation_id)
-    rows = await _results(session, evaluation)
-    scored = _scored(rows)
-    summary = summarise(scored)
-
+    evaluation = await find_evaluation(session, harness, evaluation_id)
+    rows = await results_of(session, evaluation)
+    before = await find_evaluation(session, harness, baseline) if baseline else None
+    revision = await service.get_revision(session, harness, evaluation.revision)
+    measured = measure(
+        load_config(revision.config).evaluation,
+        rows,
+        await results_of(session, before) if before else None,
+    )
     comparison, moved = None, None
-    if baseline is not None:
-        before = await _evaluation(session, harness, baseline)
-        earlier = _scored(await _results(session, before))
-        moved = changes(scored, earlier)
-        counts = list(moved.values())
-        then = summarise(earlier)
+    if before and (compared := measured.compared):
+        moved, then = compared.changes, compared.summary
         comparison = Comparison(
             baseline=_summary(before, then.total, then.passed, then.failed),
             summary=then,
-            regressed=counts.count(CaseChange.regressed),
-            improved=counts.count(CaseChange.improved),
-            not_comparable=counts.count(CaseChange.not_comparable),
+            regressed=compared.count(CaseChange.regressed),
+            improved=compared.count(CaseChange.improved),
+            not_comparable=compared.count(CaseChange.not_comparable),
         )
-    revision = await service.get_revision(session, harness, evaluation.revision)
-    # Without one case both sides ran, "no regressions" would say nothing.
-    compared = comparison is not None and comparison.not_comparable < len(rows)
-    bars = against_bars(
-        load_config(revision.config).evaluation,
-        summary,
-        comparison.regressed if comparison and compared else None,
-    )
     status = current_status(evaluation)
     return EvaluationOut(
         id=evaluation.id,
@@ -388,9 +340,9 @@ async def get_evaluation(
         status=status,
         started_at=evaluation.started_at,
         finished_at=evaluation.finished_at,
-        summary=summary,
-        bars=bars,
-        recommendation=recommend(bars, finished=status == EvaluationStatus.completed),
+        summary=measured.summary,
+        bars=measured.bars,
+        recommendation=recommend(measured.bars, finished=status == EvaluationStatus.completed),
         comparison=comparison,
         results=[
             ResultOut.model_validate(
@@ -419,7 +371,7 @@ async def cancel_evaluation(
 ) -> None:
     """Stop an evaluation. The cases that already ran keep their results."""
     harness = await service.get(session, access, harness_id)
-    evaluation = await _evaluation(session, harness, evaluation_id)
+    evaluation = await find_evaluation(session, harness, evaluation_id)
     stopped = await session.scalar(
         update(Evaluation)
         .where(Evaluation.id == evaluation.id, Evaluation.status == EvaluationStatus.running)

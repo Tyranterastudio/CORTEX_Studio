@@ -31,6 +31,8 @@ export type TestCase = Schemas["CaseOut"];
 export type CaseContent = Schemas["CaseContent"];
 export type Evaluation = Schemas["EvaluationOut"];
 export type EvaluationSummary = Schemas["EvaluationSummary"];
+export type Releases = Schemas["ReleasesOut"];
+export type Release = Schemas["ReleaseOut"];
 export type Credential = Schemas["CredentialOut"];
 export type AuditEvent = Schemas["AuditEventOut"];
 
