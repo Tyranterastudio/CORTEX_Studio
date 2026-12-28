@@ -116,6 +116,13 @@ test("a schema can be built as fields, and the JSON view shows the same schema",
   await page.getByLabel("Type of field_1").selectOption("integer");
   await page.getByLabel("Least field_1").pressSequentially("10");
   await expect(page.getByLabel("Least field_1")).toHaveValue("10");
+  const example = page.getByLabel("Try an example response");
+  await example.fill('{"answer": "Yes", "items": [{"field_1": 3}]}');
+  await expect(page.getByText("A run would refuse this")).toBeVisible();
+  await expect(page.getByText("$.items[0].field_1: does not meet minimum 10.")).toBeVisible();
+  await expectAccessible(page);
+  await example.fill('{"answer": "Yes", "items": [{"field_1": 12}]}');
+  await expect(page.getByText("A run would accept this")).toBeVisible();
   await expectAccessible(page);
 
   await page.getByRole("button", { name: "JSON", exact: true }).click();

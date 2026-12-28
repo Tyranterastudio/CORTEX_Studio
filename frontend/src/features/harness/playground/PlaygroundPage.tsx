@@ -266,7 +266,7 @@ function ExchangeView({ exchange, json, selected, onSelect, onSave }: { exchange
   const last = exchange.steps.at(-1);
   const waiting = last?.type === "stage" && last.state === "waiting_for_approval";
   const text = accepted ?? exchange.provisional;
-  const warnings = result?.run.steps.filter((s) => s.type === "policy" && s.decision === "warned") ?? [];
+  const warnings = result?.run.steps.filter((s) => s.type === "warning" || (s.type === "policy" && s.decision === "warned")) ?? [];
   const problem = exchange.interrupted ?? result?.run.error_message;
   return (
     <article className={`exchange${selected ? " selected" : ""}`}>
@@ -284,7 +284,7 @@ function ExchangeView({ exchange, json, selected, onSelect, onSave }: { exchange
         {exchange.question && running && <PolicyApproval key={exchange.question.approval_id} question={exchange.question} runId={exchange.runId} />}
         {text && (json ? <pre tabIndex={0} aria-label="Response">{pretty(text)}</pre> : <p className="answer-text">{text}</p>)}
         {warnings.map((s, index) => (
-          <p key={index} className="warning">Warning from {s.type === "policy" && <code>{s.policy}</code>}: {s.detail}</p>
+          <p key={index} className="warning">{s.type === "policy" ? <>Warning from <code>{s.policy}</code>:</> : "Near a limit:"} {s.detail}</p>
         ))}
         {problem && (
           <div className="refusal">

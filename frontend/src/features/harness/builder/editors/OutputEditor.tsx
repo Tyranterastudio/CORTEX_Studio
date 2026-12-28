@@ -1,4 +1,5 @@
 import type { HarnessConfig } from "@/api/client";
+import { ExampleResponse } from "../ExampleResponse";
 import { NumberField, SelectField } from "../fields";
 import { SchemaField } from "../SchemaField";
 import { useModule } from "./list";
@@ -34,6 +35,7 @@ export function OutputEditor() {
             value={value.json_schema}
             onChange={(schema) => patch({ json_schema: schema as Schema })}
           />
+          <ExampleResponse />
           <div className="grid">
             <SelectField
               path="output.on_invalid"

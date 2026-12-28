@@ -73,6 +73,7 @@ export function applyEvents(exchange: Exchange, events: readonly RunEvent[]): Ex
       case "stage":
       case "tool":
       case "failure":
+      case "warning":
       case "policy":
         if (event.type === "policy" && (event.decision === "approved" || event.decision === "declined")) next.question = null;
         next.steps.push(event);

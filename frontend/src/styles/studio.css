@@ -581,3 +581,6 @@ select.tag-filter { width: auto; max-width: 180px; }
   .releases .members li { flex-wrap: wrap; }
   .releases .members li > span:first-child { flex-basis: 100%; }
 }
+
+.example-response ul { display: grid; gap: 4px; margin-top: 6px; overflow-wrap: anywhere; }
+.example-response textarea { font-family: var(--code); font-size: 13.5px; }

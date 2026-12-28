@@ -57,7 +57,7 @@ export function LimitsEditor() {
         <NumberField path="limits.max_wall_clock_seconds" label="Run time" unit="seconds" min={0} step="any" value={value.max_wall_clock_seconds} onChange={(max_wall_clock_seconds) => patch({ max_wall_clock_seconds })} />
         <NumberField path="limits.max_cost_usd" label="Cost" hint="Estimated from list prices. A run stops before a call that could pass this." unit="USD" optional placeholder="No cap" min={0} step="any" value={value.max_cost_usd} onChange={(max_cost_usd) => patch({ max_cost_usd })} />
       </div>
-      <NumberField path="limits.warn_at_percent" label="Warn at" unit="% of a limit" min={1} max={100} value={value.warn_at_percent} onChange={(warn_at_percent) => patch({ warn_at_percent })} />
+      <NumberField path="limits.warn_at_percent" label="Warn at" hint="A run that gets this far says so and goes on. Its trace keeps the warning." unit="% of a limit" min={1} max={100} value={value.warn_at_percent} onChange={(warn_at_percent) => patch({ warn_at_percent })} />
     </>
   );
 }

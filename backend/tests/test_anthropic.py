@@ -364,6 +364,16 @@ async def test_the_cost_limit_stops_a_run_before_it_is_passed(
     assert result["run"]["cost_usd"] == pytest.approx(0.008)
 
 
+async def test_a_run_near_its_cost_limit_says_so(sign_up: SignUp, claude: FakeClaude):
+    api = await with_key(sign_up)
+    limits = {"max_cost_usd": 0.025, "max_output_tokens": 1_000, "warn_at_percent": 30}
+    claude.script = [says("Hi")]
+    _, result = await run(api, config(limits=limits))
+    assert result["output"] == "Hi"
+    [warning] = [s for s in result["run"]["steps"] if s["type"] == "warning"]
+    assert (warning["limit"], "of $0.025 spent" in warning["detail"]) == ("cost", True)
+
+
 async def test_an_unknown_model_runs_without_a_cost(sign_up: SignUp, claude: FakeClaude):
     api = await with_key(sign_up)
     claude.script = [says("Hi")]

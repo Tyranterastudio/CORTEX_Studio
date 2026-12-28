@@ -69,6 +69,7 @@ class Usage(BaseModel):
     with_fallback: int = Field(description="Runs that moved on to another model.")
     with_retry: int = Field(description="Runs that tried a call again.")
     with_tools: int
+    near_limit: int = Field(description="Runs that came near one of their limits.")
     blocked: int = Field(description="Runs that a guardrail stopped.")
     days: list[UsageDay] = Field(description="Every day of the period, in UTC, oldest first.")
     models: list[ModelUsage] = Field(description="By the model that was asked last.")
@@ -179,6 +180,7 @@ async def get_usage(
                 _has_step('@.type == "failure" && @.then == "fallback"').label("fallback"),
                 _has_step('@.type == "failure" && @.then == "retry"').label("retry"),
                 _has_step('@.type == "tool"').label("tools"),
+                _has_step('@.type == "warning"').label("warned"),
                 func.count().filter(HarnessRun.error_code == "policy_blocked").label("blocked"),
             ).where(*within)
         )
@@ -210,6 +212,7 @@ async def get_usage(
         with_fallback=totals.fallback,
         with_retry=totals.retry,
         with_tools=totals.tools,
+        near_limit=totals.warned,
         blocked=totals.blocked,
         days=[
             UsageDay(day=when, completed=ok, unsuccessful=bad)

@@ -52,6 +52,7 @@ export function UsageView() {
                 <Row label="Tried a call again" value={plural(usage.with_retry, "run")} />
                 <Row label="Moved to another model" value={plural(usage.with_fallback, "run")} />
                 <Row label="Used a tool" value={plural(usage.with_tools, "run")} />
+                <Row label="Came near a limit" value={plural(usage.near_limit, "run")} />
                 <Row label="Blocked by a guardrail" value={plural(usage.blocked, "run")} />
               </tbody>
             </table>

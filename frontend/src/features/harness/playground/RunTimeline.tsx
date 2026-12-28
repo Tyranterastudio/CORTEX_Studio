@@ -41,6 +41,8 @@ function describe(step: Step): { title: ReactNode; kind: string } {
   switch (step.type) {
     case "failure":
       return { title: "Not usable", kind: "failure" };
+    case "warning":
+      return { title: "Near a limit", kind: "warned" };
     case "policy":
       return { title: <><code>{step.policy}</code> {DECISIONS[step.decision]}</>, kind: step.decision };
     case "tool":
