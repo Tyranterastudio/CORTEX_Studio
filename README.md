@@ -101,6 +101,13 @@ a tool that changes data can do so once for each. The runs start together and co
 workspace's limit of runs at a time (4, `TYR_MAX_CONCURRENT_RUNS`). One that does not fit says so and
 can be tried again.
 
+## Let the cheapest model answer
+
+Under **Models and routing**, choose **The cheapest that fits, then the next cheapest if it fails**. For
+each request the server estimates what every model in the list would cost at list prices, and leaves out
+those the request is too long for. Ollama counts as $0. A model whose price is not known is only tried
+after the others. The trace shows the order, the estimates and what was left out.
+
 ## Share prompt text between harnesses
 
 Under **Fragments**, write text that several harnesses need, such as a refund policy. In a harness, add
@@ -261,6 +268,8 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_OPENAI_URL` | `https://api.openai.com/v1` | Where OpenAI models are called; empty turns them off |
 | `TYR_GEMINI_URL` | `https://generativelanguage.googleapis.com` | Where Gemini models are called; empty turns them off |
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
+| `TYR_CIRCUIT_FAILURES` | `5` | Failures in a row after which a model is not called for a while, per workspace and server process |
+| `TYR_CIRCUIT_OPEN_SECONDS` | `30` | How long that is, before one call tries it again |
 | `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools may call |
 | `TYR_MODEL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that a harness may name as a model server |
 | `TYR_SECRET_KEY` | unset | Encrypts stored API keys; without it none can be stored |

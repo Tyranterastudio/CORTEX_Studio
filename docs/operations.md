@@ -165,6 +165,7 @@ does not survive an outage at the moment it stores a result: it reads as interru
 |---|---|
 | `key_not_usable` | Replace the key under **Settings**. If all of them stopped at once, `TYR_SECRET_KEY` changed |
 | `rate_limited`, `provider_unavailable`, `network` | The provider or the way to it. The run already retried as its harness says. A fallback model helps |
+| `circuit_open` | The model failed several times in a row and is left alone for a while. The run did not call it. The failures before this one say why. It is tried again by itself |
 | `provider_timeout`, `run_timeout` | Raise the attempt timeout under Reliability, or the run time under Execution limits |
 | `internal_error` | Find the request in the logs |
 

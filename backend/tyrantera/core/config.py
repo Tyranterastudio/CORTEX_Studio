@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # Where Gemini models are called. Empty turns them off.
     gemini_url: str = "https://generativelanguage.googleapis.com"
     max_concurrent_runs: int = Field(default=4, ge=1, description="Per workspace, per process.")
+    # After this many failures in a row, a model is not called for a while. A run tries three times
+    # unless its harness says otherwise, so one run alone does not get there.
+    circuit_failures: int = Field(default=5, ge=1, description="Per workspace, per process.")
+    circuit_open_seconds: float = Field(default=30, gt=0, le=3_600, allow_inf_nan=False)
     # `host:port` pairs on a private network that tools may call. Others there are refused.
     tool_private_hosts: list[str] = []
     # The same for model servers whose address is in a harness, which may then also use http.

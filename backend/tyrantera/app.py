@@ -32,6 +32,7 @@ from tyrantera.harness.release_api import router as release_router
 from tyrantera.harness.review_api import router as review_router
 from tyrantera.harness.run_api import router as run_router
 from tyrantera.harness.runtime import anthropic
+from tyrantera.harness.runtime.circuit import Circuits
 from tyrantera.harness.runtime.evaluator import Evaluator
 from tyrantera.harness.runtime.gemini import Gemini
 from tyrantera.harness.runtime.http_tool import HttpTools
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 tools=HttpTools(tool_network),
                 vault=app.state.vault,
                 max_concurrent=settings.max_concurrent_runs,
+                circuits=Circuits(settings.circuit_failures, settings.circuit_open_seconds),
                 with_keys=_with_keys(settings, claude, app.state.wire),
             )
             app.state.access_key_rate = RateLimit()

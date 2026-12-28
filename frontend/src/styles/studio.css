@@ -81,6 +81,8 @@
 .block { margin-top: 30px; }
 .block > h3 { font-size: 17px; margin-bottom: 4px; }
 .block > .hint { margin-bottom: 12px; }
+.strategy-notes ul { margin: 6px 0; padding-inline-start: 18px; list-style: disc; }
+.strategy-notes li + li { margin-top: 4px; }
 .items { display: grid; gap: 12px; margin: 12px 0; }
 .item { padding: 12px 16px 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .item-head { display: flex; align-items: center; gap: 2px; margin-bottom: 10px; }

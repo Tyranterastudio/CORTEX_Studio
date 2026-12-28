@@ -22,6 +22,7 @@ from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBind
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.models import HarnessRun
 from tyrantera.harness.reviews import Review, Reviews
+from tyrantera.harness.runtime.circuit import Circuits
 from tyrantera.harness.runtime.engine import (
     ApprovalEvent,
     DeltaEvent,
@@ -176,6 +177,7 @@ class Runner:
         tools: HttpTools,
         vault: Vault | None,
         max_concurrent: int,
+        circuits: Circuits,
         with_keys: Mapping[ProviderName, WithKeys] | None = None,
     ) -> None:
         """`providers` serve every workspace. `with_keys` make one with a workspace's own keys."""
@@ -187,6 +189,7 @@ class Runner:
         self._waiting: dict[uuid.UUID, _Waiting] = {}
         self.reviews = Reviews(sessionmaker)
         self._max_concurrent = max_concurrent
+        self._circuits = circuits
         self._active: Counter[uuid.UUID] = Counter()
         self._tasks: set[asyncio.Task[None]] = set()
         self._records: set[asyncio.Task[bool]] = set()
@@ -318,6 +321,7 @@ class Runner:
             toolbox=self.toolbox(request.workspace_id, request.config),
             approve=approve,
             escalate=escalate,
+            guard=partial(self._circuits.call, request.workspace_id),
         )
         try:
             out = await engine.run(

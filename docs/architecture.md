@@ -62,7 +62,8 @@ line. The last event is always the result.
    harness names. See below.
 3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
 4. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
-   retries only the kinds of failure the harness allows, then falls back if configured. It moves
+   retries only the kinds of failure the harness allows, then falls back if configured. A model that
+   keeps failing is left alone for a while. See below. It moves
    through fixed states and refuses any other transition.
 5. When the model asks for a tool, `runtime/toolbox.py` decides. See below.
 6. A JSON response is checked against the schema, then the output policies apply. Text streamed before
@@ -111,6 +112,51 @@ so every attempt goes through the engine and is recorded.
 - **A schema is handed over only when it keeps its meaning** (`runtime/fitting.py`). OpenAI's strict form
   has no optional properties, so a schema with one is written into the prompt instead. The engine
   checks the full schema either way.
+
+## How the cheapest model is chosen
+
+With the `cheapest` strategy, `domain/cost.py` orders the models for each request. The same request gets
+the same order until a list price changes.
+
+- **The estimate** is the list price of the input and of all the output the model may write. The input is
+  counted in each model's own tokens, since the same text can be 60% more tokens for one than for another.
+- **A model is left out** when it may get less input than the request needs. That is the harness's limit, or
+  less when the model holds less next to its output. Text is only cut to fit the model with the most room,
+  so a long conversation can rule out the cheaper ones. An output limit over what a model can write is
+  already an error when saving.
+- **Ollama counts as $0**, as it does in the cost of a run, and the trace says why.
+- **A price that is not known is never taken as low.** Those models come after all others, in the order
+  listed. Their size is not known either, so only the harness's limit is checked.
+- **On failure the next cheapest is tried.** That is part of the strategy.
+- **The trace** has the order, each estimate and what was left out, in the step that chose the model.
+
+## When a model keeps failing
+
+`runtime/circuit.py` keeps a circuit breaker around every model call of a run, also those of a judge.
+
+- **Closed**: calls go through. After 5 failures in a row it opens. A run makes three attempts unless its
+  harness says otherwise, so one run alone does not open it.
+- **Open**: for 30 seconds calls fail at once with `circuit_open`, before they count as a model call. The
+  failure that opens it is not retried either. The run goes on to its next model, if it has one.
+- **Half-open**: then one call goes through as a trial, while others still fail at once. If it works the
+  circuit closes. If it fails, the 30 seconds start again. If it says nothing, the next call is the trial.
+
+What counts, and for whom:
+
+- **Only an unwell provider counts**: `provider_unavailable`, `provider_timeout` and `network`. An answer
+  that arrived but cannot be used does not, nor does a timeout while the model was still writing. An
+  answer sets the count back. Everything else changes nothing.
+- **Rate limits do not count.** The provider is well and says so quickly. Whether a request passes also
+  depends on its size, and waiting between attempts is what the harness already has for it.
+- **Calls share a circuit** when the workspace, provider, address, key name, model and attempt timeout are
+  the same. So no workspace can stop the calls of another, and a harness with a very short timeout does
+  not stop those that wait longer.
+- **It is never hidden.** The trace says that the model was not called and why, also when another one
+  answered.
+- **A harness can turn it off** (`reliability.circuit_breaker`), for example to sit out an outage with many
+  attempts because it has no second model.
+- **Evaluations do without it.** A case has to show what the harness does, not that the cases before it
+  failed. They run one at a time, so they do not crowd a provider that is unwell.
 
 ## How Claude is called
 
@@ -294,6 +340,11 @@ Every failure has the same body. `code` is stable; `message` is for people.
 - **Prices are known for the listed Claude, OpenAI and Gemini models**, at each provider's standard rate.
   Azure and compatible servers set their own, so their runs show no cost and a cost limit does not stop
   them. OpenAI models before GPT-5.5 and Gemini models before 3 are not listed.
+- **Circuit breakers are per server process.** Each process has to see the failures itself, and makes its own
+  trial call. A restart forgets them. Each keeps at most 10,000 models that failed last time.
+- **The cheapest strategy does not know which models take tools or schemas**, since the registry does not
+  say. It also leaves out what a cache would save. A model that cannot do it fails and the next one is
+  tried, or it answers worse, which only an evaluation shows.
 - **Prices are copied by hand.** The Builder shows when they were checked. Announced changes are in the
   registry with their dates (`Price.from_date`), and apply by themselves.
 - **Gemini does not report what it keeps in its cache.** From 12 January 2027 that costs extra on Gemini 4,

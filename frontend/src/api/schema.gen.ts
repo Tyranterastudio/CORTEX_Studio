@@ -1371,6 +1371,8 @@ export interface components {
         /**
          * Budget
          * @description For the first model, which is the one that answers unless a rule or a failure moves on.
+         *
+         *     When the cheapest model is chosen, the request is sized for the one that has the most room.
          */
         Budget: {
             /**
@@ -1387,7 +1389,7 @@ export interface components {
             input_limit: number;
             /**
              * Max Call Cost Usd
-             * @description List price of one call that uses both limits in full, with none of it cached.
+             * @description List price of one call that uses both limits in full, with none of it cached. When the cheapest model is chosen, that of the dearest one.
              */
             max_call_cost_usd: number | null;
             /** Output Reserved */
@@ -3045,11 +3047,11 @@ export interface components {
             rules: components["schemas"]["RoutingRule"][];
             /**
              * Strategy
-             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.
+             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.
              * @default fixed
              * @enum {string}
              */
-            strategy: "fixed" | "ordered_fallback" | "rules";
+            strategy: "fixed" | "ordered_fallback" | "rules" | "cheapest";
         };
         /** Models */
         "Models-Output": {
@@ -3065,11 +3067,11 @@ export interface components {
             rules: components["schemas"]["RoutingRule"][];
             /**
              * Strategy
-             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.
+             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.
              * @default fixed
              * @enum {string}
              */
-            strategy: "fixed" | "ordered_fallback" | "rules";
+            strategy: "fixed" | "ordered_fallback" | "rules" | "cheapest";
         };
         /**
          * Module
@@ -3412,6 +3414,12 @@ export interface components {
              */
             attempt_timeout_seconds: number;
             /**
+             * Circuit Breaker
+             * @description Stop calling a model for a while after several failures in a row, also when that leaves attempts unused. The server's settings say how many and how long.
+             * @default true
+             */
+            circuit_breaker: boolean;
+            /**
              * Failure Message
              * @default
              */
@@ -3446,6 +3454,12 @@ export interface components {
              * @default 60
              */
             attempt_timeout_seconds: number;
+            /**
+             * Circuit Breaker
+             * @description Stop calling a model for a while after several failures in a row, also when that leaves attempts unused. The server's settings say how many and how long.
+             * @default true
+             */
+            circuit_breaker: boolean;
             /**
              * Failure Message
              * @default

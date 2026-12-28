@@ -41,7 +41,7 @@ const TOOL = {
 export function describe(step: Step): { title: ReactNode; kind: string } {
   switch (step.type) {
     case "failure":
-      return { title: "Not usable", kind: "failure" };
+      return { title: step.kind === "circuit_open" ? "Model not called" : "Not usable", kind: "failure" };
     case "warning":
       return { title: "Near a limit", kind: "warned" };
     case "policy":

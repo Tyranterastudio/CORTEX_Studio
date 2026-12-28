@@ -33,7 +33,10 @@ class BudgetPart(BaseModel):
 
 
 class Budget(BaseModel):
-    """For the first model, which is the one that answers unless a rule or a failure moves on."""
+    """For the first model, which is the one that answers unless a rule or a failure moves on.
+
+    When the cheapest model is chosen, the request is sized for the one that has the most room.
+    """
 
     context_window: int | None = Field(description="Null when the model is not in the registry.")
     input_limit: int = Field(
@@ -44,7 +47,8 @@ class Budget(BaseModel):
     estimated_tokens: int
     remaining: int = Field(description="Left for history and other sources. Can be negative.")
     max_call_cost_usd: float | None = Field(
-        description="List price of one call that uses both limits in full, with none of it cached."
+        description="List price of one call that uses both limits in full, with none of it cached. "
+        "When the cheapest model is chosen, that of the dearest one."
     )
 
 
@@ -90,14 +94,43 @@ def call_cost(
     return total / 1_000_000
 
 
-def _first_model(config: HarnessConfig) -> tuple[ModelBinding | None, ModelSpec | None]:
-    binding = config.models.bindings[0] if config.models.bindings else None
-    return binding, find_model(binding.provider, binding.model) if binding else None
+def input_room(config: HarnessConfig, binding: ModelBinding) -> int:
+    """The input tokens one model may get: the harness's limit, or less when it holds less."""
+    limit = config.limits.max_input_tokens
+    spec = find_model(binding.provider, binding.model)
+    if spec is None:
+        return limit
+    free = spec.context_window - output_tokens(config, binding)
+    return max(0, min(limit, spec.max_input_tokens or limit, free))
+
+
+def model_characters_per_token(binding: ModelBinding) -> float:
+    spec = find_model(binding.provider, binding.model)
+    return spec.characters_per_token if spec else CURRENT_TOKENIZER
+
+
+def _sized_for(config: HarnessConfig) -> tuple[ModelBinding | None, ModelSpec | None]:
+    """The model that a request is made to fit."""
+    bindings = config.models.bindings
+    if not bindings:
+        return None, None
+    binding = bindings[0]
+    if config.models.strategy == "cheapest":
+        # Otherwise text would be cut for a small model that a larger one could have taken whole.
+        binding = max(bindings, key=lambda b: input_room(config, b) * model_characters_per_token(b))
+    return binding, find_model(binding.provider, binding.model)
 
 
 def characters_per_token(config: HarnessConfig) -> float:
-    _, spec = _first_model(config)
-    return spec.characters_per_token if spec else CURRENT_TOKENIZER
+    binding, _ = _sized_for(config)
+    return model_characters_per_token(binding) if binding else CURRENT_TOKENIZER
+
+
+def tokens_for(config: HarnessConfig, binding: ModelBinding, estimated: int) -> int:
+    """The same text in the tokens of this model. `estimated` is for the one it was sized for."""
+    text = estimated * characters_per_token(config)
+    # Rounded first, so that dividing by what it was multiplied with changes nothing.
+    return math.ceil(round(text / model_characters_per_token(binding), 6))
 
 
 def _tokens(characters: int, spec: ModelSpec | None) -> int:
@@ -105,7 +138,7 @@ def _tokens(characters: int, spec: ModelSpec | None) -> int:
 
 
 def estimate(config: HarnessConfig, sections: Sequence[Section]) -> Budget:
-    binding, spec = _first_model(config)
+    binding, spec = _sized_for(config)
 
     parts = [
         BudgetPart(key=BudgetKey(s.key.value), estimated_tokens=_tokens(_known_characters(s), spec))
@@ -127,10 +160,16 @@ def estimate(config: HarnessConfig, sections: Sequence[Section]) -> Budget:
     parts = [p for p in parts if p.estimated_tokens]
 
     reserved = output_tokens(config, binding)
-    limit = config.limits.max_input_tokens
+    limit = input_room(config, binding) if binding else config.limits.max_input_tokens
     cost = None
-    if binding and spec:
-        limit = max(0, min(limit, spec.max_input_tokens or limit, spec.context_window - reserved))
+    if config.models.strategy == "cheapest":
+        costs = [
+            call_cost(b, input_room(config, b), output_tokens(config, b))
+            for b in config.models.bindings
+        ]
+        known = [c for c in costs if c is not None]
+        cost = max(known) if known and len(known) == len(costs) else None
+    elif binding and spec:
         cost = call_cost(binding, limit, reserved)
     total = sum(p.estimated_tokens for p in parts)
     return Budget(
