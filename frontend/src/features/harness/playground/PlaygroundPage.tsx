@@ -294,7 +294,7 @@ function ExchangeView({ exchange, json, selected, onSelect, onSave }: { exchange
         )}
         <div className="answer-foot">
           <span className={`verdict${accepted !== null ? " ok" : problem ? " bad" : ""}`}>
-            {running ? (waiting ? "Waiting for you" : text ? "Not accepted yet" : exchange.calls.some((c) => c.result === null) ? "Using a tool" : "Waiting for the model") : accepted !== null ? (json ? "Accepted, matches the schema" : "Accepted") : text ? "Not accepted" : "No response"}
+            {running ? (waiting ? (exchange.question?.escalated ? "Waiting for a reviewer" : "Waiting for you") : text ? "Not accepted yet" : exchange.calls.some((c) => c.result === null) ? "Using a tool" : "Waiting for the model") : accepted !== null ? (json ? "Accepted, matches the schema" : "Accepted") : text ? "Not accepted" : "No response"}
           </span>
           {result && <span>{duration(result.run.duration_ms)}</span>}
           {result?.run.cut_off && <span className="warning">Cut off at the output limit</span>}

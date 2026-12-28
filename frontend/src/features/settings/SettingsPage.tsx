@@ -196,6 +196,8 @@ const ACTIONS: Record<string, string> = {
   "harness.config_changed": "changed",
   "harness.revision_restored": "restored a revision of",
   "harness.archived": "archived",
+  "review.approved": "let a run go on in",
+  "review.declined": "stopped a run of",
   "tool.tested": "tested a tool of",
   "test_cases.added": "added test cases to",
   "test_cases.changed": "changed a test case of",
@@ -222,7 +224,8 @@ const ACTIONS: Record<string, string> = {
 };
 
 function detail({ details }: AuditEvent): string {
-  const { revision, modules, role, previous, origin, stage, replaced, key } = details as { stage?: string; key?: string; replaced?: number; revision?: number; modules?: string[]; role?: string; previous?: string; origin?: string };
+  const { revision, modules, role, previous, origin, stage, replaced, key, policy } = details as { policy?: string; stage?: string; key?: string; replaced?: number; revision?: number; modules?: string[]; role?: string; previous?: string; origin?: string };
+  if (policy) return `Asked by ${policy}`;
   if (key) return `${key}, for ${stage}`;
   if (stage) return revision ? `Revision ${revision} to ${stage}` : `Revision ${replaced} from ${stage}`;
   if (origin) return `for ${origin}`;

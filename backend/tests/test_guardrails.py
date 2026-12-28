@@ -190,15 +190,13 @@ async def test_warnings_let_the_response_through(sign_up: SignUp, ollama: FakeOl
 
 
 @pytest.mark.parametrize(
-    ("item", "path"),
+    "item",
     [
-        (policy("domain_restriction", "input", topics=["a"]), None),
-        (policy("secret_leakage", then="require_approval"), None),
-        (policy("secret_leakage", then="escalate"), "guardrails.policies[0].enforcement"),
-        ({**policy("prompt_injection"), "enabled": False}, None),
-        (policy("secret_leakage", "tool"), None),
+        policy("domain_restriction", "input", topics=["a"]),
+        policy("secret_leakage", then="require_approval"),
+        policy("secret_leakage", then="escalate"),
+        policy("secret_leakage", "tool"),
     ],
 )
-def test_policies_that_cannot_be_enforced_stop_the_run(item: dict, path: str | None):
-    blockers = run_blockers(HarnessConfig.model_validate(guarded(item)))
-    assert [b.path for b in blockers] == ([path] if path else [])
+def test_no_kind_of_policy_stops_a_harness_from_running(item: dict):
+    assert run_blockers(HarnessConfig.model_validate(guarded(item))) == []

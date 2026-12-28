@@ -15,7 +15,7 @@ from tyrantera.core.errors import AppError
 from tyrantera.harness.access_keys import CalledWith
 from tyrantera.harness.launch import STREAM_HEADERS, Input, launch, lines
 from tyrantera.harness.releases import ReleaseStage
-from tyrantera.harness.runtime.engine import DeltaEvent, ResetEvent, RunState
+from tyrantera.harness.runtime.engine import ApprovalEvent, DeltaEvent, ResetEvent, RunState
 from tyrantera.harness.runtime.runner import ResultEvent, RunEvent, StartedEvent
 
 router = APIRouter(prefix="/v1/harnesses", tags=["for applications"])
@@ -79,7 +79,13 @@ class CallResultEvent(BaseModel):
     run: CallOut
 
 
-CallEvent = StartedEvent | DeltaEvent | ResetEvent | CallResultEvent
+class WaitingEvent(BaseModel):
+    """A reviewer has to decide before the run goes on, which can take minutes."""
+
+    type: Literal["waiting"] = "waiting"
+
+
+CallEvent = StartedEvent | WaitingEvent | DeltaEvent | ResetEvent | CallResultEvent
 
 
 @router.post(
@@ -102,10 +108,12 @@ async def call_harness(
 ) -> CallOut | StreamingResponse:
     """Run whatever is in the stage of the access key. Closing the connection stops the run.
 
-    Nobody is there to approve anything, so what needs approval is declined.
+    Nobody is there to approve anything, so what needs approval is declined. What a policy escalates
+    waits up to 10 minutes for a reviewer, so allow for that in your timeout.
 
     With `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when
-    that text is to be thrown away, and last `result`. Its `run` is what you get without `stream`.
+    that text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its
+    `run` is what you get without `stream`.
     """
     key, harness = called
     events = await launch(
@@ -139,6 +147,8 @@ async def _public(events: AsyncGenerator[RunEvent]) -> AsyncGenerator[CallEvent]
         async for event in events:
             if isinstance(event, ResultEvent):
                 yield CallResultEvent(run=CallOut.build(event))
+            elif isinstance(event, ApprovalEvent) and event.escalated:
+                yield WaitingEvent()
             elif isinstance(event, StartedEvent | ResetEvent) or (
                 isinstance(event, DeltaEvent) and not event.thinking
             ):

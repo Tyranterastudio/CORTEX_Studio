@@ -27,6 +27,7 @@ from tyrantera.harness.evaluation_api import router as evaluation_router
 from tyrantera.harness.fragment_api import router as fragment_router
 from tyrantera.harness.public_api import router as public_router
 from tyrantera.harness.release_api import router as release_router
+from tyrantera.harness.review_api import router as review_router
 from tyrantera.harness.run_api import router as run_router
 from tyrantera.harness.runtime import anthropic
 from tyrantera.harness.runtime.evaluator import Evaluator
@@ -97,6 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         harness_router,
         fragment_router,
         run_router,
+        review_router,
         trace_router,
         case_router,
         evaluation_router,

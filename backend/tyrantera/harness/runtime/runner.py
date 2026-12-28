@@ -21,6 +21,7 @@ from tyrantera.harness import credentials
 from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBinding
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.models import HarnessRun
+from tyrantera.harness.reviews import Review, Reviews
 from tyrantera.harness.runtime.engine import (
     ApprovalEvent,
     DeltaEvent,
@@ -31,6 +32,7 @@ from tyrantera.harness.runtime.engine import (
     RunState,
     StageEvent,
     Step,
+    Verdict,
     WarningEvent,
 )
 from tyrantera.harness.runtime.guardrails import PolicyEvent
@@ -159,6 +161,10 @@ async def nobody_to_ask(_: uuid.UUID) -> bool:
     return False
 
 
+async def nobody_to_review(_: ApprovalEvent) -> Verdict:
+    return "nobody"
+
+
 class Runner:
     def __init__(
         self,
@@ -177,6 +183,7 @@ class Runner:
         self.tools = tools
         self._vault = vault
         self._waiting: dict[uuid.UUID, _Waiting] = {}
+        self.reviews = Reviews(sessionmaker)
         self._max_concurrent = max_concurrent
         self._active: Counter[uuid.UUID] = Counter()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -283,12 +290,29 @@ class Runner:
         approve = nobody_to_ask
         if request.user_id is not None:
             approve = partial(self._wait_for_person, request.workspace_id, request.user_id, run_id)
+
+        async def escalate(question: ApprovalEvent) -> Verdict:
+            return await self.reviews.ask(
+                Review(
+                    about=question,
+                    run_id=run_id,
+                    workspace_id=request.workspace_id,
+                    harness_id=request.harness_id,
+                    revision=request.revision,
+                    stage=request.stage,
+                    user_id=request.user_id,
+                    access_key_id=request.access_key_id,
+                    asked_at=datetime.now(UTC),
+                )
+            )
+
         engine = Engine(
             request.config,
             self.providers_for(request.workspace_id),
             events.put_nowait,
             toolbox=self.toolbox(request.workspace_id, request.config),
             approve=approve,
+            escalate=escalate,
         )
         try:
             out = await engine.run(

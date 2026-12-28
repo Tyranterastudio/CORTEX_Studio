@@ -10,7 +10,7 @@ import math
 import random
 import time
 import uuid
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -165,6 +165,7 @@ class ApprovalEvent(BaseModel):
 
     type: Literal["approval"] = "approval"
     approval_id: uuid.UUID
+    escalated: bool = Field(description="A reviewer decides, not whoever runs the harness.")
     policy: str
     stage: GuardrailStage
     detail: str
@@ -190,6 +191,17 @@ Step = StageEvent | FailureEvent | WarningEvent | PolicyEvent | ToolEvent
 Emit = Callable[
     [Step | DeltaEvent | ResetEvent | ToolCallEvent | ToolResultEvent | ApprovalEvent], None
 ]
+
+
+Verdict = Literal["approved", "declined", "unanswered", "nobody"]
+"""What came of asking a reviewer. `nobody` is when there is none to ask."""
+Escalate = Callable[[ApprovalEvent], Awaitable[Verdict]]
+_REVIEWED: dict[Verdict, str] = {
+    "approved": "A reviewer let it through.",
+    "declined": "A reviewer stopped it.",
+    "unanswered": "No reviewer answered in time.",
+    "nobody": "There was nobody else to review it.",
+}
 
 
 @dataclass
@@ -232,12 +244,14 @@ class Engine:
         *,
         toolbox: Toolbox,
         approve: Approve,
+        escalate: Escalate,
     ) -> None:
         self._config = config
         self._providers = providers
         self._emit = emit
         self._toolbox = toolbox
         self._approve = approve
+        self._escalate = escalate
         self._deadline = asyncio.timeout(config.limits.max_wall_clock_seconds)
         self._withhold = withholds_output(config)
         self._per_token = characters_per_token(config)
@@ -345,39 +359,45 @@ class Engine:
             self._step(decision.model_copy(update={"at_ms": self._now()}))
             if decision.decision == "blocked":
                 raise _Stop("policy_blocked", f"Blocked by “{decision.policy}”. {decision.detail}")
-            if decision.decision == "held" and not blocked:
+            if decision.decision in ("held", "escalated") and not blocked:
                 await self._hold(decision, about, reason)
 
     async def _hold(self, held: PolicyEvent, about: JsonValue, reason: str) -> None:
         """Let a person decide on what a policy found."""
-        approval_id = uuid.uuid4()
-        self._emit(
-            ApprovalEvent(
-                approval_id=approval_id,
-                policy=held.policy,
-                stage=held.stage,
-                detail=held.detail,
-                reason=reason,
-                text=_readable(about),
-            )
+        escalated = held.decision == "escalated"
+        question = ApprovalEvent(
+            approval_id=uuid.uuid4(),
+            escalated=escalated,
+            policy=held.policy,
+            stage=held.stage,
+            detail=held.detail,
+            reason=reason,
+            text=_readable(about),
         )
-        approved = await self._ask_person(f"“{held.policy}” needs a person to decide.", approval_id)
+        self._emit(question)
+        if escalated:
+            verdict = await self._paused(
+                f"“{held.policy}” needs a reviewer to decide.", self._escalate(question)
+            )
+            approved, said = verdict == "approved", _REVIEWED[verdict]
+        else:
+            approved = await self._paused(
+                f"“{held.policy}” needs a person to decide.", self._approve(question.approval_id)
+            )
+            said = "A person let it through." if approved else "No person let it through."
         self._step(
             held.model_copy(
                 update={
                     "at_ms": self._now(),
                     "decision": "approved" if approved else "declined",
                     "judged_by": None,
-                    "detail": "A person let it through."
-                    if approved
-                    else "No person let it through.",
+                    "detail": said,
                 }
             )
         )
         if not approved:
-            raise _Stop(
-                "policy_blocked", f"Stopped at “{held.policy}”. {held.detail} No one approved it."
-            )
+            why = said if escalated else "No one approved it."
+            raise _Stop("policy_blocked", f"Stopped at “{held.policy}”. {held.detail} {why}")
 
     async def _judged(
         self,
@@ -635,7 +655,9 @@ class Engine:
         )
         approved = None
         if needs_approval:
-            approved = await self._ask_person(f"{tool.name} needs a person's approval.", call_id)
+            approved = await self._paused(
+                f"{tool.name} needs a person's approval.", self._approve(call_id)
+            )
             self._enter(RunState.tool_pending, "Approved." if approved else "Not approved.")
         if approved is False:
             answer = declined(tool)
@@ -649,16 +671,17 @@ class Engine:
         self._emit(ToolResultEvent(call_id=call_id, text=answer.text))
         return answer
 
-    async def _ask_person(self, why: str, approval_id: uuid.UUID) -> bool:
+    async def _paused[T](self, why: str, answer: Awaitable[T]) -> T:
+        """Wait for a person."""
         self._enter(RunState.waiting_for_approval, why)
         # Thinking it over does not use up the run's time.
         loop = asyncio.get_running_loop()
         ends = self._deadline.when()
         left = None if ends is None else ends - loop.time()
         self._deadline.reschedule(None)
-        approved = await self._approve(approval_id)
+        given = await answer
         self._deadline.reschedule(None if left is None else loop.time() + left)
-        return approved
+        return given
 
     async def _call(
         self,

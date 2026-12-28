@@ -202,10 +202,12 @@ export interface paths {
          * Call Harness
          * @description Run whatever is in the stage of the access key. Closing the connection stops the run.
          *
-         *     Nobody is there to approve anything, so what needs approval is declined.
+         *     Nobody is there to approve anything, so what needs approval is declined. What a policy escalates
+         *     waits up to 10 minutes for a reviewer, so allow for that in your timeout.
          *
          *     With `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when
-         *     that text is to be thrown away, and last `result`. Its `run` is what you get without `stream`.
+         *     that text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its
+         *     `run` is what you get without `stream`.
          */
         post: operations["call_harness_v1_harnesses__harness_id__runs_post"];
         delete?: never;
@@ -998,6 +1000,47 @@ export interface paths {
         patch: operations["change_role_v1_workspaces__workspace_id__members__user_id__patch"];
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reviews
+         * @description Runs waiting for a reviewer, oldest first. Leaves out runs that you started yourself.
+         */
+        get: operations["list_reviews_v1_workspaces__workspace_id__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/reviews/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Review Content */
+        get: operations["get_review_content_v1_workspaces__workspace_id__reviews__review_id__get"];
+        put?: never;
+        /**
+         * Answer Review
+         * @description Let the run go on, or stop it. The first answer counts, and the audit log keeps it.
+         */
+        post: operations["answer_review_v1_workspaces__workspace_id__reviews__review_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/runs/{run_id}/approvals/{call_id}": {
         parameters: {
             query?: never;
@@ -1103,6 +1146,11 @@ export interface components {
             approval_id: string;
             /** Detail */
             detail: string;
+            /**
+             * Escalated
+             * @description A reviewer decides, not whoever runs the harness.
+             */
+            escalated: boolean;
             /** Policy */
             policy: string;
             /**
@@ -3136,7 +3184,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "harness:read" | "harness:write" | "harness:run" | "evaluation:write" | "release:staging" | "release:production" | "harness:archive" | "credentials:manage" | "workspace:manage" | "members:manage" | "audit:read";
+        Permission: "harness:read" | "harness:write" | "harness:run" | "run:review" | "evaluation:write" | "release:staging" | "release:production" | "harness:archive" | "credentials:manage" | "workspace:manage" | "members:manage" | "audit:read";
         /**
          * PersonalData
          * @enum {string}
@@ -3156,7 +3204,7 @@ export interface components {
              * Decision
              * @enum {string}
              */
-            decision: "passed" | "blocked" | "redacted" | "warned" | "logged" | "held" | "approved" | "declined";
+            decision: "passed" | "blocked" | "redacted" | "warned" | "logged" | "held" | "escalated" | "approved" | "declined";
             /** Detail */
             detail: string;
             /**
@@ -3510,6 +3558,60 @@ export interface components {
          * @enum {string}
          */
         RetryableError: "rate_limited" | "provider_timeout" | "provider_unavailable" | "network";
+        /**
+         * ReviewContent
+         * @description What it is about, which is stored nowhere.
+         */
+        ReviewContent: {
+            /**
+             * Reason
+             * @description Why the model that judged decided this. Empty if none did.
+             */
+            reason: string;
+            /** Text */
+            text: string;
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /** By Application */
+            by_application: boolean;
+            /** Detail */
+            detail: string;
+            /**
+             * Harness Id
+             * Format: uuid
+             */
+            harness_id: string;
+            /** Harness Name */
+            harness_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Policy */
+            policy: string;
+            policy_stage: components["schemas"]["GuardrailStage"];
+            /** Release Stage */
+            release_stage: string | null;
+            /** Revision */
+            revision: number;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Seconds Left
+             * @description The run stops when nobody answers by then.
+             */
+            seconds_left: number;
+            /**
+             * Started By
+             * @description A person's name, or the access key an application used.
+             */
+            started_by: string;
+        };
         /** RevisionOut */
         RevisionOut: {
             config: components["schemas"]["HarnessConfig-Output"];
@@ -6747,6 +6849,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MemberOut"];
                 };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_reviews_v1_workspaces__workspace_id__reviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_review_content_v1_workspaces__workspace_id__reviews__review_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewContent"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    answer_review_v1_workspaces__workspace_id__reviews__review_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request was refused */
             "4XX": {

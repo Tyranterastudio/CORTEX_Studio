@@ -1,0 +1,90 @@
+"""Runs that a policy handed to a reviewer: someone in the workspace other than who started them."""
+
+import asyncio
+import logging
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from tyrantera.core.errors import NotFound
+from tyrantera.harness.runtime.engine import ApprovalEvent, Verdict
+from tyrantera.identity.access import ROLE_PERMISSIONS, Permission
+from tyrantera.identity.models import Membership
+
+logger = logging.getLogger(__name__)
+
+REVIEW_SECONDS = 600
+_REVIEWERS = [role for role, may in ROLE_PERMISSIONS.items() if Permission.run_review in may]
+
+
+@dataclass(frozen=True)
+class Review:
+    """A waiting run. What it is about is kept in memory only, and gone once it is answered."""
+
+    about: ApprovalEvent
+    run_id: uuid.UUID
+    workspace_id: uuid.UUID
+    harness_id: uuid.UUID
+    revision: int
+    stage: str | None
+    user_id: uuid.UUID | None
+    access_key_id: uuid.UUID | None
+    asked_at: datetime
+    answer: asyncio.Future[bool] = field(
+        default_factory=lambda: asyncio.get_running_loop().create_future()
+    )
+
+
+class Reviews:
+    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+        self._sessionmaker = sessionmaker
+        self._open: dict[uuid.UUID, Review] = {}
+
+    async def ask(self, review: Review) -> Verdict:
+        """Wait for a reviewer. Says so at once when the workspace has nobody else to ask."""
+        if not await self._has_reviewer(review):
+            return "nobody"
+        key = review.about.approval_id
+        self._open[key] = review
+        logger.info("run waits for a reviewer")
+        try:
+            await asyncio.wait({review.answer}, timeout=REVIEW_SECONDS)
+            if not review.answer.done() and key in self._open:
+                return "unanswered"
+            # Once taken, the answer always follows, after it is in the audit log.
+            return "approved" if await review.answer else "declined"
+        finally:
+            self._open.pop(key, None)
+            review.answer.cancel()
+
+    def waiting(self, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[Review]:
+        """What this reviewer can answer, oldest first. Their own runs are for someone else."""
+        return [
+            r
+            for r in self._open.values()
+            if r.workspace_id == workspace_id and r.user_id != user_id
+        ]
+
+    def find(self, workspace_id: uuid.UUID, user_id: uuid.UUID, key: uuid.UUID) -> Review:
+        for review in self.waiting(workspace_id, user_id):
+            if review.about.approval_id == key:
+                return review
+        raise NotFound("This is no longer waiting for a reviewer.")
+
+    def take(self, workspace_id: uuid.UUID, user_id: uuid.UUID, key: uuid.UUID) -> Review:
+        """Claim a review, so nobody else can answer it. Whoever takes it has to settle `answer`."""
+        review = self.find(workspace_id, user_id, key)
+        del self._open[key]
+        return review
+
+    async def _has_reviewer(self, review: Review) -> bool:
+        query = select(Membership.user_id).where(
+            Membership.workspace_id == review.workspace_id, Membership.role.in_(_REVIEWERS)
+        )
+        if review.user_id is not None:
+            query = query.where(Membership.user_id != review.user_id)
+        async with self._sessionmaker() as session:
+            return (await session.scalar(query.limit(1))) is not None

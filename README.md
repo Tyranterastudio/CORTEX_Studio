@@ -124,6 +124,14 @@ To replace the server's key, move the old one to `TYR_OLD_SECRET_KEYS=["…"]`, 
 `TYR_SECRET_KEY`, restart, and run `uv run python -m tyrantera.harness.rekey` in `backend`. When it
 reports that nothing was unreadable, remove the old one. Use a different key for each environment.
 
+## Have someone else check a run
+
+Under **Guardrails**, a policy can **Escalate to a reviewer**. When it finds something, the run waits up
+to 10 minutes for another owner, admin or operator, who sees the text under **Reviews** and lets it
+through or stops it. The audit log keeps who decided. It works for runs from the Playground and from
+your applications. Nobody can review a run they started themselves, so add a second person under
+**Settings** to try it from the Playground.
+
 ## Measure a harness
 
 Under **Evaluations**, add test cases: a message and what has to be true of the result. You can also
@@ -180,6 +188,9 @@ curl "http://localhost:8000/v1/harnesses/$HARNESS_ID/runs" \
 The answer has a `status`. A run that failed is still a `200`, with `output` null, an `error` for you
 and the harness's `failure_message` for your user. Add `"stream": true` to get one JSON event per line
 instead: `delta` events are provisional, and only the last one, `result`, holds the accepted response.
+
+A guardrail that escalates makes the call wait up to 10 minutes for a reviewer, so set your timeout
+above that. A streamed call gets a `waiting` event then.
 
 Refusals have a status of their own: `401` for a key that is unknown, expired or revoked, `404` when
 nothing is in the stage, and `429` when the key or the workspace has too many runs. After `rate_limited`,
