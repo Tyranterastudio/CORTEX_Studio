@@ -7,6 +7,20 @@ const conversation = (page: Page) => page.getByRole("log", { name: "Conversation
 const steps = (page: Page) => page.getByRole("complementary", { name: "Run details" });
 const recentRuns = (page: Page) => page.getByRole("complementary", { name: "Values and recent runs" }).locator("summary");
 
+test("a run that comes near a limit says so and still answers", async ({ page }) => {
+  await localHarness(page);
+  await openModule(page, "Execution limits");
+  await page.getByLabel("Output", { exact: true }).fill("8");
+  await saveRevision(page, 2);
+  await openPlayground(page);
+  await message(page).fill("Hello");
+  await message(page).press("Enter");
+  await expect(conversation(page)).toContainText("Near a limit: The answer took 7 of 8 output tokens.");
+  await expect(conversation(page).getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(steps(page)).toContainText("Near a limit");
+  await expectAccessible(page);
+});
+
 test("run a harness on an installed local model and hold a conversation", async ({ page }) => {
   await localHarness(page);
   await openPlayground(page);

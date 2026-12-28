@@ -151,6 +151,15 @@ class FailureEvent(BaseModel):
     then: Literal["retry", "repair", "fallback", "stop"]
 
 
+class WarningEvent(BaseModel):
+    """The run came near one of its limits. Said once for each limit."""
+
+    type: Literal["warning"] = "warning"
+    at_ms: int
+    limit: Literal["input_tokens", "output_tokens", "steps", "tool_calls", "time", "cost"]
+    detail: str
+
+
 class ApprovalEvent(BaseModel):
     """A policy waits for a person. Shown to whoever runs the harness and not stored."""
 
@@ -177,7 +186,7 @@ class ResetEvent(BaseModel):
     type: Literal["reset"] = "reset"
 
 
-Step = StageEvent | FailureEvent | PolicyEvent | ToolEvent
+Step = StageEvent | FailureEvent | WarningEvent | PolicyEvent | ToolEvent
 Emit = Callable[
     [Step | DeltaEvent | ResetEvent | ToolCallEvent | ToolResultEvent | ApprovalEvent], None
 ]
@@ -235,6 +244,7 @@ class Engine:
         # The most that all calls so far can have cost, counting broken ones as if used in full.
         self._spent_at_most = 0.0
         self._unpriced = False
+        self._warned: set[str] = set()
         self.outcome = Outcome()
 
     async def run(
@@ -253,6 +263,7 @@ class Engine:
                 self._enter(RunState.assembling_context, _context_summary(prepared))
                 self._enter(RunState.routing, f"{candidates[0].model}: {reason}.")
                 out.output = await self._answer(prepared, candidates)
+                self._watch_time()
             done = "Accepted."
             if out.cut_off:
                 done = "Accepted, but the model reached the output limit and was cut off."
@@ -277,6 +288,28 @@ class Engine:
     def _step(self, step: Step) -> None:
         self.outcome.steps.append(step)
         self._emit(step)
+
+    def _watch(
+        self,
+        limit: Literal["input_tokens", "output_tokens", "steps", "tool_calls", "time", "cost"],
+        used: float,
+        most: float,
+        detail: str,
+    ) -> None:
+        """Warn, the first time, once `used` reaches the harness's share of `most`."""
+        if limit in self._warned or used * 100 < most * self._config.limits.warn_at_percent:
+            return
+        self._warned.add(limit)
+        self._step(WarningEvent(at_ms=self._now(), limit=limit, detail=detail))
+
+    def _watch_time(self) -> None:
+        ends = self._deadline.when()
+        if ends is None:
+            return
+        most = self._config.limits.max_wall_clock_seconds
+        # From the deadline, which leaves out the time a person took to decide.
+        used = most - (ends - asyncio.get_running_loop().time())
+        self._watch("time", used, most, f"{used:.1f} of {most:g} seconds of run time used.")
 
     def _enter(self, state: RunState, detail: str) -> None:
         if state not in _NEXT.get(self._state, set()):
@@ -558,6 +591,11 @@ class Engine:
                     f"The run reached its limit of {limits.max_tool_calls} tool calls.",
                 )
             self.outcome.tool_calls += 1
+            used = self.outcome.tool_calls
+            # With a limit of one, every use of it would warn.
+            if limits.max_tool_calls > 1:
+                detail = f"{used} of {limits.max_tool_calls} tool calls used."
+                self._watch("tool_calls", used, limits.max_tool_calls, detail)
             answer = await self._use_tool(call)
             failed = answer.event.status != "done"
             told = Message("tool", answer.text, tool=call.name, failed=failed)
@@ -651,6 +689,7 @@ class Engine:
                 )
             self._afford(request)
             self.outcome.model_calls += 1
+            self._watch_call(request, answering=judging is None)
             again = f", attempt {attempt} of {rel.max_attempts}" if attempt > 1 else ""
             if judging is not None:
                 self._enter(RunState.judging, f"Asking {binding.model} about {judging}{again}.")
@@ -668,6 +707,17 @@ class Engine:
                 wait *= random.uniform(0.5, 1)  # noqa: S311
             await asyncio.sleep(wait)
             attempt += 1
+
+    def _watch_call(self, request: ModelRequest, *, answering: bool) -> None:
+        limits, calls = self._config.limits, self.outcome.model_calls
+        self._watch_time()
+        if limits.max_steps > 1:
+            detail = f"{calls} of {limits.max_steps} model calls used."
+            self._watch("steps", calls, limits.max_steps, detail)
+        if answering:
+            size, most = request.estimated_input_tokens, limits.max_input_tokens
+            detail = f"The prompt is about {size:,} of {most:,} input tokens."
+            self._watch("input_tokens", size, most, detail)
 
     def _afford(self, request: ModelRequest) -> None:
         """Set aside the most this call can cost, or stop the run when the cap has no room."""
@@ -693,6 +743,10 @@ class Engine:
             most = call_cost(binding, request.estimated_input_tokens, request.max_output_tokens)
             self._spent_at_most += cost - (most or 0)
         out.cost_usd = None if self._unpriced else (out.cost_usd or 0) + (cost or 0)
+        if cap := self._config.limits.max_cost_usd:
+            spent = self._spent_at_most
+            detail = f"Up to about ${spent:.4f} of ${cap:g} spent, at list prices."
+            self._watch("cost", spent, cap, detail)
 
     async def _attempt(self, request: ModelRequest, *, answering: bool) -> "_Reply":
         out = self.outcome
@@ -702,6 +756,7 @@ class Engine:
         parts: list[str] = []
         calls: list[ToolCall] = []
         replay: Replay | None = None
+        written: int | None = None
         limit = self._config.reliability.attempt_timeout_seconds
         try:
             async with (
@@ -720,7 +775,7 @@ class Engine:
                         calls.append(part)
                     elif isinstance(part, Finished):
                         self._count(request, part)
-                        cut_off = part.cut_off
+                        cut_off, written = part.cut_off, part.output_tokens
                         replay = part.replay
         except TimeoutError:
             raise ProviderError(
@@ -732,6 +787,11 @@ class Engine:
         text = "".join(parts)
         if answering:
             out.cut_off = cut_off
+            # When it was cut off, the end of the run says so.
+            if written is not None and not cut_off:
+                most = request.max_output_tokens
+                detail = f"The answer took {written:,} of {most:,} output tokens."
+                self._watch("output_tokens", written, most, detail)
         if cut_off and not calls and not text.strip():
             raise ProviderError(
                 FailureKind.output_limit,

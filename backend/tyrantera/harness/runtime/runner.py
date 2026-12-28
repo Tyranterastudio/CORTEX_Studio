@@ -31,6 +31,7 @@ from tyrantera.harness.runtime.engine import (
     RunState,
     StageEvent,
     Step,
+    WarningEvent,
 )
 from tyrantera.harness.runtime.guardrails import PolicyEvent
 from tyrantera.harness.runtime.http_tool import HttpTools
@@ -100,6 +101,7 @@ RunEvent = (
     StartedEvent
     | StageEvent
     | FailureEvent
+    | WarningEvent
     | PolicyEvent
     | ToolEvent
     | ToolCallEvent

@@ -109,6 +109,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/harness-config/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Output
+         * @description Check an example against the output contract, as a run would. Nothing is stored.
+         */
+        post: operations["check_output_v1_harness_config_output_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/harness-config/preview": {
         parameters: {
             query?: never;
@@ -2882,6 +2902,20 @@ export interface components {
              */
             on_invalid: "retry_with_feedback" | "fallback_model" | "fail";
         };
+        /** OutputCheckIn */
+        OutputCheckIn: {
+            config: components["schemas"]["HarnessConfig-Input"];
+            /** Text */
+            text: string;
+        };
+        /** OutputCheckOut */
+        OutputCheckOut: {
+            /**
+             * Problems
+             * @description Empty when a run would accept it.
+             */
+            problems: string[];
+        };
         /**
          * Permission
          * @enum {string}
@@ -3227,7 +3261,7 @@ export interface components {
             output_tokens: number | null;
             status: components["schemas"]["ResultStatus"];
             /** Steps */
-            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
+            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
         };
         /**
          * ResultStatus
@@ -3339,7 +3373,7 @@ export interface components {
          * RunEventLine
          * @description One line of the response.
          */
-        RunEventLine: components["schemas"]["StartedEvent"] | components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
+        RunEventLine: components["schemas"]["StartedEvent"] | components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
         /** RunIn */
         RunIn: {
             /**
@@ -3431,7 +3465,7 @@ export interface components {
             started_at: string;
             status: components["schemas"]["RunState"];
             /** Steps */
-            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
+            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
         };
         /** RunPage */
         RunPage: {
@@ -3915,6 +3949,11 @@ export interface components {
              * @description By the model that was asked last.
              */
             models: components["schemas"]["ModelUsage"][];
+            /**
+             * Near Limit
+             * @description Runs that came near one of their limits.
+             */
+            near_limit: number;
             /** Output Tokens */
             output_tokens: number;
             /** P95 Duration Ms */
@@ -4027,6 +4066,27 @@ export interface components {
          * @enum {string}
          */
         VariableSource: "request" | "application" | "session";
+        /**
+         * WarningEvent
+         * @description The run came near one of its limits. Said once for each limit.
+         */
+        WarningEvent: {
+            /** At Ms */
+            at_ms: number;
+            /** Detail */
+            detail: string;
+            /**
+             * Limit
+             * @enum {string}
+             */
+            limit: "input_tokens" | "output_tokens" | "steps" | "tool_calls" | "time" | "cost";
+            /**
+             * Type
+             * @default warning
+             * @constant
+             */
+            type: "warning";
+        };
         /** WithdrawIn */
         WithdrawIn: {
             /**
@@ -4272,6 +4332,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssembledContext"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_output_v1_harness_config_output_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputCheckOut"];
                 };
             };
             /** @description The request was refused */

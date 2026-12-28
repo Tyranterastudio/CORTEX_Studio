@@ -4414,6 +4414,41 @@
         "title": "Output",
         "type": "object"
       },
+      "OutputCheckIn": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HarnessConfig-Input"
+          },
+          "text": {
+            "maxLength": 100000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "config",
+          "text"
+        ],
+        "title": "OutputCheckIn",
+        "type": "object"
+      },
+      "OutputCheckOut": {
+        "properties": {
+          "problems": {
+            "description": "Empty when a run would accept it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems"
+        ],
+        "title": "OutputCheckOut",
+        "type": "object"
+      },
       "Permission": {
         "enum": [
           "harness:read",
@@ -5142,6 +5177,9 @@
                   "$ref": "#/components/schemas/FailureEvent"
                 },
                 {
+                  "$ref": "#/components/schemas/WarningEvent"
+                },
+                {
                   "$ref": "#/components/schemas/PolicyEvent"
                 },
                 {
@@ -5460,6 +5498,9 @@
             "$ref": "#/components/schemas/FailureEvent"
           },
           {
+            "$ref": "#/components/schemas/WarningEvent"
+          },
+          {
             "$ref": "#/components/schemas/PolicyEvent"
           },
           {
@@ -5717,6 +5758,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/FailureEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/WarningEvent"
                 },
                 {
                   "$ref": "#/components/schemas/PolicyEvent"
@@ -6769,6 +6813,11 @@
             "title": "Models",
             "type": "array"
           },
+          "near_limit": {
+            "description": "Runs that came near one of their limits.",
+            "title": "Near Limit",
+            "type": "integer"
+          },
           "output_tokens": {
             "title": "Output Tokens",
             "type": "integer"
@@ -6820,6 +6869,7 @@
           "with_fallback",
           "with_retry",
           "with_tools",
+          "near_limit",
           "blocked",
           "days",
           "models"
@@ -6995,6 +7045,44 @@
         ],
         "title": "VariableSource",
         "type": "string"
+      },
+      "WarningEvent": {
+        "description": "The run came near one of its limits. Said once for each limit.",
+        "properties": {
+          "at_ms": {
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "limit": {
+            "enum": [
+              "input_tokens",
+              "output_tokens",
+              "steps",
+              "tool_calls",
+              "time",
+              "cost"
+            ],
+            "title": "Limit",
+            "type": "string"
+          },
+          "type": {
+            "const": "warning",
+            "default": "warning",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "limit",
+          "detail"
+        ],
+        "title": "WarningEvent",
+        "type": "object"
       },
       "WithdrawIn": {
         "properties": {
@@ -7424,6 +7512,66 @@
           }
         },
         "summary": "Preview Context",
+        "tags": [
+          "harnesses"
+        ]
+      }
+    },
+    "/v1/harness-config/output": {
+      "post": {
+        "description": "Check an example against the output contract, as a run would. Nothing is stored.",
+        "operationId": "check_output_v1_harness_config_output_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Check Output",
         "tags": [
           "harnesses"
         ]

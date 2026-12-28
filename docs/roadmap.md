@@ -26,14 +26,13 @@ is tested, not when its screens exist.
   the fields view does not cover are kept and named.
 - **Guardrail settings** for each kind, checked on save. Nothing enforces them until Phase 3.
 - **Context preview** (`harness/domain/context.py`): what is kept, cut or dropped for test content.
+- **Checking an example response** against the output contract, with the code that checks a run.
 - **Token budget and cost of one full call**, both labelled as estimates.
 
 ## Phase 2, next
 
-1. **Checking an example response** against the output schema. A schema's `pattern` can stall the server, so this needs a time
-   limit that also covers the regular expression engine.
-2. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
-3. **Registry entries for OpenAI and Gemini**, with limits and prices checked against their
+1. **Reusable prompt fragments**, shared between a workspace's harnesses and versioned like them.
+2. **Registry entries for OpenAI and Gemini**, with limits and prices checked against their
    documentation. Until then their cost is not known.
 
 ## Phase 3, done so far
@@ -42,15 +41,14 @@ Models call HTTP tools, with input checks, approvals, protection of private netw
 API keys.
 Harnesses run on local Ollama models, on Claude, OpenAI, Gemini and Azure models with a stored key, and
 on any server that speaks OpenAI's Chat Completions. All get routing, streaming, retries, fallback, repair of invalid
-output, guardrails decided by code, by a model that judges or by the person running it, time, step and cost limits, cancellation and a history of runs without their content.
+output, guardrails decided by code, by a model that judges or by the person running it, time, step and cost limits, warnings near them, cancellation and a history of runs without their content.
 
 ## Phase 3, next
 
 1. **Prompt caching** for Claude, which makes long conversations and tool use cheaper.
-2. **Warnings** when a run nears a limit. "Warn at" is stored but does nothing yet.
-3. **A first run on each hosted provider's real API**, once someone has a key for it.
-4. **Escalation** of what a guardrail finds to someone other than the person running it.
-5. **A queue** for runs that must survive a restart. Needs a decision on which one.
+2. **A first run on each hosted provider's real API**, once someone has a key for it.
+3. **Escalation** of what a guardrail finds to someone other than the person running it.
+4. **A queue** for runs that must survive a restart. Needs a decision on which one.
 
 ## Phase 5, done so far
 

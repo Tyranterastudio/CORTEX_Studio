@@ -286,9 +286,11 @@ Every failure has the same body. `code` is stable; `message` is for people.
   and has not been measured here. Check it with your own test cases before relying on it.
 - **"Escalate" stops a harness from running.** Only the person who started a run can be asked, since
   there is no way yet to notify and show it to someone else.
-- **"Warn at" is stored but does nothing yet.**
 - **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
   The limit on concurrent runs is per process.
+- **A warning near a limit changes nothing about the run.** It is in the trace and the Playground, and
+  the usage page counts such runs. Nobody is told in another way.
+- **Checking a response gives up after about two seconds** for a schema whose definitions multiply.
 - **Schemas with `pattern` cannot be run**, because checking one could stall the server.
 - **The model registry is a hand-checked list, not a live lookup**, and covers Anthropic only. Other
   models are reported as unknown rather than guessed at. Update `CHECKED_ON` when you recheck it.

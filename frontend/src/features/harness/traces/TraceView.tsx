@@ -42,6 +42,7 @@ export function TraceView({ runId }: { runId: string }) {
         </span>
       </header>
       {run.error_message && <p className="form-error">{run.error_message}</p>}
+      {run.steps.map((step, index) => step.type === "warning" && <p key={index} className="warning">Near a limit: {step.detail}</p>)}
       <Waterfall spans={spans} total={run.duration_ms} />
       <div className="trace-parts">
         <section aria-label="Content">

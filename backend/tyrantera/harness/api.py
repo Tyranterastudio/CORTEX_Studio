@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Any
@@ -34,6 +35,7 @@ from tyrantera.harness.domain.validation import (
 )
 from tyrantera.harness.models import Harness, HarnessRevision
 from tyrantera.harness.releases import refuse_while_live
+from tyrantera.harness.runtime.output import check
 from tyrantera.harness.runtime.prepare import run_blockers
 from tyrantera.identity.access import Access, CurrentUser, Permission, require
 
@@ -208,6 +210,15 @@ class Comparison(BaseModel):
     changes: list[Change]
 
 
+class OutputCheckIn(BaseModel):
+    config: HarnessConfig
+    text: Annotated[str, Field(max_length=100_000)]
+
+
+class OutputCheckOut(BaseModel):
+    problems: list[str] = Field(description="Empty when a run would accept it.")
+
+
 @router.get("/harness-config/schema")
 async def config_schema() -> dict[str, Any]:
     """The JSON Schema of a harness configuration, for editors and external tooling."""
@@ -238,6 +249,20 @@ async def preview_config(body: PreviewIn, _: CurrentUser) -> PreviewOut:
 async def preview_context(body: ContextPreviewIn, _: CurrentUser) -> AssembledContext:
     """Show what test content would be kept, cut or dropped. Nothing is stored."""
     return assemble(body.config, body.contents)
+
+
+@router.post("/harness-config/output")
+async def check_output(body: OutputCheckIn, _: CurrentUser) -> OutputCheckOut:
+    """Check an example against the output contract, as a run would. Nothing is stored."""
+    config = body.config
+    schema = config.output.json_schema
+    if config.output.format != "json" or schema is None:
+        raise Invalid("This harness answers in free text, so there is nothing to check.")
+    found = [i for i in validate(config) if i.severity == Severity.error]
+    path = "output.json_schema"
+    if unusable := [i for i in [*found, *run_blockers(config)] if i.path.startswith(path)]:
+        raise Invalid(unusable[0].message, code="not_runnable", details=unusable)
+    return OutputCheckOut(problems=await asyncio.to_thread(check, body.text, schema))
 
 
 @router.get("/models")
