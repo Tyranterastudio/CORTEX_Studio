@@ -11,7 +11,7 @@ from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid, NotFound
 from tyrantera.harness import service
 from tyrantera.harness.credentials import require_tool_credential
-from tyrantera.harness.domain.config import GuardrailStage, JsonObject, load_config
+from tyrantera.harness.domain.config import GuardrailStage, JsonObject, Slug, load_config
 from tyrantera.harness.domain.validation import Severity, validate
 from tyrantera.harness.launch import STREAM_HEADERS, Input, launch, lines
 from tyrantera.harness.releases import ReleaseStage
@@ -36,10 +36,18 @@ class RunIn(Input):
         default=None, description="Run whatever revision is in this stage. Not with `revision`."
     )
 
+    model: Slug | None = Field(
+        default=None,
+        description="The id of one model of the revision, to use without routing or fallback. "
+        "For comparing models. Not with `stage`.",
+    )
+
     @model_validator(mode="after")
     def _one_choice(self) -> Self:
         if self.revision is not None and self.stage is not None:
             raise ValueError("name a revision or a stage, not both")
+        if self.model is not None and self.stage is not None:
+            raise ValueError("a stage runs the model its revision chooses, so name no model")
         return self
 
 
@@ -109,6 +117,7 @@ async def run_harness(
         body,
         revision=body.revision,
         stage=body.stage,
+        model=body.model,
         user_id=access.user.id,
     )
     return StreamingResponse(

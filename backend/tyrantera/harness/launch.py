@@ -43,10 +43,13 @@ async def launch(
     *,
     stage: ReleaseStage | None = None,
     revision: int | None = None,
+    model: str | None = None,
     user_id: uuid.UUID | None = None,
     access_key_id: uuid.UUID | None = None,
 ) -> AsyncGenerator[RunEvent]:
     """Start what is in the stage, or the revision, or else the latest one.
+
+    `model` is the id of the one model of it to use, instead of the one it would choose.
 
     Whoever calls has checked that the caller may. The run stops when the request is closed.
     """
@@ -57,15 +60,17 @@ async def launch(
         number = await revision_in(session, harness, stage)
     row = await service.get_revision(session, harness, number)
     config = load_config(row.config)
+    if model is not None and all(b.id != model for b in config.models.bindings):
+        raise Invalid(f"Revision {number} has no model called “{model}”.", code="model_unknown")
     errors = [i for i in validate(config) if i.severity == Severity.error]
-    if blocked := errors or run_blockers(config):
+    if blocked := errors or run_blockers(config, only=model):
         raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
 
-    await require_credentials(session, harness.workspace_id, config, settings)
+    await require_credentials(session, harness.workspace_id, config, settings, only=model)
 
     screened = await asyncio.to_thread(screen, config, given.values, given.history)
     prepared = prepare(config, screened.values, screened.history)
-    bindings, reason = candidates(config, screened.values)
+    bindings, reason = candidates(config, screened.values, only=model)
     # Model calls are slow, so the database connection goes back before the first one.
     await session.close()
     runner: Runner = request.app.state.runner

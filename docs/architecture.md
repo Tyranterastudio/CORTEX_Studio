@@ -74,6 +74,17 @@ line. The last event is always the result.
 No database connection is held while a model works. Closing the connection cancels the run and stops
 the model.
 
+## How a comparison works
+
+The Playground starts one ordinary run for each variant, so each has its own checks, limits and trace,
+and the server keeps no record that they belong together. Revisions differ in `revision`. Models differ
+in `model`, which names one model of the revision and takes the place of routing and fallback. A model
+that judges policies stays the same. The routing step says that a person picked the model. A stage and
+an access key cannot name one.
+
+Fastest and cheapest are marked among accepted answers, once all runs have ended and only if every
+number is known. Time is not marked if one of them waited for a person.
+
 ## How models are called
 
 Each provider has an adapter that translates to and from `runtime/provider.py`. None of them retries,
@@ -272,6 +283,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
 
 ## Known limits
 
+- **Runs that are compared go at the same time**, so models on one machine slow each other down, and one
+  answer from each says little about which is better. Closing the tab loses the comparison. Its traces stay.
 - **No hosted provider has answered a real run yet.** Claude, OpenAI, Azure and Gemini are tested against
   stand-ins that speak each API's format, since no paid key was available. Google's API accepted the shape
   of a full request before refusing its test key. The OpenAI adapters also ran against real llama.cpp and

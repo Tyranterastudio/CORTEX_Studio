@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, errorMessage, http, type Change } from "@/api/client";
-import { harnessKeys, releasesQuery, useHarnessMutation } from "@/api/queries";
+import { releasesQuery, revisionsQuery, useHarnessMutation } from "@/api/queries";
 import { ConfirmDialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { LineDiff } from "@/components/LineDiff";
@@ -19,17 +19,7 @@ export function RevisionsPage() {
   const [against, setAgainst] = useState<number | null>(null);
   const [restoring, setRestoring] = useState(false);
 
-  const history = useInfiniteQuery({
-    queryKey: harnessKeys.revisions(workspace.id, harness.id),
-    queryFn: ({ pageParam }) =>
-      call(
-        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/revisions", {
-          params: { path, query: pageParam ? { before: pageParam } : {} },
-        }),
-      ),
-    initialPageParam: 0,
-    getNextPageParam: (page) => page.next_before,
-  });
+  const history = useInfiniteQuery(revisionsQuery(workspace.id, harness.id));
   const releases = useQuery(releasesQuery(workspace.id, harness.id)).data;
   const after = selected ?? harness.head_revision;
   const before = against !== null && against !== after ? against : Math.max(1, after - 1);

@@ -6015,6 +6015,19 @@
             "title": "History",
             "type": "array"
           },
+          "model": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of one model of the revision, to use without routing or fallback. For comparing models. Not with `stage`.",
+            "title": "Model"
+          },
           "revision": {
             "anyOf": [
               {

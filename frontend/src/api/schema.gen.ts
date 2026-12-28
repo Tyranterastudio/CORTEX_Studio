@@ -3722,6 +3722,11 @@ export interface components {
              */
             history: components["schemas"]["tyrantera__harness__runtime__prepare__Turn"][];
             /**
+             * Model
+             * @description The id of one model of the revision, to use without routing or fallback. For comparing models. Not with `stage`.
+             */
+            model?: string | null;
+            /**
              * Revision
              * @description Null runs the latest.
              */

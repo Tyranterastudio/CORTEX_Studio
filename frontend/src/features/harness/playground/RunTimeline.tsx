@@ -38,7 +38,7 @@ const TOOL = {
 };
 
 /** What a step is called, and how it is marked. */
-function describe(step: Step): { title: ReactNode; kind: string } {
+export function describe(step: Step): { title: ReactNode; kind: string } {
   switch (step.type) {
     case "failure":
       return { title: "Not usable", kind: "failure" };
@@ -53,7 +53,7 @@ function describe(step: Step): { title: ReactNode; kind: string } {
   }
 }
 
-const THEN = {
+export const THEN = {
   retry: "Trying again.",
   repair: "Asking the model to correct it.",
   fallback: "Moving to the next model.",

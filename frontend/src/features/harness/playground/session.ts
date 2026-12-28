@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { Run, RunEvent, RunInput } from "@/api/client";
+import type { Comparison } from "./compare";
 
 export type Step = Run["steps"][number];
 
@@ -31,11 +32,25 @@ export interface Session {
   exchanges: Exchange[];
   message: string;
   inputs: Record<string, string>;
+  /** The latest one, kept until the next. */
+  comparison: Comparison | null;
+  /** It is on screen instead of the conversation. */
+  comparing: boolean;
 }
 
 export type SessionState = [Session, Dispatch<SetStateAction<Session>>];
 
-export const EMPTY_SESSION: Session = { exchanges: [], message: "", inputs: {} };
+export const EMPTY_SESSION: Session = { exchanges: [], message: "", inputs: {}, comparison: null, comparing: false };
+
+/** Why a run that had begun has no result. */
+export const lostBecause = {
+  stopped: "You stopped this run.",
+  broken: "The connection to the server broke, so the run was stopped.",
+  noResult: "The server ended the run without a result.",
+};
+
+/** The server notices a closed connection within a second, then records the run. */
+export const RECORDED_AFTER_STOP_MS = 1_500;
 
 export function newExchange(message: string, revision: number): Exchange {
   return {

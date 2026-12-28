@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleSlash, Play, Square } from "lucide-react";
+import { CircleSlash, Columns3, Play, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useOutletContext } from "react-router";
 import { ApiError, errorMessage, streamRun, type CaseContent, type Run } from "@/api/client";
@@ -11,9 +11,13 @@ import { ValueField, valueHint } from "../builder/PreviewDialog";
 import { CaseDialog } from "../evaluations/CaseDialog";
 import { moduleInfo } from "../lib/modules";
 import { parseTestValues } from "../lib/testValues";
+import { Answer, outcomeOf, Verdict } from "./Answer";
+import { CompareDialog } from "./CompareDialog";
+import { CompareView } from "./CompareView";
 import { duration, RunFacts, RunTimeline, statusLabel } from "./RunTimeline";
-import { PolicyApproval, ToolCall, ToolTest } from "./Tools";
-import { applyEvents, historyOf, newExchange, type Exchange, type SessionState } from "./session";
+import { ToolTest } from "./Tools";
+import { applyEvents, historyOf, lostBecause, newExchange, RECORDED_AFTER_STOP_MS, type Exchange, type SessionState } from "./session";
+import { useComparison } from "./useComparison";
 
 /** Runs the saved harness against a real model and shows each thing it did. */
 export function PlaygroundPage() {
@@ -26,6 +30,8 @@ export function PlaygroundPage() {
   const [saving, setSaving] = useState<CaseContent | null>(null);
   const active = useRef<AbortController | null>(null);
   const [starting, setStarting] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const compare = useComparison({ workspace_id: workspace.id, harness_id: harness.id }, setSession);
 
   // Leaving the page stops the model, which would otherwise keep the machine busy.
   useEffect(() => () => active.current?.abort(), []);
@@ -70,10 +76,10 @@ export function PlaygroundPage() {
           setSession((s) => ({ ...s, message: "", exchanges: [...s.exchanges, applyEvents(exchange, events)] }));
         },
       );
-      if (shown) update(exchange.id, (e) => (e.running ? { ...e, running: false, interrupted: "The server ended the run without a result." } : e));
+      if (shown) update(exchange.id, (e) => (e.running ? { ...e, running: false, interrupted: lostBecause.noResult } : e));
     } catch (failure) {
       if (shown) {
-        const interrupted = abort.signal.aborted ? "You stopped this run." : "The connection to the server broke, so the run was stopped.";
+        const interrupted = abort.signal.aborted ? lostBecause.stopped : lostBecause.broken;
         update(exchange.id, (e) => ({ ...e, running: false, interrupted }));
       } else if (!abort.signal.aborted) {
         setError({ message: errorMessage(failure), fields: fieldProblems(failure) });
@@ -81,8 +87,7 @@ export function PlaygroundPage() {
     } finally {
       active.current = null;
       setStarting(false);
-      // The server notices a closed connection within a second, then records the run.
-      if (abort.signal.aborted) await new Promise((resolve) => setTimeout(resolve, 1_500));
+      if (abort.signal.aborted) await new Promise((resolve) => setTimeout(resolve, RECORDED_AFTER_STOP_MS));
       void client.invalidateQueries({ queryKey: harnessKeys.runs(workspace.id, harness.id) });
     }
   };
@@ -92,6 +97,19 @@ export function PlaygroundPage() {
   const variables = instructions.variables.filter((v) => !v.sensitive);
   const latest = exchanges.at(-1);
   const current = exchanges.find((e) => e.id === selected) ?? latest;
+
+  if (session.comparison && session.comparing) {
+    const { comparison } = session;
+    return (
+      <CompareView
+        key={comparison.id}
+        comparison={comparison}
+        onStop={compare.stop}
+        onRetry={(variant) => compare.retry(comparison, variant)}
+        onClose={() => setSession((s) => ({ ...s, comparing: false }))}
+      />
+    );
+  }
 
   return (
     <div className="playground">
@@ -154,6 +172,11 @@ export function PlaygroundPage() {
             />
           ))}
         </div>
+        {session.comparison && (
+          <p className="compare-last">
+            <button type="button" className="link" onClick={() => setSession((s) => ({ ...s, comparing: true }))}>Show the last comparison</button>
+          </p>
+        )}
         <p className="visually-hidden" role="status">{running ? "Running" : latest && `The run ended. ${outcomeOf(latest, harness.config.output.format === "json")}`}</p>
         <Composer
           message={message}
@@ -169,8 +192,11 @@ export function PlaygroundPage() {
           }
           error={error?.message ?? (Object.keys(problems).length ? "Fix the values marked as errors first." : undefined)}
           onRun={() => void run()}
+          onCompare={() => {
+            if (!Object.keys(problems).length) setChoosing(true);
+          }}
           onStop={() => active.current?.abort()}
-          onClear={exchanges.length && !running ? () => setSession((s) => ({ ...s, exchanges: [] })) : undefined}
+          onClear={exchanges.length && !running ? () => setSession((s) => ({ ...s, exchanges: [], comparison: null })) : undefined}
         />
       </main>
 
@@ -187,6 +213,16 @@ export function PlaygroundPage() {
           </section>
         )}
       </aside>
+      {choosing && (
+        <CompareDialog
+          earlier={historyOf(exchanges).length}
+          onClose={() => setChoosing(false)}
+          onStart={(kind, subjects) => {
+            setChoosing(false);
+            compare.start({ kind, message, values: values as CaseContent["values"], history: historyOf(exchanges) }, subjects);
+          }}
+        />
+      )}
       {saving && <CaseDialog title="New test case" start={saving} onClose={() => setSaving(null)} />}
     </div>
   );
@@ -226,6 +262,7 @@ interface ComposerProps {
   note: string | undefined;
   error: string | undefined;
   onRun: () => void;
+  onCompare: () => void;
   onStop: () => void;
   onClear: (() => void) | undefined;
 }
@@ -260,7 +297,10 @@ function Composer(props: ComposerProps) {
         {props.running ? (
           <button type="button" className="button" onClick={props.onStop}><Square size={14} aria-hidden /> Stop</button>
         ) : (
-          <button type="submit" className="button primary" disabled={props.disabled || !props.message.trim()}><Play size={14} aria-hidden /> Run</button>
+          <>
+            <button type="button" className="button" disabled={props.disabled || !props.message.trim()} onClick={props.onCompare}><Columns3 size={15} aria-hidden /> Compare</button>
+            <button type="submit" className="button primary" disabled={props.disabled || !props.message.trim()}><Play size={14} aria-hidden /> Run</button>
+          </>
         )}
       </div>
     </form>
@@ -269,40 +309,13 @@ function Composer(props: ComposerProps) {
 
 function ExchangeView({ exchange, json, selected, onSelect, onSave }: { exchange: Exchange; json: boolean; selected: boolean; onSelect: () => void; onSave: (() => void) | undefined }) {
   const { result, running } = exchange;
-  const accepted = result?.output ?? null;
-  const last = exchange.steps.at(-1);
-  const waiting = last?.type === "stage" && last.state === "waiting_for_approval";
-  const text = accepted ?? exchange.provisional;
-  const warnings = result?.run.steps.filter((s) => s.type === "warning" || (s.type === "policy" && s.decision === "warned")) ?? [];
-  const problem = exchange.interrupted ?? result?.run.error_message;
   return (
     <article className={`exchange${selected ? " selected" : ""}`}>
       <p className="said">{exchange.message}</p>
       <div className="answer">
-        {exchange.thinking && (
-          <details className="thinking" open={running && !text}>
-            <summary>Thinking</summary>
-            <p>{exchange.thinking}</p>
-          </details>
-        )}
-        {exchange.calls.map((call) => (
-          <ToolCall key={call.call_id} call={call} runId={exchange.runId} running={running} />
-        ))}
-        {exchange.question && running && <PolicyApproval key={exchange.question.approval_id} question={exchange.question} runId={exchange.runId} />}
-        {text && (json ? <pre tabIndex={0} aria-label="Response">{pretty(text)}</pre> : <p className="answer-text">{text}</p>)}
-        {warnings.map((s, index) => (
-          <p key={index} className="warning">{s.type === "policy" ? <>Warning from <code>{s.policy}</code>:</> : "Near a limit:"} {s.detail}</p>
-        ))}
-        {problem && (
-          <div className="refusal">
-            <p className="error">{problem}</p>
-            {result?.failure_message && <p>Your user would see: “{result.failure_message}”</p>}
-          </div>
-        )}
+        <Answer exchange={exchange} json={json} />
         <div className="answer-foot">
-          <span className={`verdict${accepted !== null ? " ok" : problem ? " bad" : ""}`}>
-            {running ? (waiting ? (exchange.question?.escalated ? "Waiting for a reviewer" : "Waiting for you") : text ? "Not accepted yet" : exchange.calls.some((c) => c.result === null) ? "Using a tool" : "Waiting for the model") : outcomeOf(exchange, json)}
-          </span>
+          <Verdict exchange={exchange} json={json} />
           {result && <span>{duration(result.run.duration_ms)}</span>}
           {result?.run.cut_off && <span className="warning">Cut off at the output limit</span>}
           <button type="button" className="link" aria-pressed={selected} onClick={onSelect}>Show steps</button>
@@ -311,19 +324,6 @@ function ExchangeView({ exchange, json, selected, onSelect, onSave }: { exchange
       </div>
     </article>
   );
-}
-
-function outcomeOf({ result, provisional }: Exchange, json: boolean): string {
-  if (result?.output != null) return json ? "Accepted, matches the schema" : "Accepted";
-  return provisional ? "Not accepted" : "No response";
-}
-
-function pretty(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
 }
 
 function RecentRuns() {

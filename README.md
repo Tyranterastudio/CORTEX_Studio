@@ -90,6 +90,17 @@ For the OpenAI (GPT-5.5 and newer) and Gemini models in the registry, the Builde
 prices, runs show an estimated cost, and a cost limit works. For any other model, for Azure and for your
 own server there is no price, so a cost limit cannot stop them.
 
+## Compare models or revisions
+
+In the **Playground**, write a message and choose **Compare** instead of **Run**. It goes once to each of
+two to four models of the harness, or saved revisions, with the same values and earlier messages. The
+answers appear side by side with their time, tokens, estimated cost, errors and a link to each trace.
+
+A model you compare answers alone, without routing or fallback. Every run makes its own tool calls, so
+a tool that changes data can do so once for each. The runs start together and count towards the
+workspace's limit of runs at a time (4, `TYR_MAX_CONCURRENT_RUNS`). One that does not fit says so and
+can be tried again.
+
 ## Share prompt text between harnesses
 
 Under **Fragments**, write text that several harnesses need, such as a refund policy. In a harness, add
