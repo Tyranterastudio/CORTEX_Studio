@@ -140,7 +140,7 @@ def test_a_schema_is_checked_once(monkeypatch: pytest.MonkeyPatch):
 
 async def test_the_frontend_is_sent_compressed(settings: Settings, tmp_path: Path):
     (tmp_path / "assets").mkdir()
-    (tmp_path / "assets" / "index.js").write_text("const a = 1;\n" * 1_000)
+    (tmp_path / "assets" / "index.js").write_bytes(b"const a = 1;\n" * 1_000)
     app = create_app(settings.model_copy(update={"static_dir": tmp_path}))
     async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as http:
         sent = await http.get("/assets/index.js")

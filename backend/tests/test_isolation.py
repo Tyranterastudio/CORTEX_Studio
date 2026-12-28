@@ -134,7 +134,7 @@ def said(response: Response) -> tuple[int, str]:
     return response.status_code, response.json()["error"]["message"]
 
 
-def test_every_write_is_in_the_table(app: FastAPI):
+async def test_every_write_is_in_the_table(app: FastAPI):
     assert {(m, p) for m, p in in_workspace(app) if m != "GET"} == set(WRITES)
 
 

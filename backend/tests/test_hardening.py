@@ -20,6 +20,7 @@ from tests.test_tools import ToolServer, asks, server, tool, with_tools
 from tyrantera.app import create_app
 from tyrantera.core.config import Settings
 from tyrantera.core.logging import JsonFormatter
+from tyrantera.harness.domain import validation
 from tyrantera.harness.domain.config import HarnessConfig, HttpHandler
 from tyrantera.harness.domain.validation import validate
 from tyrantera.harness.models import HarnessRun
@@ -122,9 +123,9 @@ def test_no_schema_escapes_the_time_limit(value: object, schema: dict):
     assert time.monotonic() - started < 10
 
 
-async def test_a_deeply_nested_schema_is_reported_and_locks_nobody_out(sign_up: SignUp):
+async def test_a_deeply_nested_schema_locks_nobody_out(sign_up: SignUp):
     ada = await sign_up()
-    codes: set[str] = set()
+    saved = []
     for depth in (100, 150, 200, 240, 245, 250, 255, 5_000):
         # As text, because the client could not write it either.
         schema = '{"not":' * depth + "{}" + "}" * depth
@@ -137,8 +138,19 @@ async def test_a_deeply_nested_schema_is_reported_and_locks_nobody_out(sign_up: 
             assert (await ada.http.get(f"{ada.ws}/harnesses")).status_code == 200
             opened = await ada.http.get(f"{ada.ws}/harnesses/{response.json()['id']}")
             assert opened.status_code == 200
-            codes |= {i["code"] for i in opened.json()["report"]["issues"]}
-    assert "schema_too_deep" in codes
+            saved.append(depth)
+    assert 100 in saved and 5_000 not in saved
+
+
+def test_a_schema_too_deep_to_check_is_reported(monkeypatch: pytest.MonkeyPatch):
+    # How deep that is depends on the platform, so the check is made to run out here.
+    def runs_out(_: object) -> None:
+        raise RecursionError
+
+    monkeypatch.setattr(validation, "schema_error", runs_out)
+    output = {"format": "json", "json_schema": {"title": "Only in this test, too deep"}}
+    issues = validate(HarnessConfig.model_validate({"output": output}))
+    assert "schema_too_deep" in [i.code for i in issues]
 
 
 async def test_a_deeply_nested_expectation_is_refused(sign_up: SignUp):
