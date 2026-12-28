@@ -193,7 +193,8 @@ async def test_a_run_that_crashes_keeps_its_duration(
     app.state.runner.providers = {"ollama": Broken()}
     _, result = await run(await sign_up(), config())
     assert result["run"]["error_code"] == "internal_error"
-    assert result["run"]["duration_ms"] >= 50
+    # Clocks tick in steps of 16 ms on Windows, so this can come out a little short.
+    assert result["run"]["duration_ms"] >= 25
 
 
 # The database

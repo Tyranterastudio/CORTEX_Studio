@@ -126,7 +126,7 @@ def test_no_schema_escapes_the_time_limit(value: object, schema: dict):
 async def test_a_deeply_nested_schema_locks_nobody_out(sign_up: SignUp):
     ada = await sign_up()
     saved = []
-    for depth in (100, 150, 200, 240, 245, 250, 255, 5_000):
+    for depth in (70, 79, 80, 90, 100, 110, 200, 245, 255, 5_000):
         # As text, because the client could not write it either.
         schema = '{"not":' * depth + "{}" + "}" * depth
         body = f'{{"name":"Deep","config":{{"output":{{"format":"json","json_schema":{schema}}}}}}}'
@@ -139,7 +139,8 @@ async def test_a_deeply_nested_schema_locks_nobody_out(sign_up: SignUp):
             opened = await ada.http.get(f"{ada.ws}/harnesses/{response.json()['id']}")
             assert opened.status_code == 200
             saved.append(depth)
-    assert 100 in saved and 5_000 not in saved
+    # The same on every platform.
+    assert saved == [70, 79]
 
 
 def test_a_schema_too_deep_to_check_is_reported(monkeypatch: pytest.MonkeyPatch):

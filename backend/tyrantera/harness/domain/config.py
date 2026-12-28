@@ -37,8 +37,9 @@ Effort = Literal["low", "medium", "high", "xhigh", "max"]
 StopSequence = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
-# What nests deeper can be stored and then not be sent back. Nobody writes this by hand.
-_MAX_DEPTH = 200
+# Pydantic reads 255 levels on Linux and 99 on Windows. Staying under both means that what one
+# server saved, every other can open. Nobody writes this by hand.
+_MAX_DEPTH = 80
 
 
 def _usable[T](value: T) -> T:
