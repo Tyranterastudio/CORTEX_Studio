@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { call, errorMessage, http, type CaseContent } from "@/api/client";
-import { harnessKeys } from "@/api/queries";
+import { caseSetsQuery, harnessKeys } from "@/api/queries";
 import { Dialog } from "@/components/Dialog";
 import { useToast } from "@/components/Toast";
 import { useWorkspace } from "@/features/shell/workspace";
@@ -10,10 +10,10 @@ import { useDraft } from "../builder/draft";
 import { ValueField, valueHint } from "../builder/PreviewDialog";
 import { plural } from "../lib/modules";
 import { parseTestValues } from "../lib/testValues";
-import { CHECKS, checkOf, draftOf, type Check, type CheckDraft, type CheckKind } from "./cases";
+import { CHECKS, checkOf, draftOf, tagsOf, type Check, type CheckDraft, type CheckKind } from "./cases";
 
-/** Adds a test case, or changes the one with `caseId`. */
-export function CaseDialog({ title, start, caseId, onClose }: { title: string; start: CaseContent; caseId?: string; onClose: () => void }) {
+/** Adds a test case to `setId`, or changes the one with `caseId`. Without either, it asks for the set. */
+export function CaseDialog({ title, start, setId, caseId, onClose }: { title: string; start: CaseContent; setId?: string | null; caseId?: string; onClose: () => void }) {
   const id = useId();
   const { workspace } = useWorkspace();
   const { harness } = useDraft();
@@ -27,6 +27,10 @@ export function CaseDialog({ title, start, caseId, onClose }: { title: string; s
   const [history, setHistory] = useState(start.history ?? []);
   const [blocked, setBlocked] = useState(start.expect === "blocked");
   const [drafts, setDrafts] = useState<CheckDraft[]>(() => (start.checks ?? []).map(draftOf));
+  const [tags, setTags] = useState((start.tags ?? []).join(", "));
+  const asksSet = setId === undefined && !caseId;
+  const sets = useQuery({ ...caseSetsQuery(workspace.id, harness.id), enabled: asksSet });
+  const [chosenSet, setChosenSet] = useState<string | null>(setId ?? null);
   const [tried, setTried] = useState(false);
 
   const save = useMutation({
@@ -35,7 +39,7 @@ export function CaseDialog({ title, start, caseId, onClose }: { title: string; s
       if (caseId) {
         await call(http.PUT("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/cases/{case_id}", { params: { path: { ...path, case_id: caseId } }, body }));
       } else {
-        await call(http.POST("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/cases", { params: { path }, body: { cases: [body] } }));
+        await call(http.POST("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/cases", { params: { path }, body: { set_id: chosenSet, cases: [body] } }));
       }
     },
     onSuccess: () => {
@@ -57,7 +61,7 @@ export function CaseDialog({ title, start, caseId, onClose }: { title: string; s
     event.preventDefault();
     setTried(true);
     if (!complete) return;
-    save.mutate({ name, values: values as CaseContent["values"], history, expect: blocked ? "blocked" : "answer", checks: checks as Check[] });
+    save.mutate({ name, values: values as CaseContent["values"], history, expect: blocked ? "blocked" : "answer", checks: checks as Check[], tags: tagsOf(tags) });
   };
 
   return (
@@ -73,6 +77,18 @@ export function CaseDialog({ title, start, caseId, onClose }: { title: string; s
               <label htmlFor={`${id}-message`}>User message</label>
               <textarea id={`${id}-message`} rows={4} value={inputs.user_message ?? ""} aria-invalid={(tried && !inputs.user_message?.trim()) || undefined} onChange={(e) => setInput("user_message", e.target.value)} />
             </div>
+            <div className="field">
+              <label htmlFor={`${id}-tags`}>Tags</label>
+              <input id={`${id}-tags`} type="text" placeholder="smoke, refunds" value={tags} onChange={(e) => setTags(e.target.value)} />
+            </div>
+            {asksSet && (sets.data?.length ?? 0) > 1 && (
+              <div className="field">
+                <label htmlFor={`${id}-set`}>Test set</label>
+                <select id={`${id}-set`} value={chosenSet ?? sets.data?.[0]?.id} onChange={(e) => setChosenSet(e.target.value)}>
+                  {sets.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+            )}
             {history.length > 0 && (
               <p className="case-history">
                 Follows {plural(history.length, "earlier message")}.{" "}

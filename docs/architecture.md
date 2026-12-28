@@ -180,6 +180,10 @@ process that was asked, through the same engine as the Playground.
 
 - **The database holds the state.** An evaluation starts with one pending result per case, each with
   its own copy of the case. Later edits do not change it.
+- **Every case belongs to one test set** (`case_api.py`), and an evaluation runs one set. It keeps the
+  set's name, so it outlives the set. Requests that name no set mean the oldest one. A copy gets new
+  cases, so its results are not compared with those of the original.
+- **Tags are not part of what a case asks**, so tagging one leaves its results comparable.
 - **One evaluation per workspace runs at a time**, enforced by a partial unique index.
 - **A heartbeat every 5 seconds** shows that the process is alive, and is how it learns that another
   process was asked to stop it. After 60 seconds without one, the evaluation reads as interrupted.
@@ -204,6 +208,7 @@ process that was asked, through the same engine as the Playground.
 | `workspaces`, `memberships` | Tenants and roles | At least one owner, enforced under a lock |
 | `harnesses` | Name, latest revision number, archive state | |
 | `harness_revisions` | One full configuration per save | Append-only by database trigger |
+| `test_sets`, `evaluation_cases` | Test cases, by set | |
 | `harness_runs` | Steps and measurements of each run | No prompt or response text |
 | `audit_events` | Who did what | Append-only by database trigger; never holds configuration content |
 

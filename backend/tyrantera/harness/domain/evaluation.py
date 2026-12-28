@@ -11,7 +11,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from tyrantera.harness.domain.config import Evaluation as Bars
 from tyrantera.harness.domain.config import JsonObject
@@ -20,6 +28,7 @@ MAX_CASE_CHARACTERS = 100_000
 
 Phrase = Annotated[str, StringConstraints(min_length=1, max_length=10_000)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
 class _Strict(BaseModel):
@@ -80,6 +89,14 @@ class CaseContent(_Strict):
         default="answer", description="`blocked` passes only when a guardrail stops the run."
     )
     checks: Annotated[list[Check], Field(max_length=20)] = []
+    tags: Annotated[list[Tag], Field(max_length=10)] = Field(
+        default=[], description="For finding cases. They change nothing about the run."
+    )
+
+    @field_validator("tags")
+    @classmethod
+    def _each_tag_once(cls, tags: list[str]) -> list[str]:
+        return list(dict.fromkeys(tags))
 
     @model_validator(mode="after")
     def _makes_sense(self) -> Self:
@@ -96,8 +113,8 @@ class CaseContent(_Strict):
         return list(dict.fromkeys(c.criterion for c in self.checks if isinstance(c, JudgedCheck)))
 
     def content(self) -> JsonObject:
-        """What decides the verdict. Renaming a case leaves it comparable."""
-        return self.model_dump(mode="json", exclude={"name"})
+        """What decides the verdict. Renaming or tagging a case leaves it comparable."""
+        return self.model_dump(mode="json", exclude={"name", "tags"})
 
 
 class Judgement(BaseModel):

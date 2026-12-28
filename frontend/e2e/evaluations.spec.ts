@@ -68,10 +68,10 @@ test("save a run from the Playground as a test case, export it and import it aga
   await page.getByRole("button", { name: "Export" }).click();
   const file = await (await downloading).path();
   const line = await readFile(file, "utf8");
-  await page.getByLabel("JSONL file").setInputFiles(file);
+  await page.getByLabel("JSONL or CSV file").setInputFiles(file);
   await expect(page.getByRole("button", { name: "Edit Second" })).toHaveCount(2);
   const bad = Buffer.from(`${line}{"name": ""}\n`);
-  await page.getByLabel("JSONL file").setInputFiles({ name: "bad.jsonl", mimeType: "application/jsonl", buffer: bad });
+  await page.getByLabel("JSONL or CSV file").setInputFiles({ name: "bad.jsonl", mimeType: "application/jsonl", buffer: bad });
   await expect(page.getByRole("alert")).toContainText("Nothing was imported. Case 2, name");
 
   await page.getByRole("button", { name: "Remove Second" }).first().click();
@@ -130,4 +130,53 @@ test("a model scores the answer against a statement", async ({ page }) => {
   await expect(report(page)).toContainText("A model’s opinion, not a measurement. Asking took 49 tokens, on top of the case.");
   await expectAccessible(page);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/report.png`, fullPage: true });
+});
+
+test("import a CSV file, copy the set, and evaluate only one of them", async ({ page }) => {
+  await localHarness(page);
+  await saveRevision(page, 2);
+  await tab(page, "Evaluations");
+  const upload = (text: string) => page.getByLabel("JSONL or CSV file").setInputFiles({ name: "cases.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+  await upload("user_message,colour\nTea please,red\n");
+  await expect(page.getByRole("alert")).toContainText("Nothing was imported. “colour” is not a variable of this harness");
+  await upload('user_message,name,tags,contains\n"Tea, please",Tea,smoke;drinks,tea\nCake,Cake,smoke,pie\nHello,,,\n');
+  await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(3);
+  await page.getByLabel("Tag", { exact: true }).selectOption("drinks");
+  await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(1);
+  await expectAccessible(page);
+
+  await page.getByRole("button", { name: "Copy test set" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Main");
+  await page.getByRole("dialog").getByRole("button", { name: "Copy test set" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("already a test set called “Main”");
+  await page.getByRole("dialog").getByLabel("Name").fill("Drinks");
+  await expectAccessible(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Copy test set" }).click();
+  await expect(page.getByRole("heading", { name: "Drinks" })).toBeVisible();
+  for (const name of ["Cake", "Hello"]) {
+    await page.getByRole("button", { name: `Remove ${name}` }).click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByRole("button", { name: `Edit ${name}` })).toHaveCount(0);
+  }
+  await expect(page.getByText("Runs Drinks, 1 case.")).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sets.png`, fullPage: true });
+  await page.getByRole("button", { name: "Evaluate revision 2" }).click();
+  await expect(report(page)).toContainText("1 of 1 passed");
+
+  await page.getByRole("link", { name: "Main 3 cases" }).click();
+  await page.getByRole("button", { name: "Evaluate revision 2" }).click();
+  await expect(report(page)).toContainText("2 of 3 passed");
+  // The other set shares no cases with this one, so it is not offered to compare with.
+  await expect(report(page).getByText("compared with")).toHaveCount(0);
+  await report(page).getByLabel("Tag", { exact: true }).selectOption("smoke");
+  await expect(report(page)).toContainText("1 of 2 cases shown passed.");
+  await expectAccessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/setreport.png`, fullPage: true });
+
+  await page.getByRole("link", { name: "Drinks 1 case" }).click();
+  await page.getByRole("button", { name: "Remove test set" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Main" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Drinks/ })).toHaveCount(0);
 });

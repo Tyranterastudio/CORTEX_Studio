@@ -482,7 +482,7 @@ export interface paths {
         put?: never;
         /**
          * Start Evaluation
-         * @description Run a saved revision against every test case, in the background.
+         * @description Run a saved revision against every case of a test set, in the background.
          *
          *     Tools that need no approval are really called. Calls that need one are declined.
          */
@@ -623,6 +623,51 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/test-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Test Sets
+         * @description Oldest first.
+         */
+        get: operations["list_test_sets_v1_workspaces__workspace_id__harnesses__harness_id__test_sets_get"];
+        put?: never;
+        /** Add Test Set */
+        post: operations["add_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/test-sets/{set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Test Set
+         * @description Remove a set and its cases. Evaluations that used them keep their copies.
+         */
+        delete: operations["delete_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets__set_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename Test Set
+         * @description Earlier evaluations keep the name the set had.
+         */
+        patch: operations["rename_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets__set_id__patch"];
         trace?: never;
     };
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/tools/{name}/test": {
@@ -1060,6 +1105,12 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Tags
+             * @description For finding cases. They change nothing about the run.
+             * @default []
+             */
+            tags: string[];
+            /**
              * Values
              * @description Variables, and `user_message`.
              * @default {}
@@ -1100,6 +1151,17 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Set Id
+             * Format: uuid
+             */
+            set_id: string;
+            /**
+             * Tags
+             * @description For finding cases. They change nothing about the run.
+             * @default []
+             */
+            tags: string[];
+            /**
              * Values
              * @description Variables, and `user_message`.
              * @default {}
@@ -1108,10 +1170,47 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
         };
+        /** CaseSetChange */
+        CaseSetChange: {
+            /** Name */
+            name: string;
+        };
+        /** CaseSetIn */
+        CaseSetIn: {
+            /**
+             * Copy Of
+             * @description Start with a copy of the cases in this set.
+             */
+            copy_of?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** CaseSetOut */
+        CaseSetOut: {
+            /** Cases */
+            cases: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** CasesIn */
         CasesIn: {
             /** Cases */
             cases: components["schemas"]["CaseContent"][];
+            /**
+             * Set Id
+             * @description Null adds to the oldest set. If there is none yet, “Main” is created.
+             */
+            set_id?: string | null;
         };
         /** Change */
         Change: {
@@ -1419,6 +1518,11 @@ export interface components {
              * @description Null evaluates the latest.
              */
             revision?: number | null;
+            /**
+             * Set Id
+             * @description Null runs the oldest test set.
+             */
+            set_id?: string | null;
         };
         /** EvaluationOut */
         EvaluationOut: {
@@ -1441,6 +1545,16 @@ export interface components {
             results: components["schemas"]["ResultOut"][];
             /** Revision */
             revision: number;
+            /**
+             * Set Id
+             * Format: uuid
+             */
+            set_id: string;
+            /**
+             * Set Name
+             * @description As it was called when the evaluation started.
+             */
+            set_name: string;
             /**
              * Started At
              * Format: date-time
@@ -1469,6 +1583,16 @@ export interface components {
             passed: number;
             /** Revision */
             revision: number;
+            /**
+             * Set Id
+             * Format: uuid
+             */
+            set_id: string;
+            /**
+             * Set Name
+             * @description As it was called when the evaluation started.
+             */
+            set_name: string;
             /**
              * Started At
              * Format: date-time
@@ -4342,7 +4466,10 @@ export interface operations {
     };
     list_cases_v1_workspaces__workspace_id__harnesses__harness_id__cases_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Null lists the oldest set. */
+                set_id?: string | null;
+            };
             header?: never;
             path: {
                 harness_id: string;
@@ -4915,6 +5042,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TraceOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_test_sets_v1_workspaces__workspace_id__harnesses__harness_id__test_sets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseSetOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseSetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseSetOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets__set_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                set_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rename_test_set_v1_workspaces__workspace_id__harnesses__harness_id__test_sets__set_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                set_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseSetChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseSetOut"];
                 };
             };
             /** @description The request was refused */

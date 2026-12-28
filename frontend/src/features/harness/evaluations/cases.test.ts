@@ -25,7 +25,7 @@ describe("checks", () => {
 
 describe("JSONL", () => {
   it("reads back what it writes, without the server's own fields", () => {
-    const content = { name: "A", values: { user_message: "Hi\nthere" }, history: [], expect: "answer" as const, checks: [] };
+    const content = { name: "A", values: { user_message: "Hi\nthere" }, history: [], expect: "answer" as const, checks: [], tags: ["smoke"] };
     const stored = { ...content, id: "1", created_at: "now" };
     expect(fromJsonl(toJsonl([stored, stored]))).toEqual([content, content]);
   });

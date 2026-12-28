@@ -370,6 +370,8 @@ async def test_one_left_by_a_dead_server_reads_as_interrupted_and_blocks_nobody(
         workspace_id=uuid.UUID(ada.workspace_id),
         harness_id=uuid.UUID(harness["id"]),
         revision=1,
+        set_id=uuid.uuid4(),
+        set_name="Main",
         user_id=uuid.UUID(ada.me["id"]),
         status="running",
         started_at=long_ago,

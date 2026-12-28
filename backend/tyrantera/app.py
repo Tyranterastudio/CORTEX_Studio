@@ -17,6 +17,7 @@ from tyrantera.core.errors import ErrorResponse, NotFound, install_error_handler
 from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
 from tyrantera.harness.api import router as harness_router
+from tyrantera.harness.case_api import router as case_router
 from tyrantera.harness.credential_api import router as credential_router
 from tyrantera.harness.credentials import model_urls
 from tyrantera.harness.domain.config import Provider
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         harness_router,
         run_router,
         trace_router,
+        case_router,
         evaluation_router,
         credential_router,
         audit_router,
