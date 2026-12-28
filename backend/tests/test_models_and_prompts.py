@@ -28,7 +28,7 @@ def config(model: str = "claude-opus-5-6", provider: str = "anthropic", **module
     parameters = modules.pop("parameters", {})
     binding = {"id": "main", "provider": provider, "model": model, "parameters": parameters}
     return HarnessConfig.model_validate(
-        {"instructions": {"system": "Help."}, "models": {"bindings": [binding]}, **modules}
+        {"instructions": {"system": "Help."}, "models": {"bindings": [binding]}} | modules
     )
 
 
@@ -100,6 +100,21 @@ def cost(provider: str, model: str, used: tuple[int, int], **more) -> float | No
 )
 def test_cached_input_is_priced_apart(used, more, expected):
     assert cost("openai", "gpt-6.2-sol", used, **more) == pytest.approx(expected)
+
+
+def test_claude_input_is_only_taken_as_kept_when_the_harness_asks_for_it():
+    plain = config().models.bindings[0]
+    caching = plain.model_copy(update={"prompt_cache": True})
+    most = [call_cost(b, 10_000, 0, on=TODAY) for b in (plain, caching)]
+    assert most == pytest.approx([0.04, 0.05])
+    # Too short for this model to keep.
+    assert call_cost(caching, 500, 0, on=TODAY) == pytest.approx(0.002)
+
+
+def test_asking_another_provider_to_cache_is_reported():
+    asked = {"id": "main", "provider": "openai", "model": "gpt-6.2-sol", "prompt_cache": True}
+    c = config(models={"bindings": [asked]})
+    assert codes(c) == {("models.bindings[0].prompt_cache", "setting_unused")}
 
 
 @pytest.mark.parametrize(

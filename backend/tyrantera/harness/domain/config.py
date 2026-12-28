@@ -252,6 +252,11 @@ class ModelBinding(Strict):
             "`openai_compatible` and `self_hosted`, which have no address of their own.",
         )
     )
+    prompt_cache: bool = Field(
+        default=False,
+        description="Ask Claude to keep the start of the prompt for five minutes. Reading it back "
+        "is cheaper than sending it again, and keeping it costs more. Only for `anthropic`.",
+    )
 
 
 class RoutingRule(Condition):

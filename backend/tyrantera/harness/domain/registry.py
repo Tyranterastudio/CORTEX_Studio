@@ -111,6 +111,9 @@ class ModelSpec(BaseModel):
         description="Ordered by `from_date`, then `above_input_tokens`. A date replaces all before."
     )
     characters_per_token: float
+    cache_on_request: bool = Field(
+        default=False, description="Whether input is only cached when a harness asks for it."
+    )
 
     def price_for(self, input_tokens: int, on: date) -> Price:
         in_force = [p for p in self.prices if p.from_date is None or p.from_date <= on]
@@ -152,7 +155,7 @@ API_LIMITS: dict[Provider, ApiLimits] = {
 def _claude(
     id: str,
     name: str,
-    price: tuple[float, float],
+    price: tuple[float, float, float],
     *,
     default_effort: Effort | None = "high",
     efforts: tuple[Effort, ...] = _ALL_EFFORTS,
@@ -164,12 +167,27 @@ def _claude(
     lifecycle: Lifecycle = Lifecycle.active,
     retires_on: date | None = None,
     limited_access: bool = False,
-    long_prompt: Price | None = None,
+    long_prompt: tuple[int, float, float, float] | None = None,
+    cache_minimum: int = 512,
 ) -> ModelSpec:
+    """`price` is for input, cached input and output. `long_prompt` has the input size that
+    another set of them starts at."""
     # The Messages API has no seed or penalties, and its current version (2026-10-21) refuses
     # temperature and top_p on every model.
     parameters: tuple[ParameterName, ...] = ("max_output_tokens", "stop")
-    base = Price(input=price[0], output=price[1])
+    steps = [(0, *price), *([long_prompt] if long_prompt else [])]
+    prices = tuple(
+        Price(
+            above_input_tokens=above,
+            input=plain,
+            cached_input=cached,
+            output=output,
+            # For the five minutes that a harness asks for.
+            cache_write=plain * 1.25,
+            cache_write_minimum=cache_minimum,
+        )
+        for above, plain, cached, output in steps
+    )
     return ModelSpec(
         provider=Provider.anthropic,
         id=id,
@@ -184,7 +202,8 @@ def _claude(
         efforts=efforts,
         default_effort=default_effort if efforts else None,
         adaptive_thinking=adaptive_thinking,
-        prices=(base, long_prompt) if long_prompt else (base,),
+        prices=prices,
+        cache_on_request=True,
         characters_per_token=characters_per_token,
     )
 
@@ -273,45 +292,48 @@ _UP_TO_XHIGH: tuple[Effort, ...] = ("low", "medium", "high", "xhigh")
 
 
 MODELS: tuple[ModelSpec, ...] = (
-    _claude("claude-opus-5-6", "Claude Opus 5.6", (4, 20), default_effort="medium"),
-    _claude("claude-sonnet-5-6", "Claude Sonnet 5.6", (2, 10), default_effort="medium"),
+    _claude("claude-opus-5-6", "Claude Opus 5.6", (4, 0.20, 20), default_effort="medium"),
+    _claude("claude-sonnet-5-6", "Claude Sonnet 5.6", (2, 0.10, 10), default_effort="medium"),
     _claude(
         "claude-haiku-5-5",
         "Claude Haiku 5.5",
-        (0.10, 0.50),
+        (0.10, 0.01, 0.50),
         default_effort="medium",
-        long_prompt=Price(above_input_tokens=100_001, input=0.50, output=2.50),
+        long_prompt=(100_001, 0.50, 0.05, 2.50),
     ),
-    _claude("claude-fable-5-2", "Claude Fable 5.2", (8, 40)),
-    _claude("claude-mythos-5-2", "Claude Mythos 5.2", (8, 40), limited_access=True),
-    _claude("claude-opus-5-5", "Claude Opus 5.5", (4, 20), default_effort="medium"),
-    _claude("claude-sonnet-5-5", "Claude Sonnet 5.5", (2, 10)),
-    _claude("claude-fable-5-1", "Claude Fable 5.1", (10, 50)),
-    _claude("claude-mythos-5-1", "Claude Mythos 5.1", (10, 50), limited_access=True),
-    _claude("claude-fable-5", "Claude Fable 5", (10, 50)),
-    _claude("claude-mythos-5", "Claude Mythos 5", (10, 50), limited_access=True),
-    _claude("claude-opus-5", "Claude Opus 5", (5, 25)),
-    _claude("claude-sonnet-5", "Claude Sonnet 5", (2, 10)),
-    _claude("claude-opus-4-8", "Claude Opus 4.8", (5, 25)),
-    _claude("claude-opus-4-7", "Claude Opus 4.7", (5, 25)),
+    _claude("claude-fable-5-2", "Claude Fable 5.2", (8, 0.20, 40)),
+    _claude("claude-mythos-5-2", "Claude Mythos 5.2", (8, 0.20, 40), limited_access=True),
+    _claude("claude-opus-5-5", "Claude Opus 5.5", (4, 0.20, 20), default_effort="medium"),
+    _claude("claude-sonnet-5-5", "Claude Sonnet 5.5", (2, 0.10, 10)),
+    _claude("claude-fable-5-1", "Claude Fable 5.1", (10, 0.25, 50)),
+    _claude("claude-mythos-5-1", "Claude Mythos 5.1", (10, 0.25, 50), limited_access=True),
+    _claude("claude-fable-5", "Claude Fable 5", (10, 1, 50)),
+    _claude("claude-mythos-5", "Claude Mythos 5", (10, 1, 50), limited_access=True),
+    _claude("claude-opus-5", "Claude Opus 5", (5, 0.50, 25)),
+    _claude("claude-sonnet-5", "Claude Sonnet 5", (2, 0.20, 10), cache_minimum=1_024),
+    _claude("claude-opus-4-8", "Claude Opus 4.8", (5, 0.50, 25), cache_minimum=1_024),
+    _claude("claude-opus-4-7", "Claude Opus 4.7", (5, 0.50, 25), cache_minimum=2_048),
     _claude(
         "claude-opus-4-6",
         "Claude Opus 4.6",
-        (5, 25),
+        (5, 0.50, 25),
+        cache_minimum=4_096,
         efforts=("low", "medium", "high", "max"),
         characters_per_token=PREVIOUS_TOKENIZER,
     ),
     _claude(
         "claude-sonnet-4-6",
         "Claude Sonnet 4.6",
-        (3, 15),
+        (3, 0.30, 15),
+        cache_minimum=1_024,
         efforts=("low", "medium", "high", "max"),
         characters_per_token=PREVIOUS_TOKENIZER,
     ),
     _claude(
         "claude-haiku-4-5",
         "Claude Haiku 4.5",
-        (1, 5),
+        (1, 0.10, 5),
+        cache_minimum=4_096,
         efforts=(),
         adaptive_thinking=False,
         context_window=200_000,
@@ -322,7 +344,8 @@ MODELS: tuple[ModelSpec, ...] = (
     _claude(
         "claude-opus-4-5",
         "Claude Opus 4.5",
-        (5, 25),
+        (5, 0.50, 25),
+        cache_minimum=4_096,
         efforts=("low", "medium", "high"),
         adaptive_thinking=False,
         context_window=200_000,
@@ -335,7 +358,8 @@ MODELS: tuple[ModelSpec, ...] = (
     _claude(
         "claude-sonnet-4-5",
         "Claude Sonnet 4.5",
-        (3, 15),
+        (3, 0.30, 15),
+        cache_minimum=1_024,
         efforts=(),
         adaptive_thinking=False,
         context_window=200_000,

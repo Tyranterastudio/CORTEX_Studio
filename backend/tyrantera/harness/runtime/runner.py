@@ -63,6 +63,9 @@ class RunOut(BaseModel):
     model_calls: int
     input_tokens: int | None = Field(description="As the provider counted, over all calls.")
     output_tokens: int | None
+    cached_tokens: int | None = Field(
+        description="The part of the input that the provider had cached. Null when it did not say."
+    )
     cost_usd: float | None = Field(
         description="Estimated from the tokens and list prices, not what was billed. A call that "
         "broke off is not in it. Null when a price or a count is not known."
@@ -310,6 +313,7 @@ class Runner:
             model_calls=out.model_calls,
             input_tokens=out.input_tokens,
             output_tokens=out.output_tokens,
+            cached_tokens=out.cached_tokens,
             cost_usd=out.cost_usd,
             first_token_ms=out.first_token_ms,
             duration_ms=out.duration_ms,

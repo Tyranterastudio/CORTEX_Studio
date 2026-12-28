@@ -37,6 +37,7 @@ from tyrantera.harness.runtime.provider import (
 from tyrantera.harness.runtime.toolbox import Keys
 from tyrantera.harness.runtime.wire import required_signature
 
+_KEEP = {"type": "ephemeral"}
 _REMOVED = "[API key removed]"
 # Harmless in a schema, and refused by the newest models when they are not standard.
 _NOTES = ("$schema", "$id", "$comment", "title", "examples", "default")
@@ -93,6 +94,8 @@ def _finished(request: ModelRequest, message: ClaudeMessage) -> Finished:
         output_tokens=used.output_tokens,
         cut_off=message.stop_reason in ("max_tokens", "model_context_window_exceeded"),
         replay=Replay(request.binding.id, message.content),
+        cached_tokens=used.cache_read_input_tokens or 0,
+        cache_write_tokens=used.cache_creation_input_tokens or 0,
     )
 
 
@@ -184,6 +187,11 @@ def _body(request: ModelRequest) -> dict[str, Any]:
     }
     if system.strip():
         body["system"] = system
+        if binding.prompt_cache:
+            # The tools come before it, so this keeps them too.
+            body["system"] = [{"type": "text", "text": system, "cache_control": _KEEP}]
+    if binding.prompt_cache and _goes_on(request):
+        body["cache_control"] = _KEEP
     if p.stop:
         body["stop_sequences"] = p.stop
     if request.tools:
@@ -208,6 +216,12 @@ def _body(request: ModelRequest) -> dict[str, Any]:
     if output:
         body["output_config"] = output
     return body
+
+
+def _goes_on(request: ModelRequest) -> bool:
+    """Whether more is likely to follow what is sent now. A single question would only be kept, at a
+    higher price, and never read back."""
+    return bool(request.tools) or any(m.role == "assistant" for m in request.messages)
 
 
 def _is_own(message: Message, request: ModelRequest) -> bool:

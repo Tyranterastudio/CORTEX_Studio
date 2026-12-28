@@ -114,6 +114,10 @@ attempt goes through the engine and is recorded.
   engine checks the full schema either way.
 - **A refusal is a failure**, and falls back only if the harness says so. Anthropic can switch to
   another model by itself; that is left off, because it would hide a routing decision.
+- **Caching is asked for per model** (`prompt_cache`), and off by default because keeping input costs a
+  quarter more. The marks go after the instructions, which covers the tools too, and at the end of a
+  conversation that is likely to go on. A single question is not kept, since nothing would read it back.
+  It only helps when the instructions are the same from run to run, so a variable in them defeats it.
 - **Cost** is tokens times list price, per call, stored with the run. Input that OpenAI or Gemini had
   cached is counted at its lower price, and input it kept at its higher one. Calls that broke off are not
   in it. The cost limit is stricter: before each call it sets aside the most that call could cost,

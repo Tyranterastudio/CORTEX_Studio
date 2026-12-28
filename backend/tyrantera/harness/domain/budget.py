@@ -75,9 +75,12 @@ def call_cost(
     price = spec.price_for(input_tokens, on or datetime.now(UTC).date())
     read = min(cached or 0, input_tokens) if price.cached_input is not None else 0
     written = 0
-    if price.cache_write is not None and input_tokens >= price.cache_write_minimum:
+    if price.cache_write is not None:
         rest = input_tokens - read
-        written = rest if cache_written is None else min(cache_written, rest)
+        if cache_written is None:
+            caches = binding.prompt_cache or not spec.cache_on_request
+            cache_written = rest if caches and input_tokens >= price.cache_write_minimum else 0
+        written = min(cache_written, rest)
     total = (
         (input_tokens - read - written) * price.input
         + read * (price.cached_input or 0)

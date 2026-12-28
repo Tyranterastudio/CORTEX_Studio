@@ -62,6 +62,9 @@ class Usage(BaseModel):
     p95_duration_ms: int | None
     input_tokens: int
     output_tokens: int
+    cached_tokens: int = Field(
+        description="The part of the input that providers reported as read from their cache."
+    )
     cost_usd: float | None = Field(
         description="Estimated from list prices. Null when no run has a known cost."
     )
@@ -159,6 +162,7 @@ async def get_usage(
     average = func.avg(HarnessRun.duration_ms).filter(done)
     tokens_in = func.coalesce(func.sum(HarnessRun.input_tokens), 0)
     tokens_out = func.coalesce(func.sum(HarnessRun.output_tokens), 0)
+    tokens_cached = func.coalesce(func.sum(HarnessRun.cached_tokens), 0)
     cost = func.sum(HarnessRun.cost_usd)
 
     totals = (
@@ -173,6 +177,7 @@ async def get_usage(
                 .label("p95"),
                 tokens_in.label("input"),
                 tokens_out.label("output"),
+                tokens_cached.label("cached"),
                 cost.label("cost"),
                 func.count()
                 .filter(HarnessRun.input_tokens.is_not(None), HarnessRun.cost_usd.is_(None))
@@ -207,6 +212,7 @@ async def get_usage(
         p95_duration_ms=totals.p95,
         input_tokens=totals.input,
         output_tokens=totals.output,
+        cached_tokens=totals.cached,
         cost_usd=totals.cost,
         without_cost=totals.without_cost,
         with_fallback=totals.fallback,

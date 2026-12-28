@@ -47,6 +47,7 @@ export function UsageView() {
                 <Row label="Average time" value={time(usage.average_duration_ms)} />
                 <Row label="95% took at most" value={time(usage.p95_duration_ms)} />
                 <Row label="Input tokens" value={usage.input_tokens.toLocaleString("en")} />
+                {usage.cached_tokens > 0 && <Row label="Input read from a cache" value={usage.cached_tokens.toLocaleString("en")} />}
                 <Row label="Output tokens" value={usage.output_tokens.toLocaleString("en")} />
                 <Row label="Estimated cost" value={costLabel(usage.cost_usd)} />
                 <Row label="Tried a call again" value={plural(usage.with_retry, "run")} />
