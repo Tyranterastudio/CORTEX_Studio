@@ -73,7 +73,7 @@ line. The last event is always the result.
    next runs.
 
 No database connection is held while a model works. Closing the connection cancels the run and stops
-the model.
+the model, except for a call with an `Idempotency-Key`. See [Repeated calls](#repeated-calls).
 
 ## How a comparison works
 
@@ -301,6 +301,23 @@ so both get the same checks.
   the key.
 - What needs a person's approval is declined at once. What a policy escalates waits for a reviewer,
   and a streamed call gets a `waiting` event then.
+- `GET …/runs/{run_id}` finds only runs that the same key started. It is counted apart from starting runs.
+
+## Repeated calls
+
+A call with an `Idempotency-Key` runs once in 24 hours (`idempotency.py`). See
+[ADR 0007](adr/0007-idempotent-calls.md).
+
+1. One `INSERT … ON CONFLICT` into `idempotent_calls` claims the call and commits. Of calls that arrive
+   together, one gets the claim. The others find its row and are answered from it.
+2. The run starts, without a connection. A heartbeat every 5 seconds shows that its process is alive. After
+   60 seconds without one, a repeat takes the claim over and runs.
+3. The answer is encrypted and saved in the same transaction as the record of the run, before the caller
+   gets it.
+
+A refusal before the run, or a server that stops, gives the claim back. What is stored is the answer the
+caller got and keyed hashes of the name and the body, never the prompt. Rows older than 24 hours count as
+gone, and each server deletes them every 5 minutes.
 
 ## Data
 
@@ -313,6 +330,7 @@ so both get the same checks.
 | `test_sets`, `evaluation_cases` | Test cases, by set | |
 | `releases` | What each stage runs, and every change to it | Append-only by database trigger |
 | `access_keys` | Keys of applications, as hashes | Kept once revoked, so runs still name them |
+| `idempotent_calls` | Calls that may be repeated, with their encrypted answers | Deleted after 24 hours |
 | `harness_runs` | Steps and measurements of each run | No prompt or response text |
 | `audit_events` | Who did what | Append-only by database trigger; never holds configuration content |
 
@@ -367,7 +385,9 @@ Every failure has the same body. `code` is stable; `message` is for people.
   leave. The Releases page shows who made each one.
 - **A key's pace is counted per server process**, like the limit on concurrent runs, which keys share
   with the people in the workspace.
-- **A call that is repeated runs again.** There is no idempotency key yet.
+- **A call that is repeated runs again** unless it has an `Idempotency-Key`. With one it still does if the
+  server died during the run, or the database failed at the moment the answer was to be saved, and more
+  than a minute has passed. Tools may then be called twice.
 - **Approvals and reviews wait in the server process**, so a restart loses them along with their run.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.
 - **A judge can be wrong or be talked round** by the text it judges. How often depends on the model,

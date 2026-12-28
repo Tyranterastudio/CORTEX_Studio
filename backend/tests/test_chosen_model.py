@@ -115,4 +115,4 @@ def test_only_the_chosen_model_and_the_judge_have_to_work():
     assert [index for index, _ in reachable(harness, only="m1")] == [1, 2]
     assert run_blockers(harness, only="m1") == []
     assert [i.code for i in run_blockers(harness)] == ["credential_missing"]
-    assert [b.id for b in candidates(harness, {}, only="m1")[0]] == ["m1"]
+    assert [b.id for b in candidates(harness, {}, 10, only="m1")[0]] == ["m1"]

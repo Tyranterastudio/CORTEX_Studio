@@ -16,7 +16,7 @@ class RateLimit:
         self._clock = clock
         self._seen: dict[uuid.UUID, deque[float]] = {}
 
-    def count(self, who: uuid.UUID, limit: int) -> None:
+    def count(self, who: uuid.UUID, limit: int, *, doing: str = "start") -> None:
         """Count one more, or refuse it. What is refused does not count."""
         now = self._clock()
         seen = self._seen.setdefault(who, deque())
@@ -25,7 +25,7 @@ class RateLimit:
         if len(seen) >= limit:
             wait = math.ceil(seen[0] + WINDOW_SECONDS - now)
             raise TooManyRequests(
-                f"This key may start {limit} runs a minute. Try again in {wait} seconds.",
+                f"This key may {doing} {limit} runs a minute. Try again in {wait} seconds.",
                 code="rate_limited",
                 headers={"Retry-After": str(wait)},
             )

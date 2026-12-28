@@ -68,7 +68,8 @@ To go back, restore the backup and start the old version.
 
 Two things, kept in different places, since together they open every stored API key:
 
-- **The database.** A dump taken while the server runs is consistent.
+- **The database.** A dump taken while the server runs is consistent. It can hold answers of the last
+  24 hours, encrypted, for calls with an `Idempotency-Key`.
 - **`TYR_SECRET_KEY`**, and any `TYR_OLD_SECRET_KEYS`. It is not in the database.
 
 ```sh
@@ -132,6 +133,9 @@ request, also from a run or evaluation it started, has the id too.
 | `unhandled error` | A request got a 500. `exception` says where. This is a defect, so report it |
 | `run failed unexpectedly` | The same inside a run, which ends as `internal_error`. Often the database went away while an API key was read |
 | `run could not be recorded` | The caller got the answer, but the history has a gap. `run_id` names the run |
+| `idempotent call could not be renewed` | The database went away during a run. After a minute of that, a repeat of the call may run |
+| `idempotent call could not be released` | The database went away as a call was refused. Its repeats get `call_in_progress` for a minute |
+| `old answers could not be deleted` | It is tried again every 5 minutes |
 | `evaluation failed unexpectedly` | It ends as interrupted. Start it again |
 | `evaluation heartbeat failed` | The database went away. It goes on when the database is back in time |
 
