@@ -98,7 +98,7 @@ def _tool_uses(config: HarnessConfig, only: str | None = None) -> Iterator[_Use]
 
 
 def _model_uses(config: HarnessConfig, anthropic_url: str) -> Iterator[_Use]:
-    for index, binding in enumerate(reachable(config)):
+    for index, binding in reachable(config):
         if binding.provider == Provider.anthropic and binding.credential:
             path = f"models.bindings[{index}].credential"
             origin = _origin(anthropic_url)

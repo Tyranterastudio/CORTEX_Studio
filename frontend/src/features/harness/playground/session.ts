@@ -5,6 +5,9 @@ export type Step = Run["steps"][number];
 
 export type Call = Extract<RunEvent, { type: "tool_call" }> & { result: string | null };
 
+/** What a policy asks a person about. Its text is shown here and stored nowhere. */
+export type Question = Extract<RunEvent, { type: "approval" }>;
+
 /** One message and what the harness did with it. */
 export interface Exchange {
   id: string;
@@ -15,6 +18,7 @@ export interface Exchange {
   thinking: string;
   /** Tool calls with their content, which is shown here and stored nowhere. */
   calls: Call[];
+  question: Question | null;
   runId: string | null;
   /** Text as it arrives. It is not a response until the run accepts it. */
   provisional: string;
@@ -42,6 +46,7 @@ export function newExchange(message: string, revision: number): Exchange {
     steps: [],
     thinking: "",
     calls: [],
+    question: null,
     runId: null,
     provisional: "",
     result: null,
@@ -62,10 +67,14 @@ export function applyEvents(exchange: Exchange, events: readonly RunEvent[]): Ex
       case "tool_result":
         next.calls = next.calls.map((c) => (c.call_id === event.call_id ? { ...c, result: event.text } : c));
         break;
+      case "approval":
+        next.question = event;
+        break;
       case "stage":
       case "tool":
       case "failure":
       case "policy":
+        if (event.type === "policy" && (event.decision === "approved" || event.decision === "declined")) next.question = null;
         next.steps.push(event);
         break;
       case "delta":

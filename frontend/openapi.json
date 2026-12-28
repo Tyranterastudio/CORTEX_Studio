@@ -1,6 +1,53 @@
 {
   "components": {
     "schemas": {
+      "ApprovalEvent": {
+        "description": "A policy waits for a person. Shown to whoever runs the harness and not stored.",
+        "properties": {
+          "approval_id": {
+            "format": "uuid",
+            "title": "Approval Id",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the model that judged decided this. Empty if none did.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/GuardrailStage"
+          },
+          "text": {
+            "description": "What the policy is about, as it is now.",
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "approval",
+            "default": "approval",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approval_id",
+          "policy",
+          "stage",
+          "detail",
+          "reason",
+          "text"
+        ],
+        "title": "ApprovalEvent",
+        "type": "object"
+      },
       "ApprovalIn": {
         "properties": {
           "approved": {
@@ -1886,6 +1933,18 @@
       "Guardrails-Input": {
         "additionalProperties": false,
         "properties": {
+          "judge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model that judges, by its id under `models.bindings`.",
+            "title": "Judge"
+          },
           "policies": {
             "default": [],
             "items": {
@@ -1902,6 +1961,18 @@
       "Guardrails-Output": {
         "additionalProperties": false,
         "properties": {
+          "judge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model that judges, by its id under `models.bindings`.",
+            "title": "Judge"
+          },
           "policies": {
             "default": [],
             "items": {
@@ -1913,7 +1984,8 @@
           }
         },
         "required": [
-          "policies"
+          "policies",
+          "judge"
         ],
         "title": "Guardrails",
         "type": "object"
@@ -3638,7 +3710,10 @@
               "blocked",
               "redacted",
               "warned",
-              "logged"
+              "logged",
+              "held",
+              "approved",
+              "declined"
             ],
             "title": "Decision",
             "type": "string"
@@ -3646,6 +3721,18 @@
           "detail": {
             "title": "Detail",
             "type": "string"
+          },
+          "judged_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model whose judgement this is. Null when code decided.",
+            "title": "Judged By"
           },
           "kind": {
             "title": "Kind",
@@ -4384,6 +4471,9 @@
             "$ref": "#/components/schemas/ToolResultEvent"
           },
           {
+            "$ref": "#/components/schemas/ApprovalEvent"
+          },
+          {
             "$ref": "#/components/schemas/DeltaEvent"
           },
           {
@@ -4654,6 +4744,7 @@
       },
       "RunState": {
         "enum": [
+          "judging",
           "assembling_context",
           "routing",
           "running",
@@ -4794,6 +4885,7 @@
               "routing",
               "model",
               "tool",
+              "judge",
               "approval",
               "call",
               "check",
@@ -5469,6 +5561,14 @@
           "event": {
             "$ref": "#/components/schemas/ToolEvent"
           },
+          "not_judged": {
+            "description": "Policies that a model judges in a run. A test asks no model, so it skips them.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Judged",
+            "type": "array"
+          },
           "text": {
             "description": "What a model would be told.",
             "title": "Text",
@@ -5478,6 +5578,7 @@
         "required": [
           "event",
           "decisions",
+          "not_judged",
           "text"
         ],
         "title": "ToolTestOut",
@@ -9330,7 +9431,7 @@
     },
     "/v1/workspaces/{workspace_id}/runs/{run_id}/approvals/{call_id}": {
       "post": {
-        "description": "Approve or decline a tool call that one of your runs is waiting on.",
+        "description": "Approve or decline what one of your runs is waiting on: a tool call or a policy.",
         "operationId": "decide_tool_call_v1_workspaces__workspace_id__runs__run_id__approvals__call_id__post",
         "parameters": [
           {

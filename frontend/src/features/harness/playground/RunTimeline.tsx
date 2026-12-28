@@ -5,6 +5,7 @@ import { costLabel } from "../lib/registry";
 import type { Step } from "./session";
 
 const STAGES: Record<Run["status"], string> = {
+  judging: "Policy judged",
   assembling_context: "Context assembled",
   routing: "Model chosen",
   running: "Model called",
@@ -23,6 +24,9 @@ const DECISIONS = {
   redacted: "removed text",
   warned: "gave a warning",
   logged: "made a note",
+  held: "needs a person",
+  approved: "was let through",
+  declined: "was not let through",
 };
 
 const TOOL = {

@@ -370,8 +370,8 @@
 .timeline li::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: -10px; width: 2px; background: var(--pine-700); }
 .timeline li:last-child::before { display: none; }
 .timeline li::after { content: ""; position: absolute; left: 0; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--pine-700); }
-.timeline li.is-failure::after, .timeline li.is-blocked::after, .timeline li.is-tool-failed::after, .timeline li.is-tool-refused::after, .timeline li.is-tool-declined::after, .timeline li.is-failed::after, .timeline li.is-timed_out::after, .timeline li.is-cancelled::after { border: 2px solid var(--error); background: var(--surface); }
-.timeline li.is-warned::after, .timeline li.is-redacted::after { background: var(--allowed); }
+.timeline li.is-failure::after, .timeline li.is-blocked::after, .timeline li.is-declined::after, .timeline li.is-tool-failed::after, .timeline li.is-tool-refused::after, .timeline li.is-tool-declined::after, .timeline li.is-failed::after, .timeline li.is-timed_out::after, .timeline li.is-cancelled::after { border: 2px solid var(--error); background: var(--surface); }
+.timeline li.is-warned::after, .timeline li.is-held::after, .timeline li.is-approved::after, .timeline li.is-redacted::after { background: var(--allowed); }
 .timeline li.is-tool-done::after { background: var(--allowed); }
 .timeline li.is-current::after { background: var(--signal); }
 .timeline strong { font-weight: 600; }
@@ -401,6 +401,7 @@
 .tool-call pre { margin: 8px 0 0; }
 .tool-call.asking { border: 2px solid var(--pine-800); padding: 14px 16px; }
 .tool-call.asking > p { margin-top: 4px; }
+.judge-reason { color: var(--ink-2); overflow-wrap: anywhere; }
 .tool-call .dialog-actions { justify-content: flex-start; margin-top: 12px; }
 .tool-call > summary { cursor: pointer; }
 .tool-test pre { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 13px/1.5 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
@@ -485,6 +486,7 @@
 .waterfall .span-model { --bar: #3f93bd; }
 .waterfall .span-tool, .waterfall .span-call { --bar: #c95f41; }
 .waterfall .span-approval { --bar: #9a7410; }
+.waterfall .span-judge { --bar: #7d6bb3; }
 .waterfall .failed { --bar: var(--error); }
 .span-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .span-name > span:not(.visually-hidden) { color: var(--ink-2); font-size: 13.5px; }

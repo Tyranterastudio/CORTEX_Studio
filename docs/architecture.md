@@ -49,16 +49,17 @@ are saved and reported, because a draft has to be allowed to be unfinished.
 line. The last event is always the result.
 
 1. The server checks the role and the revision. It refuses a harness with errors, or one that asks
-   for something it cannot do yet (other providers, some guardrails), instead of leaving it out.
+   for something it cannot do yet (other providers, handing a guardrail to someone else), instead of leaving it out.
 2. `runtime/guardrails.py` applies the input and context policies to every value and earlier turn.
-   If one blocks, no model is called.
+   If one blocks, no model is called. Policies about meaning are judged next, by the model the
+   harness names. See below.
 3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
 4. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
    retries only the kinds of failure the harness allows, then falls back if configured. It moves
    through fixed states and refuses any other transition.
 5. When the model asks for a tool, `runtime/toolbox.py` decides. See below.
 6. A JSON response is checked against the schema, then the output policies apply. Text streamed before
-   that is marked provisional. When a policy can block or redact, nothing is streamed.
+   that is marked provisional. When a policy can block, redact or ask a person, nothing is streamed.
 7. The run is recorded: states, failures, policy decisions, timings and token counts as the provider reported them.
    Prompts and responses are stored only if the harness asks for it. Runs older than the harness's retention are deleted when it
    next runs.
@@ -103,6 +104,23 @@ running it and not stored.
 
 Ollama cannot hold a model to a schema and offer it tools at once. With both, the model is told the
 schema, and a repair attempt then holds it to the schema without tools.
+
+## How a guardrail decides
+
+- **Code** finds personal information, secrets, prohibited phrases and missing citations. This comes
+  first at every stage, so a judge gets the text after redaction.
+- **A model** judges prompt injection, off-topic subjects and unsupported claims. `runtime/judge.py`
+  sends the rule as instructions and the text as JSON data, and holds the answer to a small schema.
+  With no verdict (the model fails, the text is too long, the answer is unreadable) the policy acts
+  as if it had found something. Each judgement is a model call that counts towards the run's steps,
+  tokens, cost and time, and the record names the model that made it.
+- **A person** decides when the policy says so. The run waits up to 10 minutes for whoever started
+  it, who sees the text and the judge's reason. Declining, or no answer, stops the run. Evaluations
+  have nobody to ask, so there it always stops.
+
+The judge's reason can quote what it read, so it is shown to that person and never stored. At the
+tool stage, a call's input is judged only for its subject, because the model wrote it. The tool's
+answer is judged for injection too. Testing one tool asks no judge and says which policies it skipped.
 
 ## How an API key is kept
 
@@ -176,17 +194,18 @@ Every failure has the same body. `code` is stable; `message` is for people.
   and the database can read them. `Vault` in `core/vault.py` is the place to plug in a key service.
 - **Removing a key from a tool's answer looks for the exact text.** A server that sent it back
   reversed or encoded would get past that, so store keys only for servers you trust.
-- **What a tool answers can try to steer the model.** Tool policies catch specific text, not
-  instructions, so give approval to tools that change things.
+- **What a tool answers can try to steer the model.** A prompt injection policy on tool calls
+  has a model look for that, but it can miss some, so give approval to tools that change things.
 - **An evaluation does not resume** after a restart. It reads as interrupted, with what it had.
 - **Nothing judges quality yet.** Checks look at text, fields, tools, models and time. Tone or
   correctness of free text needs a model as judge.
 - **Release bars inform, they do not block.** There is no promotion yet for them to block.
 - **Approvals wait in the server process**, so a restart loses them along with their run.
-- **Guardrails find text by its shape or spelling.** They cover personal information, secrets,
-  prohibited phrases and a count of citations, and can be got past by rewording. Policies that need
-  a model to judge (prompt injection, off-topic requests, unsupported claims) or a person to decide
-  stop the harness from running until they exist.
+- **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.
+- **A judge can be wrong or be talked round** by the text it judges. How often depends on the model,
+  and has not been measured here. Check it with your own test cases before relying on it.
+- **"Escalate" stops a harness from running.** Only the person who started a run can be asked, since
+  there is no way yet to notify and show it to someone else.
 - **"Warn at" is stored but does nothing yet.**
 - **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
   The limit on concurrent runs is per process.

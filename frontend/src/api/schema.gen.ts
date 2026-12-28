@@ -729,7 +729,7 @@ export interface paths {
         put?: never;
         /**
          * Decide Tool Call
-         * @description Approve or decline a tool call that one of your runs is waiting on.
+         * @description Approve or decline what one of your runs is waiting on: a tool call or a policy.
          */
         post: operations["decide_tool_call_v1_workspaces__workspace_id__runs__run_id__approvals__call_id__post"];
         delete?: never;
@@ -742,6 +742,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ApprovalEvent
+         * @description A policy waits for a person. Shown to whoever runs the harness and not stored.
+         */
+        ApprovalEvent: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /** Detail */
+            detail: string;
+            /** Policy */
+            policy: string;
+            /**
+             * Reason
+             * @description Why the model that judged decided this. Empty if none did.
+             */
+            reason: string;
+            stage: components["schemas"]["GuardrailStage"];
+            /**
+             * Text
+             * @description What the policy is about, as it is now.
+             */
+            text: string;
+            /**
+             * Type
+             * @default approval
+             * @constant
+             */
+            type: "approval";
+        };
         /** ApprovalIn */
         ApprovalIn: {
             /** Approved */
@@ -1588,6 +1620,11 @@ export interface components {
         /** Guardrails */
         "Guardrails-Input": {
             /**
+             * Judge
+             * @description The model that judges, by its id under `models.bindings`.
+             */
+            judge?: string | null;
+            /**
              * Policies
              * @default []
              */
@@ -1595,6 +1632,11 @@ export interface components {
         };
         /** Guardrails */
         "Guardrails-Output": {
+            /**
+             * Judge
+             * @description The model that judges, by its id under `models.bindings`.
+             */
+            judge: string | null;
             /**
              * Policies
              * @default []
@@ -2333,9 +2375,14 @@ export interface components {
              * Decision
              * @enum {string}
              */
-            decision: "passed" | "blocked" | "redacted" | "warned" | "logged";
+            decision: "passed" | "blocked" | "redacted" | "warned" | "logged" | "held" | "approved" | "declined";
             /** Detail */
             detail: string;
+            /**
+             * Judged By
+             * @description The model whose judgement this is. Null when code decided.
+             */
+            judged_by?: string | null;
             /** Kind */
             kind: string;
             /** Policy */
@@ -2654,7 +2701,7 @@ export interface components {
          * RunEventLine
          * @description One line of the response.
          */
-        RunEventLine: components["schemas"]["StartedEvent"] | components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
+        RunEventLine: components["schemas"]["StartedEvent"] | components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
         /** RunIn */
         RunIn: {
             /**
@@ -2747,7 +2794,7 @@ export interface components {
          * RunState
          * @enum {string}
          */
-        RunState: "assembling_context" | "routing" | "running" | "tool_pending" | "waiting_for_approval" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
+        RunState: "judging" | "assembling_context" | "routing" | "running" | "tool_pending" | "waiting_for_approval" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
         /** SecretIn */
         SecretIn: {
             /**
@@ -2803,7 +2850,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "run" | "context" | "routing" | "model" | "tool" | "approval" | "call" | "check" | "policy";
+            kind: "run" | "context" | "routing" | "model" | "tool" | "judge" | "approval" | "call" | "check" | "policy";
             /**
              * Name
              * @description The tool or policy it is about.
@@ -3142,6 +3189,11 @@ export interface components {
             /** Decisions */
             decisions: components["schemas"]["PolicyEvent"][];
             event: components["schemas"]["ToolEvent"];
+            /**
+             * Not Judged
+             * @description Policies that a model judges in a run. A test asks no model, so it skips them.
+             */
+            not_judged: string[];
             /**
              * Text
              * @description What a model would be told.

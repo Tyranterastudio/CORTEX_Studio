@@ -206,6 +206,7 @@ def test_load_rejects_unknown_schema_version():
         ({"kind": "prohibited_content"}, ("settings.terms", "missing")),
         ({"kind": "domain_restriction"}, ("settings.topics", "missing")),
         ({"kind": "unsupported_claims"}, ("stage", "stage_mismatch")),
+        ({"kind": "prompt_injection", "stage": "output"}, ("stage", "stage_mismatch")),
         (
             {"kind": "prompt_injection", "enforcement": "redact"},
             ("enforcement", "nothing_to_redact"),
@@ -219,7 +220,10 @@ def test_load_rejects_unknown_schema_version():
 )
 def test_guardrail_settings(policy: dict, expected: tuple[str, str] | None):
     config = HarnessConfig.model_validate(
-        {"guardrails": {"policies": [{"id": "p", "stage": "input", **policy}]}}
+        {
+            "guardrails": {"policies": [{"id": "p", "stage": "input", **policy}], "judge": "m"},
+            "models": {"bindings": [{**MODEL, "id": "m"}]},
+        }
     )
     found = [(i.path, i.code) for i in validate(config) if i.module == "guardrails"]
     assert found == ([(f"guardrails.policies[0].{expected[0]}", expected[1])] if expected else [])

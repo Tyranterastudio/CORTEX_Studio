@@ -1,38 +1,70 @@
 import { useMutation } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { call as request, errorMessage, http } from "@/api/client";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { duration } from "./RunTimeline";
-import type { Call } from "./session";
+import type { Call, Question } from "./session";
 
-/** One call the model asked for. When it needs a person, nothing happens until one answers. */
-export function ToolCall({ call, runId, running }: { call: Call; runId: string | null; running: boolean }) {
+/** Something a run waits on. Nothing more happens in it until a person answers. */
+function Approval({ id, runId, label, alert, title, onDecided, children }: { id: string; runId: string | null; label: string; alert: string; title: ReactNode; onDecided: () => void; children: ReactNode }) {
   const { workspace } = useWorkspace();
   const decide = useMutation({
     mutationFn: (approved: boolean) =>
       request(
         http.POST("/v1/workspaces/{workspace_id}/runs/{run_id}/approvals/{call_id}", {
-          params: { path: { workspace_id: workspace.id, run_id: runId ?? "", call_id: call.call_id } },
+          params: { path: { workspace_id: workspace.id, run_id: runId ?? "", call_id: id } },
           body: { approved },
         }),
       ),
+    onSuccess: onDecided,
   });
+  return (
+    <section className="tool-call asking" aria-label={label}>
+      <p className="visually-hidden" role="alert">{alert}</p>
+      <h3>{title}</h3>
+      {children}
+      {decide.error && <p className="error" role="alert">{errorMessage(decide.error)}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="button primary" disabled={decide.isPending} onClick={() => decide.mutate(true)}>Approve</button>
+        <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate(false)}>Decline</button>
+      </div>
+    </section>
+  );
+}
+
+const ABOUT: Record<Question["stage"], string> = {
+  input: "this request",
+  context: "this added context",
+  tool: "this tool call",
+  output: "this response",
+};
+
+/** A policy found something and leaves it to a person. */
+export function PolicyApproval({ question, runId }: { question: Question; runId: string | null }) {
+  const [decided, setDecided] = useState(false);
+  if (decided) return null;
+  return (
+    <Approval id={question.approval_id} runId={runId} label={`Decide on ${question.policy}`} alert="A policy is waiting for your decision." title={<>Let {ABOUT[question.stage]} through?</>} onDecided={() => setDecided(true)}>
+      <p><code>{question.policy}</code> stopped here. {question.detail}</p>
+      {question.reason && <p className="judge-reason">The judge’s reason: {question.reason}</p>}
+      <pre tabIndex={0} aria-label="What it is about">{question.text}</pre>
+      <p className="hint">Declining stops the run. So does 10 minutes without an answer.</p>
+    </Approval>
+  );
+}
+
+/** One call the model asked for. When it needs a person, nothing happens until one answers. */
+export function ToolCall({ call, runId, running }: { call: Call; runId: string | null; running: boolean }) {
+  const [decided, setDecided] = useState(false);
   const input = JSON.stringify(call.arguments, null, 2);
 
-  if (call.needs_approval && call.result === null && running && !decide.isSuccess) {
+  if (call.needs_approval && call.result === null && running && !decided) {
     return (
-      <section className="tool-call asking" aria-label={`Approve ${call.tool}`}>
-        <p className="visually-hidden" role="alert">The model is waiting for your approval.</p>
-        <h3>Let the model use <code>{call.tool}</code>?</h3>
+      <Approval id={call.call_id} runId={runId} label={`Approve ${call.tool}`} alert="The model is waiting for your approval." title={<>Let the model use <code>{call.tool}</code>?</>} onDecided={() => setDecided(true)}>
         <p className="hint">Check what it would send. It is declined after 10 minutes without an answer.</p>
         <pre tabIndex={0} aria-label="Input">{input}</pre>
-        {decide.error && <p className="error" role="alert">{errorMessage(decide.error)}</p>}
-        <div className="dialog-actions">
-          <button type="button" className="button primary" disabled={decide.isPending} onClick={() => decide.mutate(true)}>Approve</button>
-          <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate(false)}>Decline</button>
-        </div>
-      </section>
+      </Approval>
     );
   }
   return (
@@ -103,6 +135,7 @@ export function ToolTest() {
             <p className={`verdict ${test.data.event.status === "done" ? "ok" : "bad"}`}>
               {test.data.event.detail} {test.data.event.status === "done" && duration(test.data.event.duration_ms)}
             </p>
+            {test.data.not_judged.length > 0 && <p className="hint">Not applied here, because a test asks no model to judge: {test.data.not_judged.join(", ")}.</p>}
             {test.data.event.status === "done" && <pre tabIndex={0} aria-label="Tool answer">{test.data.text}</pre>}
           </>
         )}

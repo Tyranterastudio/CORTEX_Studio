@@ -10,18 +10,32 @@ import math
 import random
 import time
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, JsonValue
 
 from tyrantera.harness.domain.budget import call_cost, characters_per_token, output_tokens
-from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBinding
+from tyrantera.harness.domain.config import (
+    JUDGED_KINDS,
+    Guardrail,
+    GuardrailStage,
+    HarnessConfig,
+    JsonObject,
+    ModelBinding,
+)
 from tyrantera.harness.domain.config import Provider as ProviderName
-from tyrantera.harness.runtime.guardrails import PolicyEvent, review, withholds_output
+from tyrantera.harness.runtime import judge
+from tyrantera.harness.runtime.guardrails import (
+    PolicyEvent,
+    judged,
+    policies,
+    review,
+    withholds_output,
+)
 from tyrantera.harness.runtime.output import check
 from tyrantera.harness.runtime.prepare import Prepared
 from tyrantera.harness.runtime.provider import (
@@ -48,6 +62,7 @@ from tyrantera.harness.runtime.toolbox import (
 
 
 class RunState(StrEnum):
+    judging = "judging"
     assembling_context = "assembling_context"
     routing = "routing"
     running = "running"
@@ -62,24 +77,56 @@ class RunState(StrEnum):
 
 _STOPPED = {RunState.failed, RunState.cancelled, RunState.timed_out}
 _NEXT: dict[RunState | None, set[RunState]] = {
-    None: {RunState.assembling_context, *_STOPPED},
+    None: {
+        RunState.judging,
+        RunState.waiting_for_approval,
+        RunState.assembling_context,
+        *_STOPPED,
+    },
+    # A policy can be judged, or handed to a person, at every stage.
+    RunState.judging: {
+        RunState.judging,
+        RunState.waiting_for_approval,
+        RunState.assembling_context,
+        RunState.tool_pending,
+        RunState.running,
+        RunState.completed,
+        *_STOPPED,
+    },
     RunState.assembling_context: {RunState.routing, *_STOPPED},
     RunState.routing: {RunState.running, *_STOPPED},
     RunState.running: {
         RunState.running,
         RunState.tool_pending,
         RunState.validating_output,
+        RunState.judging,
+        RunState.waiting_for_approval,
         RunState.completed,
         *_STOPPED,
     },
     RunState.tool_pending: {
         RunState.tool_pending,
+        RunState.judging,
         RunState.waiting_for_approval,
         RunState.running,
         *_STOPPED,
     },
-    RunState.waiting_for_approval: {RunState.tool_pending, *_STOPPED},
-    RunState.validating_output: {RunState.running, RunState.completed, *_STOPPED},
+    RunState.waiting_for_approval: {
+        RunState.judging,
+        RunState.waiting_for_approval,
+        RunState.assembling_context,
+        RunState.tool_pending,
+        RunState.running,
+        RunState.completed,
+        *_STOPPED,
+    },
+    RunState.validating_output: {
+        RunState.running,
+        RunState.judging,
+        RunState.waiting_for_approval,
+        RunState.completed,
+        *_STOPPED,
+    },
 }
 
 
@@ -103,6 +150,18 @@ class FailureEvent(BaseModel):
     then: Literal["retry", "repair", "fallback", "stop"]
 
 
+class ApprovalEvent(BaseModel):
+    """A policy waits for a person. Shown to whoever runs the harness and not stored."""
+
+    type: Literal["approval"] = "approval"
+    approval_id: uuid.UUID
+    policy: str
+    stage: GuardrailStage
+    detail: str
+    reason: str = Field(description="Why the model that judged decided this. Empty if none did.")
+    text: str = Field(description="What the policy is about, as it is now.")
+
+
 class DeltaEvent(BaseModel):
     """Provisional text. Only the result holds an accepted response."""
 
@@ -118,7 +177,9 @@ class ResetEvent(BaseModel):
 
 
 Step = StageEvent | FailureEvent | PolicyEvent | ToolEvent
-Emit = Callable[[Step | DeltaEvent | ResetEvent | ToolCallEvent | ToolResultEvent], None]
+Emit = Callable[
+    [Step | DeltaEvent | ResetEvent | ToolCallEvent | ToolResultEvent | ApprovalEvent], None
+]
 
 
 @dataclass
@@ -179,12 +240,12 @@ class Engine:
         reason: str,
         decisions: Sequence[PolicyEvent] = (),
     ) -> Outcome:
-        """`decisions` are those already made about the request, which `prepared` reflects."""
+        """`decisions` are those code already made about the request, which `prepared` reflects."""
         limits = self._config.limits
         out = self.outcome
         try:
             async with self._deadline:
-                self._decided(decisions)
+                await self._screened(prepared, decisions)
                 self._enter(RunState.assembling_context, _context_summary(prepared))
                 self._enter(RunState.routing, f"{candidates[0].model}: {reason}.")
                 out.output = await self._answer(prepared, candidates)
@@ -224,11 +285,99 @@ class Engine:
         self.outcome.error_message = message
         self._enter(state, message)
 
-    def _decided(self, decisions: Sequence[PolicyEvent]) -> None:
+    async def _screened(self, prepared: Prepared, decisions: Sequence[PolicyEvent]) -> None:
+        """Finish what `screen` began: ask a person, then have a model judge the rest."""
+        given: dict[GuardrailStage, JsonValue] = {
+            GuardrailStage.input: prepared.request,
+            GuardrailStage.context: prepared.added,
+        }
+        for stage, value in given.items():
+            await self._decided([d for d in decisions if d.stage == stage], value)
+        for stage, value in given.items():
+            if value is not None:
+                await self._judged(stage, value)
+
+    async def _decided(
+        self, decisions: Sequence[PolicyEvent], about: JsonValue, reason: str = ""
+    ) -> None:
+        """Record decisions and act on them. Raises `_Stop` when the run may not go on."""
+        blocked = any(d.decision == "blocked" for d in decisions)
         for decision in decisions:
             self._step(decision.model_copy(update={"at_ms": self._now()}))
             if decision.decision == "blocked":
                 raise _Stop("policy_blocked", f"Blocked by “{decision.policy}”. {decision.detail}")
+            if decision.decision == "held" and not blocked:
+                await self._hold(decision, about, reason)
+
+    async def _hold(self, held: PolicyEvent, about: JsonValue, reason: str) -> None:
+        """Let a person decide on what a policy found."""
+        approval_id = uuid.uuid4()
+        self._emit(
+            ApprovalEvent(
+                approval_id=approval_id,
+                policy=held.policy,
+                stage=held.stage,
+                detail=held.detail,
+                reason=reason,
+                text=_readable(about),
+            )
+        )
+        approved = await self._ask_person(f"“{held.policy}” needs a person to decide.", approval_id)
+        self._step(
+            held.model_copy(
+                update={
+                    "at_ms": self._now(),
+                    "decision": "approved" if approved else "declined",
+                    "judged_by": None,
+                    "detail": "A person let it through."
+                    if approved
+                    else "No person let it through.",
+                }
+            )
+        )
+        if not approved:
+            raise _Stop(
+                "policy_blocked", f"Stopped at “{held.policy}”. {held.detail} No one approved it."
+            )
+
+    async def _judged(
+        self,
+        stage: GuardrailStage,
+        data: JsonValue,
+        about: JsonValue = None,
+        *,
+        kinds: Collection[str] = JUDGED_KINDS,
+    ) -> None:
+        """Have a model judge `data`. A person who is asked sees `about`, or else the same."""
+        for policy in policies(self._config, stage, judged=True):
+            if policy.kind in kinds:
+                event, reason = await self._judge(policy, data)
+                await self._decided([event], data if about is None else about, reason)
+
+    async def _judge(self, policy: Guardrail, data: JsonValue) -> tuple[PolicyEvent, str]:
+        """One judgement. When there is none to be had, the policy counts as broken."""
+        chosen = self._config.guardrails.judge
+        binding = next(b for b in self._config.models.bindings if b.id == chosen)
+        messages = judge.ask(policy, data)
+        talk = _Talk(messages, math.ceil(sum(len(m.text) for m in messages) / self._per_token))
+        problem = "Its answer was not a verdict."
+        if talk.estimated > self._config.limits.max_input_tokens:
+            return judged(policy, binding.model, None, "The text is over the input limit."), ""
+        try:
+            provider = self._provider(binding)
+            held = provider.holds_to(judge.VERDICT, with_tools=False)
+            if not held:
+                talk = talk.told(_schema_instruction(judge.VERDICT), self._per_token)
+            reply = await self._call(
+                binding, talk, (), judge.VERDICT if held else None, judging=policy.id
+            )
+        except ProviderError as error:
+            verdict, problem = None, error.message
+        else:
+            verdict = judge.read(reply.text)
+        if verdict is None:
+            return judged(policy, binding.model, None, problem), ""
+        return judged(policy, binding.model, verdict.breaks), verdict.reason
 
     def _failed(
         self,
@@ -242,7 +391,7 @@ class Engine:
                 at_ms=self._now(), kind=kind, model=binding.model, detail=detail, then=then
             )
         )
-        if then != "stop":
+        if then != "stop" and self._state != RunState.judging:
             self._emit(ResetEvent())
 
     async def _answer(self, prepared: Prepared, candidates: Sequence[ModelBinding]) -> str:
@@ -261,13 +410,13 @@ class Engine:
                     raise _Stop(error.kind, error.message) from None
                 continue
             if accepted is not None:
-                return await self._reviewed(accepted)
+                return await self._reviewed(accepted, prepared, talk)
         raise RuntimeError("the last candidate neither answered nor stopped the run")
 
-    async def _reviewed(self, text: str) -> str:
+    async def _reviewed(self, text: str, prepared: Prepared, talk: "_Talk") -> str:
         """The response after the output policies. Raises `_Stop` when one blocks it."""
         kept, decisions = await asyncio.to_thread(review, self._config, text)
-        self._decided(decisions)
+        await self._decided(decisions, kept)
         out = self._config.output
         if kept != text and out.format == "json" and out.json_schema is not None:
             problems = await asyncio.to_thread(check, kept, out.json_schema)
@@ -277,19 +426,37 @@ class Engine:
                     "Redacting the response left it not matching its schema, so it was refused. "
                     + " ".join(problems),
                 )
+        request = prepared.request["user_message"]
+        await self._judged(
+            GuardrailStage.output,
+            {"user_message": request, "response": kept},
+            kept,
+            kinds={"domain_restriction"},
+        )
+        conversation: list[JsonValue] = [{"role": m.role, "text": m.text} for m in talk.messages]
+        await self._judged(
+            GuardrailStage.output,
+            {"conversation": conversation, "response": kept},
+            kept,
+            kinds={"unsupported_claims"},
+        )
         return kept
 
-    async def _ask(self, binding: ModelBinding, shared: "_Talk", *, last: bool) -> str | None:
-        """The accepted response, or None when it is invalid and the next model should try."""
-        out = self._config.output
-        schema = out.json_schema if out.format == "json" else None
-        tools = self._toolbox.specs()
+    def _provider(self, binding: ModelBinding) -> Provider:
         provider = self._providers.get(binding.provider)
         if provider is None:
             raise ProviderError(
                 FailureKind.request_refused,
                 f"{binding.model} cannot be called: this server has its provider turned off.",
             )
+        return provider
+
+    async def _ask(self, binding: ModelBinding, shared: "_Talk", *, last: bool) -> str | None:
+        """The accepted response, or None when it is invalid and the next model should try."""
+        out = self._config.output
+        schema = out.json_schema if out.format == "json" else None
+        tools = self._toolbox.specs()
+        provider = self._provider(binding)
         held = schema is None or provider.holds_to(schema, with_tools=bool(tools))
         talk = shared
         if schema is not None and not held:
@@ -363,12 +530,17 @@ class Engine:
     async def _use_tool(self, call: ToolCall) -> Answer:
         checked = await self._toolbox.check(call)
         if isinstance(checked, Answer):
-            self._decided(checked.decisions)
+            await self._decided(checked.decisions, call.arguments)
             self._step(checked.event.model_copy(update={"at_ms": self._now()}))
             return checked
         tool = checked.tool
         self._enter(RunState.tool_pending, f"The model asked for {tool.name}.")
-        self._decided(checked.decisions)
+        sent: JsonObject = {"tool": tool.name, "input": checked.arguments}
+        await self._decided(checked.decisions, sent)
+        # The model wrote the input itself, so only the answer can bring in someone else's orders.
+        await self._judged(GuardrailStage.tool, sent, kinds={"domain_restriction"})
+        if self._state != RunState.tool_pending:
+            self._enter(RunState.tool_pending, "The policies let the call go on.")
         call_id = uuid.uuid4()
         needs_approval = tool.approval == "always" or tool.effect == "consequential"
         self._emit(
@@ -379,26 +551,31 @@ class Engine:
                 needs_approval=needs_approval,
             )
         )
-        approved = await self._ask_person(tool.name, call_id) if needs_approval else None
+        approved = None
+        if needs_approval:
+            approved = await self._ask_person(f"{tool.name} needs a person's approval.", call_id)
+            self._enter(RunState.tool_pending, "Approved." if approved else "Not approved.")
         if approved is False:
             answer = declined(tool)
         else:
             answer = await self._toolbox.use(checked, call_id, approved=approved)
         self._step(answer.event.model_copy(update={"at_ms": self._now()}))
-        self._decided(answer.decisions)
+        if answer.event.status == "done":
+            got: JsonObject = {"tool": tool.name, "answer": answer.text}
+            await self._decided(answer.decisions, got)
+            await self._judged(GuardrailStage.tool, got)
         self._emit(ToolResultEvent(call_id=call_id, text=answer.text))
         return answer
 
-    async def _ask_person(self, name: str, call_id: uuid.UUID) -> bool:
-        self._enter(RunState.waiting_for_approval, f"{name} needs a person's approval.")
+    async def _ask_person(self, why: str, approval_id: uuid.UUID) -> bool:
+        self._enter(RunState.waiting_for_approval, why)
         # Thinking it over does not use up the run's time.
         loop = asyncio.get_running_loop()
         ends = self._deadline.when()
         left = None if ends is None else ends - loop.time()
         self._deadline.reschedule(None)
-        approved = await self._approve(call_id)
+        approved = await self._approve(approval_id)
         self._deadline.reschedule(None if left is None else loop.time() + left)
-        self._enter(RunState.tool_pending, "Approved." if approved else "Not approved.")
         return approved
 
     async def _call(
@@ -407,8 +584,13 @@ class Engine:
         talk: "_Talk",
         tools: tuple[ToolSpec, ...],
         schema: JsonObject | None,
+        *,
+        judging: str | None = None,
     ) -> "_Reply":
-        """One response, retrying the kinds of failure the harness allows."""
+        """One response, retrying the kinds of failure the harness allows.
+
+        `judging` names the policy when a model judges a text instead of answering the request.
+        """
         rel = self._config.reliability
         request = ModelRequest(
             binding=binding,
@@ -428,10 +610,13 @@ class Engine:
             self._afford(request)
             self.outcome.model_calls += 1
             again = f", attempt {attempt} of {rel.max_attempts}" if attempt > 1 else ""
-            held = " Its text is held back until the policies pass." if self._withhold else ""
-            self._enter(RunState.running, f"Asking {binding.model}{again}.{held}")
+            if judging is not None:
+                self._enter(RunState.judging, f"Asking {binding.model} about “{judging}”{again}.")
+            else:
+                held = " Its text is held back until the policies pass." if self._withhold else ""
+                self._enter(RunState.running, f"Asking {binding.model}{again}.{held}")
             try:
-                return await self._attempt(request)
+                return await self._attempt(request, answering=judging is None)
             except ProviderError as error:
                 if attempt >= rel.max_attempts or not error.retryable(rel.retry_on):
                     raise
@@ -467,9 +652,11 @@ class Engine:
             self._spent_at_most += cost - (most or 0)
         out.cost_usd = None if self._unpriced else (out.cost_usd or 0) + (cost or 0)
 
-    async def _attempt(self, request: ModelRequest) -> "_Reply":
+    async def _attempt(self, request: ModelRequest, *, answering: bool) -> "_Reply":
         out = self.outcome
-        out.provider, out.model = request.binding.provider, request.binding.model
+        cut_off = False
+        if answering:
+            out.provider, out.model = request.binding.provider, request.binding.model
         parts: list[str] = []
         calls: list[ToolCall] = []
         replay: Replay | None = None
@@ -481,17 +668,17 @@ class Engine:
             ):
                 async for part in stream:
                     if isinstance(part, Delta):
-                        if out.first_token_ms is None:
+                        if answering and out.first_token_ms is None:
                             out.first_token_ms = self._now()
                         if not part.thinking:
                             parts.append(part.text)
-                        if not self._withhold:
+                        if answering and not self._withhold:
                             self._emit(DeltaEvent(text=part.text, thinking=part.thinking))
                     elif isinstance(part, ToolCall):
                         calls.append(part)
                     elif isinstance(part, Finished):
                         self._count(request, part)
-                        out.cut_off = part.cut_off
+                        cut_off = part.cut_off
                         replay = part.replay
         except TimeoutError:
             raise ProviderError(
@@ -501,7 +688,9 @@ class Engine:
                 "timeout under Reliability.",
             ) from None
         text = "".join(parts)
-        if out.cut_off and not calls and not text.strip():
+        if answering:
+            out.cut_off = cut_off
+        if cut_off and not calls and not text.strip():
             raise ProviderError(
                 FailureKind.output_limit,
                 f"{request.binding.model} used all of its {request.max_output_tokens:,} output "
@@ -541,6 +730,13 @@ class _Talk:
         first, *others = self.messages
         system = replace(first, text=f"{first.text}\n\n{instruction}".strip())
         return _Talk([system, *others], self.estimated + math.ceil(len(instruction) / per_token))
+
+
+def _readable(value: JsonValue) -> str:
+    """For a person to read. A single text is shown without its label."""
+    if isinstance(value, dict) and len(value) == 1:
+        [value] = value.values()
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2)
 
 
 def _schema_instruction(schema: JsonObject) -> str:
