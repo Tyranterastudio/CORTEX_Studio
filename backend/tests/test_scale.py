@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from jsonschema import Draft202012Validator
 from sqlalchemy import event
 
 from tests.conftest import SignUp
@@ -15,6 +14,7 @@ from tests.test_releases import evaluated, ready, release, to, two_revisions
 from tests.test_runs import FakeOllama, ollama
 from tyrantera.app import create_app
 from tyrantera.core.config import Settings
+from tyrantera.harness.domain import validation
 from tyrantera.harness.domain.config import HarnessConfig
 from tyrantera.harness.domain.validation import validate
 
@@ -118,13 +118,13 @@ async def test_usage_reads_the_steps_where_workers_can_share_them(
 
 def test_a_schema_is_checked_once(monkeypatch: pytest.MonkeyPatch):
     checked: list[object] = []
-    check = Draft202012Validator.check_schema
+    check = validation.schema_error
 
-    def count(schema: object) -> None:
+    def count(schema: dict) -> object:
         checked.append(schema)
-        check(schema)
+        return check(schema)
 
-    monkeypatch.setattr(Draft202012Validator, "check_schema", count)
+    monkeypatch.setattr(validation, "schema_error", count)
 
     def config(schema: dict) -> HarnessConfig:
         return HarnessConfig.model_validate({"output": {"format": "json", "json_schema": schema}})

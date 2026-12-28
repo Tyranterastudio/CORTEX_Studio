@@ -118,7 +118,7 @@ function MembersSection() {
     <section>
       <h2>Members</h2>
       <p className="hint">
-        Owners and admins manage everything. Developers edit harnesses. Evaluators, operators and viewers can only read for now.
+        Owners and admins manage everything. Developers change harnesses and what is in staging. Evaluators run harnesses and measure them. Operators release to production and review runs. Viewers only read.
       </p>
       {members.isPending ? (
         <Loading rows={2} />
