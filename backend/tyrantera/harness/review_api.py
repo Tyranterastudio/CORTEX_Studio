@@ -16,12 +16,12 @@ from tyrantera.harness.domain.config import GuardrailStage
 from tyrantera.harness.models import AccessKey, Harness
 from tyrantera.harness.reviews import Review, Reviews
 from tyrantera.harness.run_api import ApprovalIn
-from tyrantera.identity.access import Access, Permission, require
+from tyrantera.identity.access import Access, Permission, require_somewhere, roles_in
 from tyrantera.identity.models import User
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/reviews", tags=["reviews"])
 
-CanReview = Annotated[Access, Depends(require(Permission.run_review))]
+CanReview = Annotated[Access, Depends(require_somewhere(Permission.run_review))]
 
 
 class ReviewOut(BaseModel):
@@ -54,7 +54,7 @@ def _reviews(request: Request) -> Reviews:
 @router.get("")
 async def list_reviews(access: CanReview, session: SessionDep, request: Request) -> list[ReviewOut]:
     """Runs waiting for a reviewer, oldest first. Leaves out runs that you started yourself."""
-    waiting = _reviews(request).waiting(access.workspace.id, access.user.id)
+    waiting = _reviews(request).waiting(access.user.id, await roles_in(session, access))
     if not waiting:
         return []
     harnesses = await _names(session, Harness, {r.harness_id for r in waiting})
@@ -94,9 +94,10 @@ async def _names(
 
 @router.get("/{review_id}")
 async def get_review_content(
-    review_id: uuid.UUID, access: CanReview, request: Request
+    review_id: uuid.UUID, access: CanReview, session: SessionDep, request: Request
 ) -> ReviewContent:
-    about = _reviews(request).find(access.workspace.id, access.user.id, review_id).about
+    roles = await roles_in(session, access)
+    about = _reviews(request).find(access.user.id, roles, review_id).about
     return ReviewContent(text=about.text, reason=about.reason)
 
 
@@ -109,7 +110,8 @@ async def answer_review(
     request: Request,
 ) -> None:
     """Let the run go on, or stop it. The first answer counts, and the audit log keeps it."""
-    review = _reviews(request).take(access.workspace.id, access.user.id, review_id)
+    roles = await roles_in(session, access)
+    review = _reviews(request).take(access.user.id, roles, review_id)
     try:
         harness = await session.get_one(Harness, review.harness_id)
         audit.record(

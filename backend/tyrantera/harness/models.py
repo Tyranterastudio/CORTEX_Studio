@@ -34,9 +34,15 @@ class Harness(IdMixin, CreatedMixin, Base):
         UniqueConstraint("workspace_id", "id"),
         Index(None, "workspace_id", "updated_at", "id"),
         CheckConstraint("head_revision >= 1", name="head_positive"),
+        ForeignKeyConstraint(
+            ["workspace_id", "project_id"], ["projects.workspace_id", "projects.id"]
+        ),
+        Index(None, "project_id"),
     )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    # Null when it is in none, and open to the whole workspace.
+    project_id: Mapped[uuid.UUID | None]
     name: Mapped[str] = mapped_column(String(80))
     description: Mapped[str] = mapped_column(Text, default="")
     head_revision: Mapped[int] = mapped_column(Integer, default=1)

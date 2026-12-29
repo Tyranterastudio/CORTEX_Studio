@@ -15,8 +15,8 @@ from tyrantera.harness.domain.diff import Change, diff
 from tyrantera.harness.domain.validation import Severity, validate
 from tyrantera.harness.fragments import verify_copies
 from tyrantera.harness.models import Harness, HarnessRevision
-from tyrantera.identity.access import Access
-from tyrantera.identity.models import User
+from tyrantera.identity.access import Access, harness_roles, visible_harnesses
+from tyrantera.identity.models import Membership, Role, User
 
 
 def content_hash(config: dict[str, Any]) -> str:
@@ -66,11 +66,18 @@ def record(
 
 
 async def create(
-    session: AsyncSession, access: Access, *, name: str, description: str, config: HarnessConfig
+    session: AsyncSession,
+    access: Access,
+    *,
+    name: str,
+    description: str,
+    config: HarnessConfig,
+    project_id: uuid.UUID | None = None,
 ) -> Harness:
     await verify_copies(session, access, config)
     harness = Harness(
         workspace_id=access.workspace.id,
+        project_id=project_id,
         name=name,
         description=description,
         head_revision=1,
@@ -85,7 +92,9 @@ async def create(
 
 def _scoped(access: Access, harness_id: uuid.UUID) -> Select[Harness]:
     return select(Harness).where(
-        Harness.id == harness_id, Harness.workspace_id == access.workspace.id
+        Harness.id == harness_id,
+        Harness.workspace_id == access.workspace.id,
+        Harness.id.in_(visible_harnesses(access)),
     )
 
 
@@ -94,17 +103,18 @@ def _locked(access: Access, harness_id: uuid.UUID) -> Select[Harness]:
     return _scoped(access, harness_id).with_for_update().execution_options(populate_existing=True)
 
 
-async def get(session: AsyncSession, access: Access, harness_id: uuid.UUID) -> Harness:
-    harness = await session.scalar(_scoped(access, harness_id))
+async def get(
+    session: AsyncSession, access: Access, harness_id: uuid.UUID, *, lock: bool = False
+) -> Harness:
+    query = _locked if lock else _scoped
+    harness = await session.scalar(query(access, harness_id))
     if harness is None:
         raise NotFound("Harness not found.")
     return harness
 
 
 async def get_for_update(session: AsyncSession, access: Access, harness_id: uuid.UUID) -> Harness:
-    harness = await session.scalar(_locked(access, harness_id))
-    if harness is None:
-        raise NotFound("Harness not found.")
+    harness = await get(session, access, harness_id, lock=True)
     if harness.archived_at is not None:
         raise Conflict("This harness is archived. Restore it to make changes.", code="archived")
     return harness
@@ -118,9 +128,16 @@ async def list_page(
     archived: bool,
     cursor: str | None,
     limit: int,
-) -> list[tuple[Harness, HarnessRevision]]:
+    project_id: uuid.UUID | None = None,
+) -> list[tuple[Harness, HarnessRevision, Role]]:
+    roles = (
+        harness_roles()
+        .where(Membership.workspace_id == access.workspace.id, Membership.user_id == access.user.id)
+        .subquery()
+    )
     query = (
-        select(Harness, HarnessRevision)
+        select(Harness, HarnessRevision, roles.c.role)
+        .join(roles, roles.c.harness_id == Harness.id)
         .join(
             HarnessRevision,
             (HarnessRevision.harness_id == Harness.id)
@@ -133,11 +150,13 @@ async def list_page(
         .order_by(Harness.updated_at.desc(), Harness.id.desc())
         .limit(limit)
     )
+    if project_id is not None:
+        query = query.where(Harness.project_id == project_id)
     if search:
         query = query.where(Harness.name.icontains(search, autoescape=True))
     if cursor:
         query = query.where(tuple_(Harness.updated_at, Harness.id) < decode_cursor(cursor))
-    return [(h, r) for h, r in await session.execute(query)]
+    return [(h, r, Role(role)) for h, r, role in await session.execute(query)]
 
 
 async def update_details(
@@ -165,9 +184,7 @@ async def update_details(
 async def set_archived(
     session: AsyncSession, access: Access, harness_id: uuid.UUID, archived: bool
 ) -> Harness:
-    harness = await session.scalar(_locked(access, harness_id))
-    if harness is None:
-        raise NotFound("Harness not found.")
+    harness = await get(session, access, harness_id, lock=True)
     if (harness.archived_at is not None) != archived:
         harness.archived_at = datetime.now(UTC) if archived else None
         record(session, access, harness, "harness.archived" if archived else "harness.unarchived")

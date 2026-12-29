@@ -38,6 +38,18 @@ WRITES: dict[tuple[str, str], tuple[Permission, dict | None]] = {
     ("PATCH", WS + "/members/{user_id}"): (Permission.members_manage, {"role": "viewer"}),
     ("DELETE", WS + "/members/{user_id}"): (Permission.members_manage, None),
     ("POST", WS + "/harnesses"): (Permission.harness_write, {"name": "New"}),
+    ("PUT", HARNESS + "/project"): (Permission.projects_manage, {"project_id": None}),
+    ("POST", WS + "/projects"): (Permission.projects_manage, {"name": "New"}),
+    ("PATCH", WS + "/projects/{project_id}"): (Permission.projects_manage, {"name": "New"}),
+    ("DELETE", WS + "/projects/{project_id}"): (Permission.projects_manage, None),
+    ("PUT", WS + "/projects/{project_id}/members/{user_id}"): (
+        Permission.projects_manage,
+        {"role": "viewer"},
+    ),
+    ("DELETE", WS + "/projects/{project_id}/members/{user_id}"): (
+        Permission.projects_manage,
+        None,
+    ),
     ("PATCH", HARNESS): (Permission.harness_write, {"name": "New"}),
     ("POST", HARNESS + "/archive"): (Permission.harness_archive, None),
     ("POST", HARNESS + "/unarchive"): (Permission.harness_archive, None),
@@ -165,6 +177,7 @@ async def test_a_workspace_does_not_exist_for_an_outsider(app: FastAPI, sign_up:
 
 async def test_each_role_can_write_only_what_it_may(app: FastAPI, sign_up: SignUp):
     ada = await sign_up("Ada")
+    harness = await ada.create_harness()
     people = {Role.owner: ada}
     for role in Role:
         if role != Role.owner:
@@ -172,8 +185,13 @@ async def test_each_role_can_write_only_what_it_may(app: FastAPI, sign_up: SignU
             await join(ada, people[role], role)
     for role, person in people.items():
         for route, (permission, _) in WRITES.items():
-            response = await send(person.http, *route, {"workspace_id": ada.workspace_id})
             allowed = permission in ROLE_PERMISSIONS[role]
+            # The role for a harness is only known when there is one. Where the answer should be no,
+            # it is a real one, so that nothing but the role can be the reason.
+            ids = {"workspace_id": ada.workspace_id}
+            response = await send(
+                person.http, *route, ids if allowed else {**ids, "harness_id": harness["id"]}
+            )
             assert (response.status_code != 403) == allowed, (role, route, response.text)
             assert response.status_code not in (401, 500)
             if not allowed:
@@ -211,6 +229,7 @@ async def furnished(app: FastAPI, api: Api, ollama: FakeOllama) -> dict[str, obj
     key = await add(f"{url}/access-keys", WRITES["POST", HARNESS + "/access-keys"][1])
     await add(f"{url}/releases", PLACED)
     await add(f"{api.ws}/fragments", {"name": "order", "text": "Hi"})
+    project = await add(f"{api.ws}/projects", {"name": "Orders"})
     secret = {"name": "order", "origin": "https://a.example", "secret": "12345678"}
     await add(f"{api.ws}/credentials", secret)
 
@@ -236,13 +255,14 @@ async def furnished(app: FastAPI, api: Api, ollama: FakeOllama) -> dict[str, obj
     )  # fmt: skip
     owner = uuid.UUID(api.me["id"])
     decided = runner.reviews._open[review_id].answer
-    runner._waiting[call_id] = _Waiting(workspace_id, run_id, owner, decided)
+    runner._waiting[call_id] = _Waiting(workspace_id, harness_id, run_id, owner, decided)
     return {
         "workspace_id": api.workspace_id,
         "harness_id": harness["id"],
         "user_id": api.me["id"],
         "number": 2,
         "name": "order",
+        "project_id": project["id"],
         "run_id": run_id,
         "call_id": call_id,
         "review_id": review_id,
@@ -285,6 +305,10 @@ async def test_ids_of_another_workspace_lead_nowhere(
             assert (await eve.http.post(url + path, json=body)).status_code == 404, path
         listed = await eve.http.get(f"{url}/cases", params={"set_id": theirs["set_id"]})
         assert listed.status_code == 404
+        place = {"project_id": theirs["project_id"]}
+        assert (await eve.http.put(f"{url}/project", json=place)).status_code == 404
+        created = await eve.http.post(f"{eve.ws}/harnesses", json={"name": "New", **place})
+        assert created.status_code == 404
         copy = [{"name": "order", "revision": 1, "text": "Hi"}]
         saved = await eve.save(own, config(instructions={"system": "x", "fragments": copy}))
         assert saved.json()["error"]["code"] == "fragment_mismatch"

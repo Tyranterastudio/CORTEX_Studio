@@ -21,7 +21,7 @@ from tyrantera.harness.models import (
     PromptFragment,
     PromptFragmentRevision,
 )
-from tyrantera.identity.access import Access
+from tyrantera.identity.access import Access, visible_harnesses
 from tyrantera.identity.models import User
 
 MAX_FRAGMENTS = 200
@@ -221,7 +221,10 @@ async def revisions(
 async def users(
     session: AsyncSession, access: Access
 ) -> dict[str, list[tuple[uuid.UUID, str, int]]]:
-    """By fragment name: the harnesses whose latest revision has it, and which revision of it."""
+    """By fragment name: harnesses whose latest revision has it, and which revision of it.
+
+    Only those that this person may see.
+    """
     copies = HarnessRevision.config["instructions"]["fragments"]
     rows = await session.execute(
         select(Harness.id, Harness.name, copies)
@@ -232,6 +235,7 @@ async def users(
         )
         .where(
             Harness.workspace_id == access.workspace.id,
+            Harness.id.in_(visible_harnesses(access)),
             Harness.archived_at.is_(None),
         )
         .order_by(Harness.name, Harness.id)

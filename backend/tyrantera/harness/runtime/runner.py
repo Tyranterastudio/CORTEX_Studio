@@ -4,7 +4,15 @@ import asyncio
 import logging
 import uuid
 from collections import Counter
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Container,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AbstractAsyncContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -154,6 +162,7 @@ Settle = Callable[[AsyncSession, ResultEvent], Awaitable[None]]
 @dataclass(frozen=True)
 class _Waiting:
     workspace_id: uuid.UUID
+    harness_id: uuid.UUID
     run_id: uuid.UUID
     user_id: uuid.UUID
     decided: asyncio.Future[bool]
@@ -299,10 +308,16 @@ class Runner:
         run_id: uuid.UUID,
         call_id: uuid.UUID,
         user_id: uuid.UUID,
+        harnesses: Container[uuid.UUID],
         approved: bool,
     ) -> None:
-        """Answer for a waiting run. Only the person whose run it is has seen what it is about."""
+        """Answer for a waiting run. Only the person whose run it is has seen what it is about.
+
+        `harnesses` are those that they may run now, which can be fewer than when it started.
+        """
         waiting = self._waiting.get(call_id)
+        if waiting is not None and waiting.harness_id not in harnesses:
+            waiting = None
         if waiting is None or (waiting.workspace_id, waiting.run_id, waiting.user_id) != (
             workspace_id,
             run_id,
@@ -315,10 +330,12 @@ class Runner:
             waiting.decided.set_result(approved)
 
     async def _wait_for_person(
-        self, workspace_id: uuid.UUID, user_id: uuid.UUID, run_id: uuid.UUID, call_id: uuid.UUID
+        self, request: RunRequest, user_id: uuid.UUID, run_id: uuid.UUID, call_id: uuid.UUID
     ) -> bool:
         decided: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
-        self._waiting[call_id] = _Waiting(workspace_id, run_id, user_id, decided)
+        self._waiting[call_id] = _Waiting(
+            request.workspace_id, request.harness_id, run_id, user_id, decided
+        )
         try:
             return await asyncio.wait_for(decided, timeout=APPROVAL_SECONDS)
         except TimeoutError:
@@ -375,7 +392,7 @@ class Runner:
         events.put_nowait(StartedEvent(run_id=run_id))
         approve = nobody_to_ask
         if request.user_id is not None:
-            approve = partial(self._wait_for_person, request.workspace_id, request.user_id, run_id)
+            approve = partial(self._wait_for_person, request, request.user_id, run_id)
 
         async def escalate(question: ApprovalEvent) -> Verdict:
             return await self.reviews.ask(
