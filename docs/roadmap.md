@@ -75,8 +75,9 @@ Every workspace route is tested against outsiders, all six roles and ids of anot
 quick with 100,000 runs. Broken answers from models, a database that goes away and a stop in the middle of
 a run are handled and tested. Every screen works by keyboard and on a phone. The
 [runbook](operations.md) covers starting, upgrading, backup and incidents. The checks on GitHub build the
-Docker image, start it, migrate and stop it.
+Docker image, start it, migrate and stop it, and run every browser test in Chromium, Firefox and WebKit,
+which Safari is built on.
 
 ## Phase 8, next
 
-1. **A test with real screen readers**, and in Firefox and Safari.
+1. **A test with real screen readers**, and in Safari itself on a Mac and an iPhone.

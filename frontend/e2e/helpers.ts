@@ -34,6 +34,7 @@ export async function writePrompt(page: Page, text: string) {
   await editor.click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type(text);
+  await expect(editor).toHaveText(text);
 }
 
 export async function expectAccessible(page: Page) {

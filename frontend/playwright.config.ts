@@ -4,6 +4,10 @@ const port = 8123;
 const standInPort = 8124;
 const baseURL = `http://localhost:${port}`;
 
+// PLAYWRIGHT_BROWSER can be firefox, or webkit, which is what Safari is built on.
+const browser = process.env.PLAYWRIGHT_BROWSER ?? "chromium";
+if (browser !== "chromium" && browser !== "firefox" && browser !== "webkit") throw new Error(`No browser called ${browser}`);
+
 /** Runs the production build, served by the real API, against a real Postgres. */
 export default defineConfig({
   testDir: "e2e",
@@ -11,7 +15,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL, trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
+  use: { browserName: browser, baseURL, trace: "retain-on-failure", viewport: { width: 1440, height: 900 } },
   webServer: [
     {
       command: "node e2e/stand-ins.mjs",

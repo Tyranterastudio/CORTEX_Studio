@@ -80,8 +80,9 @@ test("focus stays on the page when what had it is removed, and each page is anno
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-test("copying from a dialog says so in the dialog", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("copying from a dialog says so in the dialog", async ({ page, context, browserName }) => {
+  // The others allow it after a click, and do not know these permissions.
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signUp(page);
   await createHarness(page, "Copy");
   await openModule(page, "Reliability");
