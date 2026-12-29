@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { call, errorMessage, http, type Credential } from "@/api/client";
 import { credentialsQuery } from "@/api/queries";
 import { ConfirmDialog, Dialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useToast } from "@/components/Toast";
 import { useWorkspace } from "@/features/shell/workspace";
+import { Field, ServerKeyNote } from "./parts";
 
 type Open = { kind: "add" } | { kind: "replace" | "remove"; credential: Credential } | null;
 
@@ -38,16 +39,7 @@ export function CredentialsSection() {
         <ErrorState error={keys.error} onRetry={() => void keys.refetch()} />
       ) : (
         <>
-          {!keys.data.can_store && (
-            <div className="setup-note">
-              <p>This server cannot store keys yet. Whoever runs it has to give it a key of its own to encrypt with:</p>
-              <ol>
-                <li>In the <code>backend</code> folder, run <code>uv run python -m tyrantera.core.vault</code>.</li>
-                <li>Put the line it prints in <code>backend/.env</code>, and keep a copy somewhere safe.</li>
-                <li>Restart the server.</li>
-              </ol>
-            </div>
-          )}
+          {!keys.data.can_store && <ServerKeyNote what="keys" />}
           {keys.data.items.length > 0 ? (
             <ul className="members">
               {keys.data.items.map((c) => (
@@ -80,17 +72,6 @@ export function CredentialsSection() {
       {open?.kind === "replace" && <ReplaceDialog credential={open.credential} onClose={close} />}
       {open?.kind === "remove" && <RemoveDialog credential={open.credential} onClose={close} />}
     </section>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: (props: { id: string; "aria-describedby": string | undefined }) => ReactNode }) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {children({ id, "aria-describedby": hint && `${id}-hint` })}
-      {hint && <p className="hint" id={`${id}-hint`}>{hint}</p>}
-    </div>
   );
 }
 

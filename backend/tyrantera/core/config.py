@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -7,6 +8,8 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tyrantera.core.vault import LocalVault, Vault, decode_key
+
+_ORIGIN = re.compile(r"https?://(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?")
 
 
 class Settings(BaseSettings):
@@ -22,6 +25,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://tyrantera:tyrantera@localhost:15432/tyrantera"
     # Browser origins allowed to make state-changing requests with a session cookie.
     allowed_origins: list[str] = ["http://localhost:5173", "http://localhost:8000"]
+    # Where people open the Studio, for links in messages. Unset means the first allowed origin.
+    public_url: str = ""
     cookie_secure: bool = False
     session_ttl_hours: int = Field(default=24 * 7, ge=1)
     allow_signup: bool = True
@@ -41,17 +46,26 @@ class Settings(BaseSettings):
     # unless its harness says otherwise, so one run alone does not get there.
     circuit_failures: int = Field(default=5, ge=1, description="Per workspace, per process.")
     circuit_open_seconds: float = Field(default=30, gt=0, le=3_600, allow_inf_nan=False)
-    # `host:port` pairs on a private network that tools may call. Others there are refused.
+    # `host:port` pairs on a private network that tools and review webhooks may call. Others there
+    # are refused.
     tool_private_hosts: list[str] = []
     # The same for model servers whose address is in a harness, which may then also use http.
     model_private_hosts: list[str] = []
-    # Encrypts stored API keys. Unset means none can be stored.
+    # Encrypts stored API keys and webhooks. Unset means none can be stored.
     secret_key: SecretStr | None = None
     # Earlier keys, which can still open what they encrypted.
     old_secret_keys: list[SecretStr] = []
     # Built frontend to serve from the same origin. Unset when Vite serves it.
     static_dir: Path | None = None
     log_level: str = "INFO"
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_url_is_an_origin(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if value and not _ORIGIN.fullmatch(value):
+            raise ValueError("write only the start of the address, such as https://studio.example")
+        return value
 
     @field_validator("secret_key")
     @classmethod
@@ -73,6 +87,11 @@ class Settings(BaseSettings):
         if self.environment == "production" and not self.cookie_secure:
             raise ValueError("TYR_COOKIE_SECURE must be true in production")
         return self
+
+    def studio_url(self) -> str:
+        """Where links in messages lead. Never taken from a request, which anyone can word."""
+        first = next(iter(self.allowed_origins), "")
+        return self.public_url or (first if _ORIGIN.fullmatch(first) else "http://localhost:8000")
 
     def make_vault(self) -> Vault | None:
         if self.secret_key is None:

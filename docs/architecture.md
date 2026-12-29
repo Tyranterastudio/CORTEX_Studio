@@ -224,6 +224,32 @@ The judge's reason can quote what it read, so it is shown to whoever decides and
 tool stage, a call's input is judged only for its subject, because the model wrote it. The tool's
 answer is judged for injection too. Testing one tool asks no judge and says which policies it skipped.
 
+## How reviewers are told
+
+A workspace can store one webhook address. `harness/review_webhook.py` sends to it, `runtime/webhook.py` writes
+the message and makes the call, and `review_webhook_api.py` is what Settings uses.
+
+- **Each service gets a body of its own**, so whoever stores the address says which it is. Slack wants `text`,
+  Discord `content` and Teams an Adaptive Card, and none documents what it does with the fields of another.
+  Teams means its Workflows, since Microsoft retired the older connectors in May 2026.
+- **Names cannot do anything.** People type them, so line breaks and invisible characters are dropped. Slack's
+  control characters are escaped and it is told not to look for links. In Discord every sign is escaped and
+  mentions are off. In Teams names go into text that is not read as Markdown.
+- **The run never waits for it.** Announcing a review only starts a task. A workspace sends one notice at a time
+  and 20 may wait, a server sends 8 at once and 500 may wait, and what does not fit is left out. Stopping
+  the server ends them all.
+- **A notice is sent once.** It is tried up to three times, 2 and 10 seconds apart or as long as the
+  service asks, up to 30 seconds. That is only after a failed connection, a 429 or a 5xx. If a
+  chat's answer got lost, the message may be there, so it is not repeated. One's own server can tell by the
+  `webhook-id`, so there it is. Before each attempt the review has to be still open.
+- **The address is a secret.** It is encrypted like an API key, bound to its row, service and host, and only the host
+  is shown. For one's own server the signing key is in the same ciphertext.
+- **Calls are checked** like those of tools, with the same `TYR_TOOL_PRIVATE_HOSTS`. A second list would add
+  nothing, because whoever may store an address may also point a tool at such a host. The answer's text is not read.
+- **Links lead to `TYR_PUBLIC_URL`**, or else to the first allowed origin. A request's own headers could name any
+  other place.
+- **The last result** is kept with the address and shown in Settings, without anything the other server said.
+
 ## How an API key is kept
 
 An owner or admin stores a key with a name and the one server it is for. Models and tools refer to the name, so
@@ -342,6 +368,7 @@ gone, and each server deletes them every 5 minutes.
 | `releases` | What each stage runs, and every change to it | Append-only by database trigger |
 | `access_keys` | Keys of applications, as hashes | Kept once revoked, so runs still name them |
 | `idempotent_calls` | Calls that may be repeated, with their encrypted answers | Deleted after 24 hours |
+| `review_webhooks` | Where reviewers are told, encrypted, and what came of the last message | One per workspace |
 | `harness_runs` | Steps and measurements of each run | No prompt or response text |
 | `audit_events` | Who did what | Append-only by database trigger; never holds configuration content |
 
@@ -403,8 +430,13 @@ Every failure has the same body. `code` is stable; `message` is for people.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.
 - **A judge can be wrong or be talked round** by the text it judges. How often depends on the model,
   and has not been measured here. Check it with your own test cases before relying on it.
-- **A reviewer is not notified** by email or chat. The Reviews link counts what waits while Tyrantera
-  is open. A waiting run also takes up one of the workspace's concurrent runs.
+- **Reviewers are told through one webhook per workspace**, not by email and not one by one. The message can
+  reach someone who may not review, who then only sees that a run waits. If the server stops, notices
+  that were not sent yet are lost along with their runs.
+- **Slack, Discord and Teams have not received a real notice yet.** The messages follow their documentation and
+  are tested against stand-ins. **Send a test** shows whether the service took one.
+- **A 5xx from a chat is taken to mean that nothing was posted.** If it was, the notice shows up twice.
+- **A waiting run takes up one of the workspace's concurrent runs.**
 - **If a run ends while a reviewer's answer is being saved**, the audit log keeps the answer although the
   run did not get it. The reviewer is told so.
 - **A very long text made to look like tokens can hold up the server** for seconds in the secret policy:

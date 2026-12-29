@@ -5718,6 +5718,125 @@
         "title": "ReviewOut",
         "type": "object"
       },
+      "ReviewWebhookIn": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WebhookKind"
+          },
+          "url": {
+            "description": "The whole address. It is encrypted and never returned.",
+            "format": "password",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "kind",
+          "url"
+        ],
+        "title": "ReviewWebhookIn",
+        "type": "object"
+      },
+      "ReviewWebhookOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WebhookKind"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebhookResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What came of the last message."
+          },
+          "readable": {
+            "description": "False when the server lost the key it was encrypted with.",
+            "title": "Readable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "host",
+          "readable",
+          "created_at",
+          "last"
+        ],
+        "title": "ReviewWebhookOut",
+        "type": "object"
+      },
+      "ReviewWebhookSet": {
+        "properties": {
+          "signing_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verifies the signature of each message, on a server of your own. Shown once.",
+            "title": "Signing Secret"
+          },
+          "webhook": {
+            "$ref": "#/components/schemas/ReviewWebhookOut"
+          }
+        },
+        "required": [
+          "webhook",
+          "signing_secret"
+        ],
+        "title": "ReviewWebhookSet",
+        "type": "object"
+      },
+      "ReviewWebhookSettings": {
+        "properties": {
+          "can_store": {
+            "description": "Whether this server has a key to encrypt with.",
+            "title": "Can Store",
+            "type": "boolean"
+          },
+          "link": {
+            "description": "Where the link in each message leads.",
+            "title": "Link",
+            "type": "string"
+          },
+          "webhook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewWebhookOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "can_store",
+          "link",
+          "webhook"
+        ],
+        "title": "ReviewWebhookSettings",
+        "type": "object"
+      },
       "RevisionOut": {
         "properties": {
           "config": {
@@ -7636,6 +7755,40 @@
           "detail"
         ],
         "title": "WarningEvent",
+        "type": "object"
+      },
+      "WebhookKind": {
+        "enum": [
+          "slack",
+          "discord",
+          "teams",
+          "own"
+        ],
+        "title": "WebhookKind",
+        "type": "string"
+      },
+      "WebhookResult": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "detail",
+          "at"
+        ],
+        "title": "WebhookResult",
         "type": "object"
       },
       "WithdrawIn": {
@@ -12707,6 +12860,244 @@
         "summary": "Change Role",
         "tags": [
           "workspaces"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/review-webhook": {
+      "delete": {
+        "operationId": "remove_review_webhook_v1_workspaces__workspace_id__review_webhook_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Remove Review Webhook",
+        "tags": [
+          "reviews"
+        ]
+      },
+      "get": {
+        "description": "What is stored, without the address, and what came of the last message.",
+        "operationId": "get_review_webhook_v1_workspaces__workspace_id__review_webhook_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewWebhookSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Get Review Webhook",
+        "tags": [
+          "reviews"
+        ]
+      },
+      "put": {
+        "description": "Store the address, in place of an earlier one.",
+        "operationId": "set_review_webhook_v1_workspaces__workspace_id__review_webhook_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewWebhookIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewWebhookSet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Set Review Webhook",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/review-webhook/test": {
+      "post": {
+        "description": "Send a test message once, and wait for what comes of it.",
+        "operationId": "test_review_webhook_v1_workspaces__workspace_id__review_webhook_test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Test Review Webhook",
+        "tags": [
+          "reviews"
         ]
       }
     },

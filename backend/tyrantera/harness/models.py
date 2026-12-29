@@ -376,3 +376,21 @@ class Credential(IdMixin, CreatedMixin, Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
+
+
+class ReviewWebhook(IdMixin, CreatedMixin, Base):
+    """Where a workspace is told that a run waits for a reviewer. Its address is encrypted."""
+
+    __tablename__ = "review_webhooks"
+    __table_args__ = (UniqueConstraint("workspace_id"),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(20))
+    # All of the address that is ever shown.
+    host: Mapped[str] = mapped_column(String(300))
+    key_id: Mapped[str] = mapped_column(String(200))
+    sealed: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    # What came of the last message.
+    last_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_ok: Mapped[bool | None] = mapped_column(Boolean)
+    last_detail: Mapped[str | None] = mapped_column(Text)

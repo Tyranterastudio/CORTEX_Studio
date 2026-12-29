@@ -70,6 +70,15 @@ export const reviewsQuery = (workspaceId: string) =>
     refetchInterval: 5_000,
   });
 
+/** Where reviewers are told outside the Studio, and what came of the last message. */
+export const reviewWebhookQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: ["review-webhook", workspaceId],
+    queryFn: () => call(http.GET("/v1/workspaces/{workspace_id}/review-webhook", { params: { path: { workspace_id: workspaceId } } })),
+    // A run can send one at any time.
+    staleTime: 0,
+  });
+
 /** Prompt text the workspace's harnesses share, each at its latest revision. */
 export const fragmentsQuery = (workspaceId: string) =>
   queryOptions({

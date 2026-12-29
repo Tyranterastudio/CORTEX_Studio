@@ -31,6 +31,8 @@ from tyrantera.harness.idempotency import sweep
 from tyrantera.harness.public_api import router as public_router
 from tyrantera.harness.release_api import router as release_router
 from tyrantera.harness.review_api import router as review_router
+from tyrantera.harness.review_webhook import ReviewWebhooks
+from tyrantera.harness.review_webhook_api import router as review_webhook_router
 from tyrantera.harness.run_api import router as run_router
 from tyrantera.harness.runtime import anthropic
 from tyrantera.harness.runtime.circuit import Circuits
@@ -41,6 +43,7 @@ from tyrantera.harness.runtime.network import Network
 from tyrantera.harness.runtime.ollama import Ollama, make_client
 from tyrantera.harness.runtime.openai import ChatCompletions, Responses
 from tyrantera.harness.runtime.runner import Runner, WithKeys
+from tyrantera.harness.runtime.webhook import WebhookSender
 from tyrantera.harness.runtime.wire import Wire
 from tyrantera.harness.trace_api import router as trace_router
 from tyrantera.identity.api import router as identity_router
@@ -76,6 +79,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             model_network = Network(settings.model_private_hosts)
             app.state.networks = [tool_network, model_network]
             app.state.wire = Wire(model_network)
+            app.state.review_webhooks = ReviewWebhooks(
+                app.state.sessionmaker,
+                WebhookSender(tool_network),
+                app.state.vault,
+                settings.studio_url(),
+            )
             app.state.runner = Runner(
                 app.state.sessionmaker,
                 {Provider.ollama: app.state.ollama} if app.state.ollama else {},
@@ -84,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 max_concurrent=settings.max_concurrent_runs,
                 circuits=Circuits(settings.circuit_failures, settings.circuit_open_seconds),
                 with_keys=_with_keys(settings, claude, app.state.wire),
+                announce=app.state.review_webhooks.announce,
             )
             app.state.access_key_rate = RateLimit()
             app.state.access_key_reads = RateLimit()
@@ -93,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sweeping.cancel()
             await app.state.evaluator.stop()
             await app.state.runner.stop()
+            await app.state.review_webhooks.stop()
         await engine.dispose()
 
     app = FastAPI(title="Tyrantera API", version="0.1.0", lifespan=lifespan)
@@ -109,6 +120,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         fragment_router,
         run_router,
         review_router,
+        review_webhook_router,
         trace_router,
         case_router,
         evaluation_router,

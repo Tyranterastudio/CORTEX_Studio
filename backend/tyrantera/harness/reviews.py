@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -38,9 +39,16 @@ class Review:
     )
 
 
+# Tells reviewers elsewhere, and gets a way to ask whether the review is still open. Must not wait.
+Announce = Callable[[Review, Callable[[], bool]], None]
+
+
 class Reviews:
-    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    def __init__(
+        self, sessionmaker: async_sessionmaker[AsyncSession], announce: Announce | None = None
+    ) -> None:
         self._sessionmaker = sessionmaker
+        self._announce = announce
         self._open: dict[uuid.UUID, Review] = {}
 
     async def ask(self, review: Review) -> Verdict:
@@ -51,6 +59,11 @@ class Reviews:
         self._open[key] = review
         logger.info("run waits for a reviewer")
         try:
+            if self._announce is not None:
+                try:
+                    self._announce(review, lambda: key in self._open)
+                except Exception:
+                    logger.exception("review could not be announced")
             await asyncio.wait({review.answer}, timeout=REVIEW_SECONDS)
             if not review.answer.done() and key in self._open:
                 return "unanswered"

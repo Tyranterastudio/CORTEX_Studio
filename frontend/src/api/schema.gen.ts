@@ -1033,6 +1033,51 @@ export interface paths {
         patch: operations["change_role_v1_workspaces__workspace_id__members__user_id__patch"];
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/review-webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review Webhook
+         * @description What is stored, without the address, and what came of the last message.
+         */
+        get: operations["get_review_webhook_v1_workspaces__workspace_id__review_webhook_get"];
+        /**
+         * Set Review Webhook
+         * @description Store the address, in place of an earlier one.
+         */
+        put: operations["set_review_webhook_v1_workspaces__workspace_id__review_webhook_put"];
+        post?: never;
+        /** Remove Review Webhook */
+        delete: operations["remove_review_webhook_v1_workspaces__workspace_id__review_webhook_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/review-webhook/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Review Webhook
+         * @description Send a test message once, and wait for what comes of it.
+         */
+        post: operations["test_review_webhook_v1_workspaces__workspace_id__review_webhook_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/reviews": {
         parameters: {
             query?: never;
@@ -3659,6 +3704,57 @@ export interface components {
              */
             started_by: string;
         };
+        /** ReviewWebhookIn */
+        ReviewWebhookIn: {
+            kind: components["schemas"]["WebhookKind"];
+            /**
+             * Url
+             * Format: password
+             * @description The whole address. It is encrypted and never returned.
+             */
+            url: string;
+        };
+        /** ReviewWebhookOut */
+        ReviewWebhookOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Host */
+            host: string;
+            kind: components["schemas"]["WebhookKind"];
+            /** @description What came of the last message. */
+            last: components["schemas"]["WebhookResult"] | null;
+            /**
+             * Readable
+             * @description False when the server lost the key it was encrypted with.
+             */
+            readable: boolean;
+        };
+        /** ReviewWebhookSet */
+        ReviewWebhookSet: {
+            /**
+             * Signing Secret
+             * @description Verifies the signature of each message, on a server of your own. Shown once.
+             */
+            signing_secret: string | null;
+            webhook: components["schemas"]["ReviewWebhookOut"];
+        };
+        /** ReviewWebhookSettings */
+        ReviewWebhookSettings: {
+            /**
+             * Can Store
+             * @description Whether this server has a key to encrypt with.
+             */
+            can_store: boolean;
+            /**
+             * Link
+             * @description Where the link in each message leads.
+             */
+            link: string;
+            webhook: components["schemas"]["ReviewWebhookOut"] | null;
+        };
         /** RevisionOut */
         RevisionOut: {
             config: components["schemas"]["HarnessConfig-Output"];
@@ -4503,6 +4599,23 @@ export interface components {
              * @constant
              */
             type: "warning";
+        };
+        /**
+         * WebhookKind
+         * @enum {string}
+         */
+        WebhookKind: "slack" | "discord" | "teams" | "own";
+        /** WebhookResult */
+        WebhookResult: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Detail */
+            detail: string;
+            /** Ok */
+            ok: boolean;
         };
         /** WithdrawIn */
         WithdrawIn: {
@@ -6937,6 +7050,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_review_webhook_v1_workspaces__workspace_id__review_webhook_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWebhookSettings"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_review_webhook_v1_workspaces__workspace_id__review_webhook_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewWebhookIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewWebhookSet"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_review_webhook_v1_workspaces__workspace_id__review_webhook_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    test_review_webhook_v1_workspaces__workspace_id__review_webhook_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookResult"];
                 };
             };
             /** @description The request was refused */
