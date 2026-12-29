@@ -50,6 +50,7 @@ from tyrantera.harness.runtime.toolbox import (
     ToolCallEvent,
     ToolEvent,
     ToolResultEvent,
+    nothing,
 )
 
 logger = logging.getLogger(__name__)
@@ -222,9 +223,14 @@ class Runner:
     def _keys(self, workspace_id: uuid.UUID) -> Keys:
         return partial(credentials.signer, self._sessionmaker, self._vault, workspace_id)
 
-    def toolbox(self, workspace_id: uuid.UUID, config: HarnessConfig) -> Toolbox:
+    def toolbox(
+        self,
+        workspace_id: uuid.UUID,
+        config: HarnessConfig,
+        acting: Callable[[], Awaitable[None]] = nothing,
+    ) -> Toolbox:
         """The tools of a harness, with the API keys of its own workspace."""
-        return Toolbox(config, self.tools, self._keys(workspace_id))
+        return Toolbox(config, self.tools, self._keys(workspace_id), acting)
 
     def providers_for(self, workspace_id: uuid.UUID) -> Mapping[ProviderName, Provider]:
         keys = self._keys(workspace_id)
