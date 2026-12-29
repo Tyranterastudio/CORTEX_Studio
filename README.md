@@ -267,7 +267,8 @@ cd sdk/typescript && npm run lint && npm test    # uses the tools installed in f
 ```
 
 `npm run e2e` drives the production build through the real API. It needs Chromium once:
-`npx playwright install chromium`.
+`npx playwright install chromium`. For another browser, install `firefox` or `webkit` and set
+`PLAYWRIGHT_BROWSER` to it.
 
 `scripts/check-image.sh` builds the Docker image, starts it with a database of its own, checks it and
 removes it again. It needs Docker, curl, and ports 8000 and 15432 free. On Windows, run it in WSL.

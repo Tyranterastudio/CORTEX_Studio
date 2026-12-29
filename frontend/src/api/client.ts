@@ -95,14 +95,23 @@ export async function streamRun(
     { params: { path }, body, signal, parseAs: "stream" },
   );
   if (!response.ok || !data) throw apiError(response, error);
-  const reader = (data as ReadableStream<Uint8Array>).pipeThrough(new TextDecoderStream() as ReadableWritablePair<string, Uint8Array>).getReader();
-  let rest = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    const lines = (rest + value).split("\n");
-    rest = lines.pop() ?? "";
-    if (lines.length) onEvents(lines.map((line) => JSON.parse(line) as RunEvent));
+  const reader = (data as ReadableStream<Uint8Array>).getReader();
+  // Safari leaves a read waiting when its request is aborted. Cancelling ends it everywhere.
+  const stop = () => void reader.cancel().catch(() => undefined);
+  signal.addEventListener("abort", stop);
+  try {
+    const decoder = new TextDecoder();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return;
+      const lines = (rest + decoder.decode(value, { stream: true })).split("\n");
+      rest = lines.pop() ?? "";
+      if (lines.length) onEvents(lines.map((line) => JSON.parse(line) as RunEvent));
+    }
+  } finally {
+    signal.removeEventListener("abort", stop);
   }
 }
 
