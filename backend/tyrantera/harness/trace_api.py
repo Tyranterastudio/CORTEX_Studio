@@ -14,7 +14,7 @@ from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import NotFound
 from tyrantera.core.pagination import decode_cursor, encode_cursor
 from tyrantera.harness import service
-from tyrantera.harness.models import HarnessRun
+from tyrantera.harness.models import BackgroundRun, HarnessRun
 from tyrantera.harness.runtime.engine import RunState
 from tyrantera.harness.runtime.runner import RunContent, RunOut
 from tyrantera.harness.runtime.trace import Span, spans
@@ -28,6 +28,10 @@ CanRead = Annotated[Access, Depends(require(Permission.harness_read))]
 class RunPage(BaseModel):
     items: list[RunOut]
     next_cursor: str | None
+    unfinished: int = Field(
+        description="Background runs of this harness that wait or go on. They are listed once they "
+        "have ended."
+    )
 
 
 class TraceOut(BaseModel):
@@ -110,8 +114,18 @@ async def list_runs(
     rows = list(await session.scalars(query))
     items = [RunOut.build(run) for run in rows[:limit]]
     more = len(rows) > limit
+    unfinished = await session.scalar(
+        select(func.count())
+        .select_from(BackgroundRun)
+        .where(
+            BackgroundRun.workspace_id == harness.workspace_id,
+            BackgroundRun.harness_id == harness.id,
+            BackgroundRun.ended_at.is_(None),
+        )
+    )
     return RunPage(
         items=items,
+        unfinished=unfinished or 0,
         next_cursor=encode_cursor(items[-1].started_at, items[-1].id) if more else None,
     )
 

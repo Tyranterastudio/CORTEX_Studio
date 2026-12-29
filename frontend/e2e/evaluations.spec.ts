@@ -99,6 +99,51 @@ test("stop an evaluation that would not end", async ({ page }) => {
   await expect(report(page)).toContainText("Not run");
 });
 
+test("say when an evaluation waits for a server, and why one was interrupted", async ({ page }) => {
+  await localHarness(page);
+  await saveRevision(page, 2);
+  await tab(page, "Evaluations");
+  await page.getByRole("button", { name: "Add test case" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Offers tea");
+  await page.getByRole("dialog").getByLabel("User message").fill("Tea please");
+  await page.getByRole("dialog").getByRole("button", { name: "Add test case" }).click();
+  await page.getByRole("button", { name: "Evaluate revision 2" }).click();
+  await expect(report(page)).toContainText("1 of 1 passed");
+
+  // This server is not going to stop, so its answers are changed to what they are when one does.
+  const note = "The server stopped after a tool that can change something was called. It was not run again, because that could repeat the change.";
+  let now: object = { status: "running", waiting: true, finished_at: null };
+  await page.route(/\/v1\/.*\/evaluations(\/[^/]+)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: Array.isArray(body) ? body.map((e: object) => ({ ...e, ...now })) : { ...body, ...now } });
+  });
+  const list = page.getByRole("region", { name: "Evaluations", exact: true });
+  await page.reload();
+  await expect(report(page)).toContainText("waiting for a server");
+  await expect(report(page)).toContainText("The next one with room goes on with it by itself");
+  await expect(report(page).getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(list).toContainText("Waiting for a server");
+  await expectAccessible(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/waiting.png`, fullPage: true });
+
+  // The page asks again by itself.
+  now = { status: "interrupted", waiting: false, note };
+  await expect(report(page)).toContainText(note);
+  await expect(list).toContainText("Interrupted");
+  await expect(report(page).getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await expectAccessible(page);
+  if (process.env.SHOTS) {
+    await page.screenshot({ path: `${process.env.SHOTS}/interrupted.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${process.env.SHOTS}/interrupted-390.png`, fullPage: true });
+    now = { status: "running", waiting: true, finished_at: null };
+    await page.reload();
+    await expect(report(page)).toContainText("waiting for a server");
+    await page.screenshot({ path: `${process.env.SHOTS}/waiting-390.png`, fullPage: true });
+  }
+});
+
 test("a model scores the answer against a statement", async ({ page }) => {
   await localHarness(page);
   await saveRevision(page, 2);

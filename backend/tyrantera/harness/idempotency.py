@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tyrantera.core.errors import AppError, Conflict, Invalid
 from tyrantera.core.vault import CannotOpen, LocalVault, Sealed, Vault
 from tyrantera.harness.access_keys import Caller
-from tyrantera.harness.models import IdempotentCall
+from tyrantera.harness.models import BackgroundRun, IdempotentCall
 from tyrantera.harness.runtime.engine import RunState
 from tyrantera.harness.runtime.runner import ResultEvent
 
@@ -90,12 +90,18 @@ class Claim:
             # The server is stopping. Nobody wants that answer again, so a repeat may run.
             await session.execute(delete(IdempotentCall).where(IdempotentCall.id == self.id))
             return
-        sealed = await self.vault.seal(self.render(result).model_dump_json(), self.id.bytes)
-        await session.execute(
+        await self.keep(session, self.render(result))
+
+    async def keep(self, session: AsyncSession, answer: BaseModel) -> bool:
+        """Store what repeats get. False when another call has taken this over meanwhile."""
+        sealed = await self.vault.seal(answer.model_dump_json(), self.id.bytes)
+        kept = await session.scalar(
             update(IdempotentCall)
             .where(IdempotentCall.id == self.id)
             .values(key_id=sealed.key_id, sealed=sealed.data)
+            .returning(IdempotentCall.id)
         )
+        return kept is not None
 
     async def release(self) -> None:
         """The call was refused before it ran, so a repeat may run."""
@@ -121,7 +127,11 @@ async def claim(
     own_vault = _own_vault(caller)
     key_hash = _hash(caller, "key", idempotency_key)
     # As the server reads it, so spacing and the order of fields make no difference.
-    fields = json.dumps(body.model_dump(mode="json"), sort_keys=True)
+    given = body.model_dump(mode="json")
+    if not given.get("background"):
+        # Servers from before this field existed did not hash it, and their answers still count.
+        given.pop("background", None)
+    fields = json.dumps(given, sort_keys=True)
     body_hash = await asyncio.to_thread(_hash, caller, "body", fields)
 
     call_id = uuid.uuid4()
@@ -196,6 +206,9 @@ async def sweep(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
             async with sessionmaker() as session:
                 await session.execute(
                     delete(IdempotentCall).where(IdempotentCall.created_at < func.now() - KEPT)
+                )
+                await session.execute(
+                    delete(BackgroundRun).where(BackgroundRun.ended_at < func.now() - KEPT)
                 )
                 await session.commit()
         except Exception:

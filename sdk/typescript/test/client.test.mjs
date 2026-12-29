@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
 import { ApiError, ConnectionError, HarnessClient, RunFailedError, TimeoutError, TyranteraError } from "@tyrantera/harness";
-import { cut, DONE, FAILED, fake, HARNESS, json, KEY, refuse, RUN, thrown } from "./fake.mjs";
+import { cut, DONE, FAILED, fake, HARNESS, inBackground, json, KEY, refuse, RUN, thrown } from "./fake.mjs";
 
 const HELLO = { values: { user_message: "Hello" } };
 const WHOLE = { baseUrl: "https://tyrantera.example.com", harness: HARNESS, accessKey: KEY };
@@ -192,6 +192,139 @@ test("a run can be looked up, whatever became of it", async (t) => {
   assert.equal(`${asked[1]?.method} ${asked[1]?.url}`, `GET /v1/harnesses/${HARNESS}/runs/${RUN}`);
   await assert.rejects(client().getRun("../../elsewhere"), TyranteraError);
   assert.equal(asked.length, 2);
+});
+
+test("a run in the background is started, looked up and waited for, with growing pauses", async (t) => {
+  /** @type {number[]} */
+  const looks = [];
+  const server = inBackground({ looks: 4 });
+  const { client, asked } = await fake(t, (call, response) => {
+    if (call.method === "GET") looks.push(performance.now());
+    return server(call, response);
+  });
+  const started = await client().startRun({ ...HELLO, idempotencyKey: "report" });
+  assert.equal(started.status, "queued");
+  assert.deepEqual(asked[0]?.body, { ...HELLO, history: [], background: true });
+  assert.equal((await client().getRun(started.id)).status, "running");
+
+  const run = await client().waitForRun(started.id);
+  assert.deepEqual(run, { ...DONE, id: started.id, replayed: false });
+  const [first = 0, second = 0, third = 0, fourth = 0] = looks.slice(1);
+  assert.equal(looks.length, 5);
+  assert.ok(second - first >= 790 && third - second >= 1_190 && fourth - third >= 1_790, String(looks));
+  // One that has ended needs a single look.
+  await client().waitForRun(started.id);
+  assert.equal(looks.length, 6);
+});
+
+test("starting in the background is always safe to try again", async (t) => {
+  const server = inBackground();
+  // The server starts the run, and the connection breaks before the answer.
+  const lost = await fake(t, (call, response) => {
+    if (lost.asked.length > 1) return server(call, response);
+    return server(call, /** @type {any} */ ({ writeHead: () => ({ end: () => response.destroy() }) }));
+  });
+  const { id } = await lost.client().startRun(HELLO);
+  const [one, two] = lost.asked.map((call) => call.headers["idempotency-key"]);
+  assert.match(String(one), /^[\da-f-]{36}$/);
+  assert.equal(one, two);
+  assert.equal((await lost.client().waitForRun(id)).output, "Hi");
+
+  const other = await lost.client().startRun(HELLO);
+  assert.notEqual(other.id, id);
+  const named = await lost.client().startRun({ ...HELLO, idempotencyKey: "a" });
+  assert.equal((await lost.client().startRun({ ...HELLO, idempotencyKey: "a" })).id, named.id);
+  assert.equal((await thrown(lost.client().startRun({ values: {}, idempotencyKey: "a" }))).code, "idempotency_key_reused");
+});
+
+test("waiting throws when the run failed, or its output is gone", async (t) => {
+  const failed = await fake(t, inBackground({ looks: 0, end: FAILED }));
+  const { id } = await failed.client().startRun(HELLO);
+  const error = await thrown(failed.client().waitForRun(id));
+  assert.ok(error instanceof RunFailedError);
+  assert.equal(error.run.failure_message, "Sorry.");
+
+  const old = await fake(t, json(200, { ...DONE, output: null }));
+  const gone = await thrown(old.client().waitForRun(RUN));
+  assert.ok(!(gone instanceof RunFailedError));
+  assert.match(gone.message, /completed, but the server does not have its output/);
+});
+
+test("ending a wait does not stop the run", async (t) => {
+  const { client, asked } = await fake(t, inBackground({ looks: 3 }));
+  const { id } = await client().startRun(HELLO);
+  const late = await thrown(client().waitForRun(id, { timeoutMs: 300 }));
+  assert.ok(late instanceof TimeoutError);
+  assert.match(late.message, /not ended after 0.3 seconds. It goes on/);
+  const reason = new Error("Enough");
+  assert.equal(await thrown(client().waitForRun(id, { signal: signalIn(200, reason) })), reason);
+  assert.equal(await thrown(client().waitForRun(id, { signal: AbortSignal.abort(reason) })), reason);
+  assert.ok(asked.every((call) => !call.url.endsWith("/cancel")));
+  assert.equal((await client().waitForRun(id)).output, "Hi");
+
+  // Also while the server is silent. The time limit of the client is for calls and not for the wait.
+  const silent = await fake(t, () => {});
+  assert.equal(await thrown(silent.client().waitForRun(RUN, { signal: signalIn(200, reason) })), reason);
+  await silent.asked[0]?.closed;
+});
+
+test("a wait goes on through a restart and keeps to the pace of the key", async (t) => {
+  /** @type {number[]} */
+  const looks = [];
+  const answers = [cut, refuse(503, "database_unavailable"), refuse(502, "bad_gateway"), refuse(429, "rate_limited", { "Retry-After": "3" }), json(200, DONE)];
+  const { client } = await fake(t, (call, response) => answers[Math.min(looks.push(performance.now()), answers.length) - 1]?.(call, response));
+  assert.equal((await client({ maxRetries: 0 }).waitForRun(RUN)).output, "Hi");
+  assert.equal(looks.length, 5);
+  assert.ok((looks[4] ?? 0) - (looks[3] ?? 0) >= 2_990);
+
+  // A look that gets no answer is given up, and the next one tried.
+  const stuck = await fake(t, () => {}, json(200, DONE));
+  assert.equal((await stuck.client({ timeoutMs: 200 }).waitForRun(RUN)).output, "Hi");
+
+  for (const [status, code] of /** @type {const} */ ([[401, "unauthenticated"], [404, "not_found"]])) {
+    const { client, asked } = await fake(t, refuse(status, code));
+    assert.equal((await thrown(client().waitForRun(RUN))).code, code);
+    assert.equal(asked.length, 1);
+  }
+});
+
+test("a wait gives up on a server that stays away", async (t) => {
+  const { client, asked } = await fake(t, cut);
+  // Moves the clock on by more than 2 minutes at the second look.
+  const now = Date.now;
+  t.after(() => (Date.now = now));
+  Date.now = () => now() + (asked.length > 1 ? 121_000 : 0);
+  assert.ok((await thrown(client({ maxRetries: 0 }).waitForRun(RUN))) instanceof ConnectionError);
+  assert.equal(asked.length, 2);
+});
+
+test("waits of one client share the pace of its key", async (t) => {
+  /** @type {number[]} */
+  const looks = [];
+  const { client } = await fake(t, (call, response) => {
+    looks.push(performance.now());
+    return json(200, looks.length > 3 ? DONE : { ...DONE, status: "running", output: null, duration_ms: null })(call, response);
+  });
+  const one = client();
+  await Promise.all([one.waitForRun(RUN), one.waitForRun(RUN), one.waitForRun(RUN)]);
+  assert.equal(looks.length, 6);
+  assert.ok((looks[3] ?? 0) - (looks[0] ?? 0) >= 3_500, String(looks));
+});
+
+test("a run in the background can be cancelled, more than once", async (t) => {
+  const { client, asked } = await fake(t, inBackground({ looks: 99 }));
+  const { id } = await client().startRun(HELLO);
+  assert.equal(await client().cancelRun(id), undefined);
+  assert.equal(`${asked[1]?.method} ${asked[1]?.url}`, `POST /v1/harnesses/${HARNESS}/runs/${id}/cancel`);
+  await client().cancelRun(id);
+  assert.equal((await thrown(client().waitForRun(id))).run.status, "cancelled");
+  assert.equal((await thrown(client().cancelRun(RUN))).status, 409);
+  assert.equal((await thrown(client().cancelRun(HARNESS))).status, 404);
+  await assert.rejects(client().cancelRun("../../elsewhere"), TyranteraError);
+
+  const broken = await fake(t, cut, (_, response) => response.writeHead(204).end());
+  await broken.client().cancelRun(RUN);
+  assert.equal(broken.asked.length, 2);
 });
 
 test("a server may be silent for longer than Node's fetch waits, whatever connects for it", async (t) => {

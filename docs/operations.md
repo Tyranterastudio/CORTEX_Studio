@@ -68,14 +68,17 @@ Keep its `--timeout-graceful-shutdown`: without it, one run that waits keeps the
 ## Stop
 
 Send SIGTERM, as `docker compose stop` does. The server takes no new requests, gives open ones
-5 seconds, then stops what is left. Runs are recorded as `cancelled`, a running evaluation as
-`interrupted`. Reviews and approvals end with their run.
+5 seconds, then stops what is left. Runs are recorded as `cancelled`. Reviews and approvals end with their
+run. Background runs and a running evaluation are given back, and the next server with room goes on with
+them within seconds. A background run, or the case that was under way, is run again. If a tool that can
+change something was called in it, it ends as `interrupted` instead.
 
 Allow 30 seconds before killing it. It normally takes under 6, but writing those records can take longer
 if the database hangs. The exit code is 0 in the container and 143 outside it.
 
-If it is killed, runs in progress leave no record. A running evaluation reads as interrupted after
-60 seconds, and until then the workspace cannot start another one.
+If it is killed, runs in progress leave no record. Another server goes on with background runs and a
+running evaluation after 60 seconds, with the same exception. Until an evaluation has ended or been
+stopped, the workspace cannot start another one.
 
 ## Upgrade
 
@@ -90,6 +93,11 @@ say what to do, and so does the log. It goes on by itself once you have run it.
 A server whose database is newer than itself stays ready. So old servers can go on while new ones start,
 as long as nothing they use was removed. If something was, those requests get 503 `database_newer`.
 
+**From a version before migration 0014, stop every old server first.** Those do not know that evaluations
+can be taken over, so an old and a new server would both run the same cases. An evaluation that a killed old
+server left goes on when the new one starts. It ends as `interrupted` instead if its harness has a tool that
+can change something without approval, or if it was left more than a day ago.
+
 `docker compose up --build` does steps 2 and 3. `alembic current` shows where a database is, and
 `alembic check` says whether it matches the program.
 
@@ -100,7 +108,8 @@ To go back, restore the backup and start the old version.
 Two things, kept in different places, since together they open every stored API key:
 
 - **The database.** A dump taken while the server runs is consistent. It can hold answers of the last
-  24 hours, encrypted, for calls with an `Idempotency-Key`.
+  24 hours, encrypted, for calls with an `Idempotency-Key` and for background runs, and the input of those that
+  have not ended. After a restore, background runs that were waiting then are run, also if they already have been.
 - **`TYR_SECRET_KEY`**, and any `TYR_OLD_SECRET_KEYS`. It is not in the database.
 
 ```sh
@@ -171,11 +180,17 @@ request, also from a run or evaluation it started, has the id too.
 | `idempotent call could not be renewed` | The database went away during a run. After a minute of that, a repeat of the call may run |
 | `idempotent call could not be released` | The database went away as a call was refused. Its repeats get `call_in_progress` for a minute |
 | `old answers could not be deleted` | It is tried again every 5 minutes |
+| `could not look for work` | The database went away. The queue tries again every few seconds |
+| `work could not be renewed` | The same during a background run. After 40 seconds of that the run stops, and starts again later |
+| `work was left unfinished` | `exception` says why. It is tried again after a minute, three times at most |
+| `background run is encrypted with a key this server does not have` | Add that key to `TYR_OLD_SECRET_KEYS` and restart. Said once for each key |
 | `review webhook failed` | A notice or a test did not arrive. `error` says why, and so does Settings |
 | `review notice left out` | Too many were waiting. The run still waits under Reviews |
 | `review notice failed unexpectedly` | Often the database went away. The run still waits under Reviews |
-| `evaluation failed unexpectedly` | It ends as interrupted. Start it again |
-| `evaluation heartbeat failed` | The database went away. It goes on when the database is back in time |
+| `could not look for work` | The database went away. Evaluations wait until it is back |
+| `work could not be renewed` | The same during an evaluation. After 40 seconds it is stopped, and a server goes on with it later |
+| `work was left unfinished` | An evaluation failed, often because the database went away. It is tried again after a minute, up to three times without a new result |
+| `evaluation has a configuration that cannot be read` | It ended as interrupted. A newer version of the server may have saved that revision |
 
 Status 499 means that the caller left before there was an answer.
 
@@ -196,8 +211,8 @@ value. The server does start without a database.
 
 **503 `database_unavailable`.** Check that Postgres runs and takes connections. The server reconnects by
 itself. When a database host disappears without a word, the first requests can take 40 seconds to fail,
-later ones 10. Answers of runs still arrive, but those runs may be missing from the history. An evaluation
-does not survive an outage at the moment it stores a result: it reads as interrupted, within a minute.
+later ones 10. Answers of runs still arrive, but those runs may be missing from the history. Evaluations go
+on within about a minute after the database is back.
 
 **503 `database_not_migrated`.** The tables are behind. Run `alembic upgrade head`. No restart is needed.
 
@@ -215,6 +230,14 @@ A run that a fallback model saved is `completed`. The failures before it are in 
 
 **`too_many_runs`.** The workspace has as many runs as `TYR_MAX_CONCURRENT_RUNS` allows. Runs that wait for
 a reviewer count.
+
+**`too_many_waiting`.** Background runs come in faster than they are run. Raise `TYR_MAX_CONCURRENT_RUNS`, which holds
+for each workspace, and `TYR_MAX_BACKGROUND_RUNS`, which holds for the server. To see what waits:
+
+```sql
+SELECT workspace_id, count(*) FILTER (WHERE owner IS NULL) AS waiting, count(owner) AS running, min(created_at)
+FROM background_runs WHERE ended_at IS NULL GROUP BY workspace_id;
+```
 
 **Stored API keys cannot be read.** The server has another `TYR_SECRET_KEY` than the one they were
 encrypted with. Put the right one back and restart. If it is lost, set a new one and enter each key again.

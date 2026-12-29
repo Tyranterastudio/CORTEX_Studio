@@ -19,9 +19,11 @@ from tyrantera.core.db import SessionDep, make_engine, make_sessionmaker
 from tyrantera.core.errors import ErrorResponse, NotFound, install_error_handlers
 from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
+from tyrantera.core.queue import Queue
 from tyrantera.core.rate import RateLimit
 from tyrantera.harness.access_key_api import router as access_key_router
 from tyrantera.harness.api import router as harness_router
+from tyrantera.harness.background import BackgroundRuns
 from tyrantera.harness.case_api import router as case_router
 from tyrantera.harness.credential_api import router as credential_router
 from tyrantera.harness.credentials import model_urls
@@ -96,14 +98,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             app.state.access_key_rate = RateLimit()
             app.state.access_key_reads = RateLimit()
-            app.state.evaluator = Evaluator(app.state.sessionmaker, app.state.runner)
+            app.state.evaluator = Evaluator(
+                app.state.sessionmaker, app.state.runner, settings.max_concurrent_evaluations
+            )
+            app.state.background_runs = BackgroundRuns(
+                app.state.sessionmaker, app.state.runner, app.state.vault, settings
+            )
             app.state.migrations = schema.Migrations()
             background = asyncio.create_task(
-                _in_background(app.state.migrations, app.state.sessionmaker)
+                _in_background(
+                    app.state.migrations,
+                    app.state.sessionmaker,
+                    app.state.evaluator.queue,
+                    app.state.background_runs.queue,
+                )
             )
             yield
             background.cancel()
-            await app.state.evaluator.stop()
+            # The queues give back what they were doing, and use the runner until then.
+            await asyncio.wait({background})
             await app.state.runner.stop()
             await app.state.review_webhooks.stop()
         await engine.dispose()
@@ -154,10 +167,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 async def _in_background(
-    migrations: schema.Migrations, maker: async_sessionmaker[AsyncSession]
+    migrations: schema.Migrations, maker: async_sessionmaker[AsyncSession], *queues: Queue[Any]
 ) -> None:
     await migrations.wait(maker)
-    await sweep(maker)
+    # When it is cancelled, a group waits until all of them have ended. `gather` would not.
+    async with asyncio.TaskGroup() as group:
+        group.create_task(sweep(maker))
+        for queue in queues:
+            group.create_task(queue.run())
 
 
 def _with_keys(

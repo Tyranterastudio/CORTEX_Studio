@@ -745,6 +745,12 @@
       },
       "CallIn": {
         "properties": {
+          "background": {
+            "default": false,
+            "description": "Answer at once with the id of the run, and look it up later. Not with `stream`.",
+            "title": "Background",
+            "type": "boolean"
+          },
           "history": {
             "default": [],
             "description": "Earlier turns, oldest first.",
@@ -795,8 +801,16 @@
             "type": "boolean"
           },
           "duration_ms": {
-            "title": "Duration Ms",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until it has ended.",
+            "title": "Duration Ms"
           },
           "error": {
             "anyOf": [
@@ -809,7 +823,7 @@
             ]
           },
           "failure_message": {
-            "description": "What the harness says to its user on failure. Empty when completed.",
+            "description": "What the harness says to its user on failure. Empty when completed, and before it ended.",
             "title": "Failure Message",
             "type": "string"
           },
@@ -838,7 +852,7 @@
                 "type": "null"
               }
             ],
-            "description": "The accepted response. With a JSON output contract, it is that JSON as text. When you look up a run, null unless the harness stores content.",
+            "description": "The accepted response. With a JSON output contract, it is that JSON as text. When you look up a run, null unless the harness stores content. The output of a background run is there for 24 hours in any case.",
             "title": "Output"
           },
           "output_tokens": {
@@ -861,7 +875,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/RunState",
-            "description": "Only `completed` has an output."
+            "description": "Only `completed` has an output. A background run is `queued` or `running` until it ends."
           }
         },
         "required": [
@@ -2090,6 +2104,18 @@
             "title": "Id",
             "type": "string"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was interrupted, when that is known.",
+            "title": "Note"
+          },
           "recommendation": {
             "enum": [
               "ready",
@@ -2142,6 +2168,11 @@
           },
           "summary": {
             "$ref": "#/components/schemas/Summary"
+          },
+          "waiting": {
+            "description": "No server is working on it now. The next one with room goes on with it.",
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2150,8 +2181,10 @@
           "set_id",
           "set_name",
           "status",
+          "waiting",
           "started_at",
           "finished_at",
+          "note",
           "summary",
           "bars",
           "recommendation",
@@ -2224,6 +2257,11 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "waiting": {
+            "description": "No server is working on it now. The next one with room goes on with it.",
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2232,6 +2270,7 @@
           "set_id",
           "set_name",
           "status",
+          "waiting",
           "total",
           "passed",
           "failed",
@@ -6622,8 +6661,16 @@
             "title": "Model"
           },
           "model_calls": {
-            "title": "Model Calls",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the server stopped before it could say how many.",
+            "title": "Model Calls"
           },
           "output_tokens": {
             "anyOf": [
@@ -6741,17 +6788,24 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "unfinished": {
+            "description": "Background runs of this harness that wait or go on. They are listed once they have ended.",
+            "title": "Unfinished",
+            "type": "integer"
           }
         },
         "required": [
           "items",
-          "next_cursor"
+          "next_cursor",
+          "unfinished"
         ],
         "title": "RunPage",
         "type": "object"
       },
       "RunState": {
         "enum": [
+          "queued",
           "judging",
           "assembling_context",
           "classifying",
@@ -8786,7 +8840,7 @@
     },
     "/v1/harnesses/{harness_id}/runs": {
       "post": {
-        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined. What a policy escalates\nwaits up to 10 minutes for a reviewer, so allow for that in your timeout.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its\n`run` is what you get without `stream`.\n\nWith an `Idempotency-Key`, a repeat of the call within 24 hours gets the answer of the first and\nthe header `Idempotency-Replayed: true`. With `stream` that is only `started` and `result`.\nWhile the first is still going, a repeat gets 409 `call_in_progress`. One with another body gets\n422 `idempotency_key_reused`. The answer is stored for that time, encrypted. Closing the\nconnection does not stop such a run, so you can come back for its answer. If the call was\nrefused, or the server stopped before the run ended, a repeat runs.",
+        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined. What a policy escalates\nwaits up to 10 minutes for a reviewer, so allow for that in your timeout.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its\n`run` is what you get without `stream`.\n\nWith an `Idempotency-Key`, a repeat of the call within 24 hours gets the answer of the first and\nthe header `Idempotency-Replayed: true`. With `stream` that is only `started` and `result`.\nWhile the first is still going, a repeat gets 409 `call_in_progress`. One with another body gets\n422 `idempotency_key_reused`. The answer is stored for that time, encrypted. Closing the\nconnection does not stop such a run, so you can come back for its answer. If the call was\nrefused, or the server stopped before the run ended, a repeat runs.\n\nWith `background`, the answer is a 202 as soon as the run is in the queue, and has its `id`.\nEverything that can refuse a call is checked before that. The run is of the revision that was in\nthe stage then. It goes on when the server restarts, and may then start again, unless a tool\nthat can change something was called: then it ends as `failed` with `interrupted`. Look it up\nwith its id, or stop it with `/cancel`. What was sent is stored, encrypted, until the run has\nended, and the answer for 24 hours after that.",
         "operationId": "call_harness_v1_harnesses__harness_id__runs_post",
         "parameters": [
           {
@@ -8851,6 +8905,16 @@
               }
             }
           },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallOut"
+                }
+              }
+            },
+            "description": "With `background`: the run is `queued`. A repeat with the same `Idempotency-Key` gets the same run, as it is by then."
+          },
           "4XX": {
             "content": {
               "application/json": {
@@ -8875,7 +8939,7 @@
     },
     "/v1/harnesses/{harness_id}/runs/{run_id}": {
       "get": {
-        "description": "How a run ended that this same access key started. Any other run is a 404.\n\nSo is one that is still going, or older than the harness keeps its runs. `output` is null unless\nthe harness stores content, which is off by default: then `status` still says how it ended.\n\nLooking up runs has a pace of its own, 60 a minute or that of the key if it is higher. It takes\nnothing from the runs the key may start.",
+        "description": "How a run ended that this same access key started. Any other run is a 404.\n\nA background run is found from the start: it is `queued`, then `running`, and has its `output`\nfor 24 hours after it ended. Any other is a 404 while it is still going.\n\nA run older than the harness keeps its runs is a 404 too. Otherwise `output` is null unless\nthe harness stores content, which is off by default: then `status` still says how it ended.\n\nLooking up runs has a pace of its own, 60 a minute or that of the key if it is higher. It takes\nnothing from the runs the key may start.",
         "operationId": "look_up_run_v1_harnesses__harness_id__runs__run_id__get",
         "parameters": [
           {
@@ -8927,6 +8991,65 @@
           }
         ],
         "summary": "Look Up Run",
+        "tags": [
+          "for applications"
+        ]
+      }
+    },
+    "/v1/harnesses/{harness_id}/runs/{run_id}/cancel": {
+      "post": {
+        "description": "Stop a background run that this access key started, whether it waits or goes on.\n\nThe answer is the run as it is then. One that had ended stays as it was, so asking twice is\nfine, and `status` says which it is. What its tools have done is not undone. Any other run that\nthis key started and that has ended is a 409 `not_in_background`. It counts as looking up a run.",
+        "operationId": "cancel_run_v1_harnesses__harness_id__runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "security": [
+          {
+            "Access key": []
+          }
+        ],
+        "summary": "Cancel Run",
         "tags": [
           "for applications"
         ]
@@ -10419,7 +10542,7 @@
     },
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/access-keys/{key_id}": {
       "delete": {
-        "description": "Refuse the key from now on. Runs that already started go on. It cannot be undone.",
+        "description": "Refuse the key from now on. Runs that already started go on, and background runs that\nstill wait end as cancelled. It cannot be undone.",
         "operationId": "revoke_access_key_v1_workspaces__workspace_id__harnesses__harness_id__access_keys__key_id__delete",
         "parameters": [
           {
@@ -11150,7 +11273,7 @@
         ]
       },
       "post": {
-        "description": "Run a saved revision against every case of a test set, in the background.\n\nTools that need no approval are really called. Calls that need one are declined.",
+        "description": "Run a saved revision against every case of a test set, in the background.\n\nTools that need no approval are really called. Calls that need one are declined.\n\nIt survives a restart of the server: results stay, and a server goes on with the cases that have\nnone. The case that was under way is run again, unless a tool that can change something was\ncalled in it. Then the evaluation ends as interrupted, and `note` says why.",
         "operationId": "start_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations_post",
         "parameters": [
           {

@@ -69,6 +69,8 @@ from tyrantera.harness.runtime.toolbox import (
 
 
 class RunState(StrEnum):
+    # Only of a background run that nothing has begun to run.
+    queued = "queued"
     judging = "judging"
     assembling_context = "assembling_context"
     classifying = "classifying"

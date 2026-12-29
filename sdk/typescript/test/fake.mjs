@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -9,11 +10,12 @@ export const KEY = "tyr_test-key_0123456789";
 export const HARNESS = "0b0e6a53-7d4c-4a30-9d2f-5c1f3a5b7e11";
 export const RUN = "6f1c2a90-1111-4222-8333-444455556666";
 
-/** @type {import("@tyrantera/harness").Run} */
+/** @type {import("@tyrantera/harness").EndedRun} */
 export const DONE = {
   id: RUN, status: "completed", revision: 2, stage: "production", output: "Hi", failure_message: "", error: null,
   cut_off: false, input_tokens: 42, output_tokens: 7, cost_usd: null, duration_ms: 12,
 };
+/** @type {import("@tyrantera/harness").EndedRun} */
 export const FAILED = { ...DONE, status: "failed", output: null, failure_message: "Sorry.", error: { code: "policy_rejection", message: "A policy stopped it." } };
 
 /**
@@ -52,6 +54,47 @@ export const json = (status, body, headers) => (_, response) => response.writeHe
 
 /** @type {(status: number, code: string, headers?: Record<string, string>) => Handler} */
 export const refuse = (status, code, headers) => json(status, { error: { code, message: `Refused: ${code}`, details: null } }, headers);
+
+/** What the server says about a run in the background before it has ended. */
+const PENDING = { ...DONE, output: null, input_tokens: null, output_tokens: null, duration_ms: null };
+
+/**
+ * Runs in the background, as the server does them. One is queued when it starts, running at the first
+ * look, and ends as `end` says at the look after `looks` others.
+ * @param {{ looks?: number, end?: import("@tyrantera/harness").Run }} [options]
+ * @returns {Handler}
+ */
+export function inBackground({ looks = 1, end = DONE } = {}) {
+  /** @type {Map<string, { looked: number, answer: { id: string, status: string } }>} */
+  const runs = new Map();
+  /** @type {Map<unknown, { id: string, body: string }>} */
+  const names = new Map();
+  return (asked, response) => {
+    const [id = "", action] = asked.url.split("/runs/")[1]?.split("/") ?? [];
+    if (!id) {
+      if (asked.body.background !== true || "stream" in asked.body) return refuse(422, "request_invalid")(asked, response);
+      const name = asked.headers["idempotency-key"];
+      const body = JSON.stringify(asked.body);
+      const before = name && names.get(name);
+      if (before && before.body !== body) return refuse(422, "idempotency_key_reused")(asked, response);
+      if (before) return json(202, runs.get(before.id)?.answer, { "Idempotency-Replayed": "true" })(asked, response);
+      const answer = { ...PENDING, id: randomUUID(), status: "queued" };
+      runs.set(answer.id, { looked: 0, answer });
+      if (name) names.set(name, { id: answer.id, body });
+      return json(202, answer)(asked, response);
+    }
+    if (id === RUN && action) return refuse(409, "not_in_background")(asked, response);
+    const run = runs.get(id);
+    if (!run) return refuse(404, "not_found")(asked, response);
+    const pending = run.answer.status === "queued" || run.answer.status === "running";
+    if (action === "cancel") {
+      if (pending) run.answer = { ...FAILED, id, status: "cancelled" };
+    } else if (pending) {
+      run.answer = run.looked++ < looks ? { ...PENDING, id, status: "running" } : { ...end, id };
+    }
+    return json(200, run.answer)(asked, response);
+  };
+}
 
 /** @type {Handler} */
 export const cut = (_, response) => response.destroy();

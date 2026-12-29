@@ -4,8 +4,8 @@ import asyncio
 import logging
 import uuid
 from collections import Counter
-from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tyrantera.core.db import storable, storable_fields
 from tyrantera.core.errors import NotFound, TooManyRequests
+from tyrantera.core.queue import LeaseLost
 from tyrantera.core.vault import Vault
 from tyrantera.harness import credentials
 from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBinding
@@ -50,6 +51,7 @@ from tyrantera.harness.runtime.toolbox import (
     ToolCallEvent,
     ToolEvent,
     ToolResultEvent,
+    nothing,
 )
 
 logger = logging.getLogger(__name__)
@@ -67,7 +69,9 @@ class RunOut(BaseModel):
     status: RunState
     provider: str | None
     model: str | None
-    model_calls: int
+    model_calls: int | None = Field(
+        description="Null when the server stopped before it could say how many."
+    )
     input_tokens: int | None = Field(description="As the provider counted, over all calls.")
     output_tokens: int | None
     cached_tokens: int | None = Field(
@@ -143,6 +147,8 @@ APPROVAL_SECONDS = 600
 # The answer waits for its record, so a database that hangs must not hold it for long.
 RECORD_SECONDS = 10
 WithKeys = Callable[[Keys], Provider]
+# Writes about a run in the transaction that records it. When it raises, nothing is recorded.
+Settle = Callable[[AsyncSession, ResultEvent], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -222,9 +228,14 @@ class Runner:
     def _keys(self, workspace_id: uuid.UUID) -> Keys:
         return partial(credentials.signer, self._sessionmaker, self._vault, workspace_id)
 
-    def toolbox(self, workspace_id: uuid.UUID, config: HarnessConfig) -> Toolbox:
+    def toolbox(
+        self,
+        workspace_id: uuid.UUID,
+        config: HarnessConfig,
+        acting: Callable[[], Awaitable[None]] = nothing,
+    ) -> Toolbox:
         """The tools of a harness, with the API keys of its own workspace."""
-        return Toolbox(config, self.tools, self._keys(workspace_id))
+        return Toolbox(config, self.tools, self._keys(workspace_id), acting)
 
     def providers_for(self, workspace_id: uuid.UUID) -> Mapping[ProviderName, Provider]:
         keys = self._keys(workspace_id)
@@ -256,6 +267,30 @@ class Runner:
 
         task.add_done_callback(finished)
         return self._events(None if claim else task, events, gone)
+
+    def full(self) -> list[uuid.UUID]:
+        """The workspaces that have as many runs going as they may."""
+        return [w for w, active in self._active.items() if active >= self._max_concurrent]
+
+    @contextmanager
+    def place(self, workspace_id: uuid.UUID) -> Iterator[None]:
+        """Counts towards the runs a workspace has going. Whoever asks looks at `full` first."""
+        self._active[workspace_id] += 1
+        try:
+            yield
+        finally:
+            self._active[workspace_id] -= 1
+
+    async def run(
+        self,
+        request: RunRequest,
+        *,
+        run_id: uuid.UUID,
+        settle: Settle,
+        acting: Callable[[], Awaitable[None]],
+    ) -> None:
+        """A run from a queue. It stops only when this is cancelled."""
+        await self._run(request, asyncio.Queue(), run_id=run_id, settle=settle, acting=acting)
 
     def decide(
         self,
@@ -296,7 +331,7 @@ class Runner:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
         # A run that is stopped twice no longer waits for its own record.
-        await asyncio.gather(*self._records)
+        await asyncio.gather(*self._records, return_exceptions=True)
 
     async def _events(
         self,
@@ -324,11 +359,19 @@ class Runner:
         self, claim: Claim, request: RunRequest, events: asyncio.Queue[RunEvent | None]
     ) -> None:
         async with claim.held():
-            await self._run(request, events)
+            await self._run(request, events, settle=claim.settle)
 
-    async def _run(self, request: RunRequest, events: asyncio.Queue[RunEvent | None]) -> None:
+    async def _run(
+        self,
+        request: RunRequest,
+        events: asyncio.Queue[RunEvent | None],
+        *,
+        run_id: uuid.UUID | None = None,
+        settle: Settle | None = None,
+        acting: Callable[[], Awaitable[None]] = nothing,
+    ) -> None:
         started = datetime.now(UTC)
-        run_id = uuid.uuid4()
+        run_id = run_id or uuid.uuid4()
         events.put_nowait(StartedEvent(run_id=run_id))
         approve = nobody_to_ask
         if request.user_id is not None:
@@ -353,7 +396,7 @@ class Runner:
             request.config,
             self.providers_for(request.workspace_id),
             events.put_nowait,
-            toolbox=self.toolbox(request.workspace_id, request.config),
+            toolbox=self.toolbox(request.workspace_id, request.config, acting),
             approve=approve,
             escalate=escalate,
             guard=partial(self._circuits.call, request.workspace_id),
@@ -363,6 +406,8 @@ class Runner:
             out = await engine.run(
                 request.prepared, request.candidates, request.reason, request.decisions
             )
+        except LeaseLost:
+            raise
         except Exception:
             logger.exception("run failed unexpectedly", extra={"run_id": run_id})
             out = engine.outcome
@@ -406,12 +451,17 @@ class Runner:
             self._record(
                 run,
                 request.config.observability.retention_days,
-                partial(request.claim.settle, result=result) if request.claim else None,
+                (lambda session: settle(session, result)) if settle else None,
             )
         )
         self._records.add(record)
         record.add_done_callback(self._records.discard)
-        result.recorded = await asyncio.shield(record)
+        try:
+            result.recorded = await asyncio.shield(record)
+        except asyncio.CancelledError:
+            # Whoever takes the work after this has to find it as it was left.
+            await asyncio.wait({record})
+            raise
         events.put_nowait(result)
 
     async def _record(
@@ -423,15 +473,18 @@ class Runner:
         expired = datetime.now(UTC) - timedelta(days=retention_days)
         try:
             async with asyncio.timeout(RECORD_SECONDS), self._sessionmaker() as session:
-                session.add(run)
+                if settle is not None:
+                    await settle(session)
+                # One that an application stopped has a record already, with less in it.
+                await session.merge(run)
                 await session.execute(
                     delete(HarnessRun).where(
                         HarnessRun.harness_id == run.harness_id, HarnessRun.started_at < expired
                     )
                 )
-                if settle is not None:
-                    await settle(session)
                 await session.commit()
+        except LeaseLost:
+            raise
         except Exception:
             # The answer is still worth returning, but the gap in the history is not hidden.
             logger.exception("run could not be recorded", extra={"run_id": run.id})

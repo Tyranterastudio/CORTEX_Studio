@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from tyrantera.core.db import Base, CreatedMixin, IdMixin
+from tyrantera.core.queue import WorkMixin
 
 
 class Harness(IdMixin, CreatedMixin, Base):
@@ -105,7 +106,8 @@ class HarnessRun(IdMixin, Base):
     status: Mapped[str] = mapped_column(String(20))
     provider: Mapped[str | None] = mapped_column(String(40))
     model: Mapped[str | None] = mapped_column(String(200))
-    model_calls: Mapped[int] = mapped_column(Integer)
+    # None when the process that made them is gone.
+    model_calls: Mapped[int | None] = mapped_column(Integer)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     # The part of the input that the provider had cached, if it said.
@@ -210,6 +212,52 @@ class IdempotentCall(IdMixin, Base):
     sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
+class BackgroundRun(WorkMixin, Base):
+    """A run that an application comes back for. Its id is that of the run.
+
+    The rows that have not ended are the queue. The others are kept for 24 hours, for their answer.
+    """
+
+    __tablename__ = "background_runs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "harness_id"],
+            ["harnesses.workspace_id", "harnesses.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["harness_id", "revision"],
+            ["harness_revisions.harness_id", "harness_revisions.number"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("(key_id IS NULL) = (sealed IS NULL)", name="sealed_with_a_key"),
+        CheckConstraint("ended_at IS NOT NULL OR sealed IS NOT NULL", name="open_has_input"),
+        Index("ix_background_runs_queue", "created_at", postgresql_where=text("ended_at IS NULL")),
+        Index(
+            "ix_background_runs_waiting",
+            "workspace_id",
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+        Index(None, "ended_at"),
+    )
+
+    workspace_id: Mapped[uuid.UUID]
+    harness_id: Mapped[uuid.UUID]
+    access_key_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("access_keys.id", ondelete="CASCADE")
+    )
+    # Fixed when it was asked for, so a later release does not change it.
+    revision: Mapped[int] = mapped_column(Integer)
+    stage: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # When a process first ran it. None if it never got that far.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Encrypted: the input until it has ended, and then the answer. And which key did that.
+    key_id: Mapped[str | None] = mapped_column(String(200))
+    sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
 class PromptFragment(IdMixin, CreatedMixin, Base):
     """Prompt text that harnesses share. Harnesses refer to its name, so it cannot be renamed."""
 
@@ -293,8 +341,8 @@ class EvaluationCase(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class Evaluation(IdMixin, Base):
-    """One revision run against every test case that a set had at the time."""
+class Evaluation(WorkMixin, Base):
+    """One revision run against every test case that a set had at the time. Also its own queue."""
 
     __tablename__ = "evaluations"
     __table_args__ = (
@@ -327,9 +375,9 @@ class Evaluation(IdMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(String(20))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    # Kept fresh while a process works on it. A stale one means that process is gone.
-    heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Why it was interrupted.
+    note: Mapped[str | None] = mapped_column(Text)
 
 
 class EvaluationResult(IdMixin, Base):
