@@ -35,6 +35,76 @@ class Input(BaseModel):
     )
 
 
+async def ready_to_run(
+    session: AsyncSession,
+    settings: Settings,
+    runner: Runner,
+    harness: Harness,
+    given: Input,
+    *,
+    stage: ReleaseStage | None = None,
+    revision: int | None = None,
+    model: str | None = None,
+    user_id: uuid.UUID | None = None,
+    access_key_id: uuid.UUID | None = None,
+    claim: Claim | None = None,
+) -> RunRequest:
+    """Everything that is checked before a run, or `AppError` when it cannot start.
+
+    It is for the revision, or else what is in the stage, or else the latest one. `model` is the id
+    of the one model of it to use, instead of the one it would choose. Whoever calls has checked
+    that the caller may.
+    """
+    if harness.archived_at is not None:
+        raise Conflict("This harness is archived. Restore it to run it.", code="archived")
+    number = revision or harness.head_revision
+    if stage is not None and revision is None:
+        number = await revision_in(session, harness, stage)
+    row = await service.get_revision(session, harness, number)
+    config = load_config(row.config)
+    if model is not None and all(b.id != model for b in config.models.bindings):
+        raise Invalid(f"Revision {number} has no model called “{model}”.", code="model_unknown")
+    errors = [i for i in validate(config) if i.severity == Severity.error]
+    if blocked := errors or run_blockers(config, only=model):
+        raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
+
+    await require_credentials(session, harness.workspace_id, config, settings, only=model)
+
+    screened = await asyncio.to_thread(screen, config, given.values, given.history)
+    prepared = prepare(config, screened.values, screened.history)
+    bindings, reason = candidates(
+        config,
+        screened.values,
+        prepared.estimated_tokens,
+        only=model,
+        paces=runner.speeds.paces(harness.workspace_id, config),
+    )
+    # Model calls are slow, so the database connection goes back before the first one.
+    await session.close()
+    return RunRequest(
+        workspace_id=harness.workspace_id,
+        harness_id=harness.id,
+        user_id=user_id,
+        access_key_id=access_key_id,
+        claim=claim,
+        revision=number,
+        stage=stage,
+        config=config,
+        prepared=prepared,
+        candidates=bindings,
+        reason=reason,
+        decisions=screened.decisions,
+        recorded=record_request(
+            config,
+            given.values,
+            given.history,
+            screened.values,
+            screened.history,
+            model=model,
+        ),
+    )
+
+
 async def launch(
     session: AsyncSession,
     settings: Settings,
@@ -49,65 +119,23 @@ async def launch(
     access_key_id: uuid.UUID | None = None,
     claim: Claim | None = None,
 ) -> AsyncGenerator[RunEvent]:
-    """Start what is in the stage, or the revision, or else the latest one.
-
-    `model` is the id of the one model of it to use, instead of the one it would choose.
-
-    Whoever calls has checked that the caller may. The run stops when the request is closed,
-    unless there is a claim, which keeps the answer for a repeat of the call.
-    """
-    if harness.archived_at is not None:
-        raise Conflict("This harness is archived. Restore it to run it.", code="archived")
-    number = revision or harness.head_revision
-    if stage is not None:
-        number = await revision_in(session, harness, stage)
-    row = await service.get_revision(session, harness, number)
-    config = load_config(row.config)
-    if model is not None and all(b.id != model for b in config.models.bindings):
-        raise Invalid(f"Revision {number} has no model called “{model}”.", code="model_unknown")
-    errors = [i for i in validate(config) if i.severity == Severity.error]
-    if blocked := errors or run_blockers(config, only=model):
-        raise Invalid(blocked[0].message, code="not_runnable", details=blocked)
-
-    await require_credentials(session, harness.workspace_id, config, settings, only=model)
-
-    screened = await asyncio.to_thread(screen, config, given.values, given.history)
-    prepared = prepare(config, screened.values, screened.history)
+    """Start a run. It stops when the request is closed, unless there is a claim, which keeps the
+    answer for a repeat of the call."""
     runner: Runner = request.app.state.runner
-    bindings, reason = candidates(
-        config,
-        screened.values,
-        prepared.estimated_tokens,
-        only=model,
-        paces=runner.speeds.paces(harness.workspace_id, config),
+    checked = await ready_to_run(
+        session,
+        settings,
+        runner,
+        harness,
+        given,
+        stage=stage,
+        revision=revision,
+        model=model,
+        user_id=user_id,
+        access_key_id=access_key_id,
+        claim=claim,
     )
-    # Model calls are slow, so the database connection goes back before the first one.
-    await session.close()
-    return runner.start(
-        RunRequest(
-            workspace_id=harness.workspace_id,
-            harness_id=harness.id,
-            user_id=user_id,
-            access_key_id=access_key_id,
-            claim=claim,
-            revision=number,
-            stage=stage,
-            config=config,
-            prepared=prepared,
-            candidates=bindings,
-            reason=reason,
-            decisions=screened.decisions,
-            recorded=record_request(
-                config,
-                given.values,
-                given.history,
-                screened.values,
-                screened.history,
-                model=model,
-            ),
-        ),
-        request.is_disconnected,
-    )
+    return runner.start(checked, request.is_disconnected)
 
 
 async def lines[T: BaseModel](events: AsyncGenerator[T]) -> AsyncIterator[str]:

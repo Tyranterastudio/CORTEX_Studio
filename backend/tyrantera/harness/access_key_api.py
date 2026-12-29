@@ -109,7 +109,8 @@ async def create_access_key(
 async def revoke_access_key(
     harness_id: uuid.UUID, key_id: uuid.UUID, access: CanStage, session: SessionDep
 ) -> None:
-    """Refuse the key from now on. Runs that already started go on. It cannot be undone."""
+    """Refuse the key from now on. Runs that already started go on, and background runs that
+    still wait end as cancelled. It cannot be undone."""
     # Not `get_for_update`: a key of an archived harness must still be revocable.
     harness = await service.get(session, access, harness_id)
     key = await session.scalar(

@@ -74,7 +74,8 @@ line. The last event is always the result.
    next runs.
 
 No database connection is held while a model works. Closing the connection cancels the run and stops
-the model, except for a call with an `Idempotency-Key`. See [Repeated calls](#repeated-calls).
+the model, except for a call with an `Idempotency-Key` or a [background run](#background-runs). See
+[Repeated calls](#repeated-calls).
 
 ## How a comparison works
 
@@ -414,6 +415,35 @@ A refusal before the run, or a server that stops, gives the claim back. What is 
 caller got and keyed hashes of the name and the body, never the prompt. Rows older than 24 hours count as
 gone, and each server deletes them every 5 minutes.
 
+## Background runs
+
+With `"background": true` a call gets a `202` and the id of its run (`background.py`). See
+[ADR 0008](adr/0008-durable-work.md). The rows of `background_runs` are the queue, and `core/queue.py` hands them
+out.
+
+1. The call is checked as if it ran now, and the row keeps the revision it would run. With an
+   `Idempotency-Key`, the `202` that repeats get is saved in the same transaction as the row.
+2. A process takes the oldest row of a workspace that has a free place in it, and checks everything again. The
+   input is stored as it was given, so the policies are those of the server that runs it.
+3. `Runner` runs it like any other, with the id of the row. A background run and one that somebody watches
+   share the workspace's limit of runs at a time.
+4. The record of the run, the encrypted answer and the end of the row are one transaction, which first looks
+   whether the row still belongs to this process. If not, nothing is written. The answer takes the place of the
+   input.
+
+- **Stopping one writes that down first**, with a record that holds no more than what is known. The process that
+  runs it finds out at once, or within 5 seconds if it is another, and adds its steps and counts to that
+  record. If an answer arrives in between, the run stays stopped.
+- **An interrupted run has empty counts** in its trace, because the process that had them is gone. Its time
+  goes from when it was first started until it was found, so it includes the time without a server.
+- **A key that was revoked starts nothing more.** What still waits ends as `cancelled`, `access_key_revoked`. A key
+  that expired is no reason to: its call was allowed when it was made.
+- **A run is not taken by a server that lacks its key**, which happens while a key is being replaced. It waits for one
+  that has it, for 24 hours at most.
+- **Traces** says how many runs of a harness wait or go on. They are listed once they have ended.
+
+## The TypeScript client
+
 `sdk/typescript` is a client for this route, for servers on Node 20 or later. It has no dependencies.
 
 - A client holds one key with its harness, as the key does. The stage is no option, since the key decides it.
@@ -511,7 +541,8 @@ security policy allows nothing else (`core/docs.py`). Its files are 2 MB, so the
 - **A call that is repeated runs again** unless it has an `Idempotency-Key`. With one it still does if the
   server died during the run, or the database failed at the moment the answer was to be saved, and more
   than a minute has passed. Tools may then be called twice.
-- **Approvals and reviews wait in the server process**, so a restart loses them along with their run.
+- **Approvals and reviews wait in the server process**, so a restart loses them along with their run. A
+  background run starts again and asks a reviewer again, also if one had already let it through.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.
 - **A judge can be wrong or be talked round** by the text it judges. How often depends on the model,
   and has not been measured here. Check it with your own test cases before relying on it.
@@ -528,7 +559,14 @@ security policy allows nothing else (`core/docs.py`). Its files are 2 MB, so the
   with text made for that, and other requests wait up to about 0.2 seconds of it. Ordinary text takes under
   10 ms for 100 kB.
 - **Whoever made an access key can review the runs it starts**, since the server only knows the key.
-- **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
+- **Runs live in the server process**, except background runs. If it stops abruptly, any other run in progress
+  ends without a record.
+- **A background run that starts again starts from the beginning**, so models are paid for twice. If the
+  database cannot take its record when it ends, it starts again too, or ends as interrupted after a tool that
+  can change something.
+- **A tool that is marked as only reading can be called again** when a background run starts again. Nothing checks
+  that the mark is true.
+- **The limit on waiting background runs is not exact.** Calls that arrive together can pass it by a few.
   The limit on concurrent runs is per process.
 - **A warning near a limit changes nothing about the run.** It is in the trace and the Playground, and
   the usage page counts such runs. Nobody is told in another way.

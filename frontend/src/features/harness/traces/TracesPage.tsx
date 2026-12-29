@@ -6,6 +6,7 @@ import { runPagesQuery, usageQuery, type RunFilter } from "@/api/queries";
 import { TimeAgo } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
+import { plural } from "../lib/modules";
 import { duration, statusLabel } from "../playground/RunTimeline";
 import { TraceView } from "./TraceView";
 import { UsageView } from "./UsageView";
@@ -20,6 +21,7 @@ export function TracesPage() {
   const runs = useInfiniteQuery(runPagesQuery(workspace.id, harness.id, filter));
   const models = useQuery(usageQuery(workspace.id, harness.id, 90)).data?.models ?? [];
   const items = runs.data?.pages.flatMap((p) => p.items) ?? [];
+  const unfinished = runs.data?.pages[0]?.unfinished ?? 0;
   const filtered = Boolean(filter.outcome ?? filter.model);
 
   return (
@@ -44,13 +46,14 @@ export function TracesPage() {
           )}
         </div>
         {runs.error && <p className="error" role="alert">{errorMessage(runs.error)}</p>}
-        {runs.data && items.length === 0 && <p className="hint">{filtered ? "No run matches." : "None yet. Run the harness in the Playground."}</p>}
+        {unfinished > 0 && <p className="hint">{unfinished === 1 ? "1 background run is waiting or running. It is" : `${plural(unfinished, "background run")} are waiting or running. They are`} listed here once ended.</p>}
+        {runs.data && items.length === 0 && (filtered || unfinished === 0) && <p className="hint">{filtered ? "No run matches." : "None yet. Run the harness in the Playground."}</p>}
         <ol reversed>
           {items.map((run) => (
             <li key={run.id}>
               <NavLink to={`${base}/${run.id}`} className="side-link">
                 <span className="run-line"><strong className={run.status === "completed" ? "" : "bad"}>{statusLabel(run.status)}</strong> <span>{duration(run.duration_ms)}</span></span>
-                <span className="hint">{run.model ?? "No model"}, revision {run.revision}</span>
+                <span className="hint">{run.model ?? (run.model_calls === null ? "Model not known" : "No model")}, revision {run.revision}</span>
                 <span className="hint"><TimeAgo iso={run.started_at} /></span>
               </NavLink>
             </li>

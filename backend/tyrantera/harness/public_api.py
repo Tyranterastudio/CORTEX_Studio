@@ -8,22 +8,25 @@ from typing import Annotated, Any, Literal, Self
 
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
 from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import AppError, NotFound
 from tyrantera.harness import service
-from tyrantera.harness.access_keys import Reading, Starting
+from tyrantera.harness.access_keys import Caller, Reading, Starting
+from tyrantera.harness.answers import CallOut
+from tyrantera.harness.background import BackgroundRuns
 from tyrantera.harness.domain.config import load_config
 from tyrantera.harness.idempotency import Claim, claim
 from tyrantera.harness.launch import STREAM_HEADERS, Input, launch, lines
 from tyrantera.harness.models import HarnessRun
 from tyrantera.harness.releases import ReleaseStage
 from tyrantera.harness.runtime.engine import ApprovalEvent, DeltaEvent, ResetEvent, RunState
-from tyrantera.harness.runtime.runner import ResultEvent, RunEvent, RunOut, StartedEvent
+from tyrantera.harness.runtime.runner import ResultEvent, RunEvent, StartedEvent
 
 router = APIRouter(prefix="/v1/harnesses", tags=["for applications"])
 
@@ -32,55 +35,17 @@ class CallIn(Input):
     stream: bool = Field(
         default=False, description="Answer with one JSON event per line while the run goes on."
     )
-
-
-class CallError(BaseModel):
-    code: str
-    message: str = Field(description="For you, not for your users.")
-
-
-class CallOut(BaseModel):
-    id: uuid.UUID
-    status: RunState = Field(description="Only `completed` has an output.")
-    revision: int
-    stage: ReleaseStage
-    output: str | None = Field(
-        description="The accepted response. With a JSON output contract, it is that JSON as text. "
-        "When you look up a run, null unless the harness stores content."
+    background: bool = Field(
+        default=False,
+        description="Answer at once with the id of the run, and look it up later. Not with "
+        "`stream`.",
     )
-    failure_message: str = Field(
-        description="What the harness says to its user on failure. Empty when completed."
-    )
-    error: CallError | None
-    cut_off: bool = Field(description="The model reached the output limit.")
-    input_tokens: int | None
-    output_tokens: int | None
-    cost_usd: float | None = Field(description="An estimate from list prices, if known.")
-    duration_ms: int
 
-    @classmethod
-    def build(cls, run: RunOut | HarnessRun, output: str | None, failure_message: str) -> Self:
-        failed = run.error_code is not None
-        return cls(
-            id=run.id,
-            status=RunState(run.status),
-            revision=run.revision,
-            stage=ReleaseStage(run.stage or ""),
-            output=output,
-            failure_message=failure_message,
-            error=CallError(code=run.error_code or "", message=run.error_message or "")
-            if failed
-            else None,
-            cut_off=run.cut_off,
-            input_tokens=run.input_tokens,
-            output_tokens=run.output_tokens,
-            cost_usd=run.cost_usd,
-            duration_ms=run.duration_ms,
-        )
-
-    @classmethod
-    def ended(cls, event: ResultEvent) -> Self:
-        return cls.build(event.run, event.output, event.failure_message)
+    @model_validator(mode="after")
+    def _one_way(self) -> Self:
+        if self.stream and self.background:
+            raise ValueError("a run in the background has nobody to stream to")
+        return self
 
 
 class CallResultEvent(BaseModel):
@@ -112,7 +77,12 @@ CallEvent = StartedEvent | WaitingEvent | DeltaEvent | ResetEvent | CallResultEv
                     "schema": {"type": "string"},
                 }
             },
-        }
+        },
+        202: {
+            "model": CallOut,
+            "description": "With `background`: the run is `queued`. A repeat with the same "
+            "`Idempotency-Key` gets the same run, as it is by then.",
+        },
     },
 )
 async def call_harness(
@@ -149,6 +119,13 @@ async def call_harness(
     422 `idempotency_key_reused`. The answer is stored for that time, encrypted. Closing the
     connection does not stop such a run, so you can come back for its answer. If the call was
     refused, or the server stopped before the run ended, a repeat runs.
+
+    With `background`, the answer is a 202 as soon as the run is in the queue, and has its `id`.
+    Everything that can refuse a call is checked before that. The run is of the revision that was in
+    the stage then. It goes on when the server restarts, and may then start again, unless a tool
+    that can change something was called: then it ends as `failed` with `interrupted`. Look it up
+    with its id, or stop it with `/cancel`. What was sent is stored, encrypted, until the run has
+    ended, and the answer for 24 hours after that.
     """
     held: Claim | None = None
     if idempotency_key is not None:
@@ -163,9 +140,15 @@ async def call_harness(
             CallOut.ended,
         )
         if not isinstance(found, Claim):
+            if body.background:
+                return await _started(found, caller, session, request)
             return _replayed(found, stream=body.stream)
         held = found
     try:
+        if body.background:
+            runs: BackgroundRuns = request.app.state.background_runs
+            queued = await runs.add(session, caller, body, held)
+            return JSONResponse(queued.model_dump(mode="json"), status_code=202)
         events = await launch(
             session,
             settings,
@@ -194,15 +177,44 @@ async def call_harness(
 
 
 @router.get("/{harness_id}/runs/{run_id}")
-async def look_up_run(run_id: uuid.UUID, caller: Reading, session: SessionDep) -> CallOut:
+async def look_up_run(
+    run_id: uuid.UUID, caller: Reading, session: SessionDep, request: Request
+) -> CallOut:
     """How a run ended that this same access key started. Any other run is a 404.
 
-    So is one that is still going, or older than the harness keeps its runs. `output` is null unless
+    A background run is found from the start: it is `queued`, then `running`, and has its `output`
+    for 24 hours after it ended. Any other is a 404 while it is still going.
+
+    A run older than the harness keeps its runs is a 404 too. Otherwise `output` is null unless
     the harness stores content, which is off by default: then `status` still says how it ended.
 
     Looking up runs has a pace of its own, 60 a minute or that of the key if it is higher. It takes
     nothing from the runs the key may start.
     """
+    return await _look_up(run_id, caller, session, request)
+
+
+@router.post("/{harness_id}/runs/{run_id}/cancel")
+async def cancel_run(
+    run_id: uuid.UUID, caller: Reading, session: SessionDep, request: Request
+) -> CallOut:
+    """Stop a background run that this access key started, whether it waits or goes on.
+
+    The answer is the run as it is then. One that had ended stays as it was, so asking twice is
+    fine, and `status` says which it is. What its tools have done is not undone. Any other run that
+    this key started and that has ended is a 409 `not_in_background`. It counts as looking up a run.
+    """
+    runs: BackgroundRuns = request.app.state.background_runs
+    await runs.cancel(session, caller, run_id)
+    return await _look_up(run_id, caller, session, request)
+
+
+async def _look_up(
+    run_id: uuid.UUID, caller: Caller, session: AsyncSession, request: Request
+) -> CallOut:
+    runs: BackgroundRuns = request.app.state.background_runs
+    if found := await runs.find(session, caller, run_id):
+        return found
     run = await session.scalar(
         select(HarnessRun)
         .where(
@@ -219,6 +231,19 @@ async def look_up_run(run_id: uuid.UUID, caller: Reading, session: SessionDep) -
         revision = await service.get_revision(session, caller.harness, run.revision)
         failure_message = load_config(revision.config).reliability.failure_message
     return CallOut.build(run, (run.content or {}).get("output"), failure_message)
+
+
+async def _started(
+    first: dict[str, Any], caller: Caller, session: AsyncSession, request: Request
+) -> JSONResponse:
+    """The background run that an earlier call started, as it is now."""
+    try:
+        now = await _look_up(uuid.UUID(first["id"]), caller, session, request)
+        first = now.model_dump(mode="json")
+    except NotFound:
+        # Its record was deleted early. What the first call was told is still true.
+        pass
+    return JSONResponse(first, status_code=202, headers={"Idempotency-Replayed": "true"})
 
 
 def _replayed(run: dict[str, Any], *, stream: bool) -> JSONResponse | StreamingResponse:

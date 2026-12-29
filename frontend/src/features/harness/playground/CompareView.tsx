@@ -105,7 +105,7 @@ export function CompareView({ comparison, onStop, onRetry, onClose }: Props) {
           {measured("Input", (run) => <>{tokens(run.input_tokens)}{!!run.cached_tokens && <span className="hint">{run.cached_tokens.toLocaleString("en")} from the cache</span>}</>)}
           {measured("Output", (run) => <>{tokens(run.output_tokens)}{run.cut_off && <span className="warning">Cut off at the output limit</span>}</>)}
           {measured("Estimated cost", (run, id) => <>{run.model_calls === 0 ? "None" : costLabel(run.cost_usd)} {cheapest.has(id) && <Mark>Cheapest</Mark>}</>)}
-          {measured("Model calls", (run) => run.model_calls)}
+          {measured("Model calls", (run) => run.model_calls ?? "Not known")}
           {row("Tool calls", ({ exchange }) => {
             const steps = exchange.steps.filter((s) => s.type === "tool");
             return steps.length ? <ul>{steps.map((s, i) => <li key={i}>{describe(s).title}</li>)}</ul> : "None";

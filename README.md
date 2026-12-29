@@ -158,7 +158,8 @@ have to be entered again.
 To replace the server's key, move the old one to `TYR_OLD_SECRET_KEYS=["…"]`, set the new
 `TYR_SECRET_KEY`, restart, and run `uv run python -m tyrantera.harness.rekey` in `backend`. When it
 reports that nothing was unreadable, remove the old one. Wait a day with that if applications send an
-`Idempotency-Key`: a repeat whose answer cannot be read any more is refused with `answer_unreadable`.
+`Idempotency-Key`: a repeat whose answer cannot be read any more is refused with `answer_unreadable`. Background
+runs need the old key as long: without it one that waits is not run, and an answer is not shown.
 Use a different key for each environment.
 
 ## Have someone else check a run
@@ -271,9 +272,35 @@ again, and the harness does not run twice:
 - To try a failed run again, use a new name. If the server stopped in the middle of a run, tools may
   already have been called.
 
+For a run that takes long, add `"background": true`. The answer comes at once, as a `202` with the `id` of the
+run, and the run survives a restart of the server. Look it up until `status` is no longer `queued` or
+`running`:
+
+```sh
+RUNS="http://localhost:8000/v1/harnesses/$HARNESS_ID/runs"
+curl "$RUNS" \
+  -H "Authorization: Bearer $TYRANTERA_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"background": true, "values": {"user_message": "Hello"}}'
+curl "$RUNS/$RUN_ID" -H "Authorization: Bearer $TYRANTERA_KEY"                 # how it stands
+curl -X POST "$RUNS/$RUN_ID/cancel" -H "Authorization: Bearer $TYRANTERA_KEY"  # stop it
+```
+
+- What you send is stored, encrypted, until the run has ended, and the answer with its `output` for 24 hours
+  after that, also if the harness stores no content. The server needs a
+  [key of its own](#let-the-server-store-api-keys) for that and refuses with `no_secret_key` without one.
+- What can refuse a call does so before the `202`. The revision that is in the stage then is the one that runs.
+- If the server stops during it, the run starts again, up to three times. That can call the model and tools that
+  only read again, and ask a reviewer again. If a tool that can change something was called, it ends as `failed`
+  with `interrupted` instead.
+- With an `Idempotency-Key`, a repeat gets a `202` with the same run, as it is by then.
+- Stopping a run that has ended changes nothing. A run without `background` cannot be stopped this way.
+- A run that waits when its access key is revoked ends as `cancelled`, and one that waits for 24 hours as `failed`
+  with `waited_too_long`. At most 1,000 may wait in a workspace (`too_many_waiting`).
+
 To look up a run later, `GET /v1/harnesses/$HARNESS_ID/runs/$RUN_ID` with the same access key gives the
-same answer. Its `output` is null unless the harness stores content, and only runs that this key started and
-that have ended are found. This does not count as a run. It has a pace of its own: 60 a minute, or the
+same answer. Unless it was a background run, its `output` is null when the harness does not store content, and it is only
+found once it has ended. Only runs that this key started are found. This does not count as a run. It has a pace of its own: 60 a minute, or the
 key's own if that is higher.
 
 Refusals have a status of their own: `401` for a key that is unknown, expired or revoked, `404` when
@@ -353,11 +380,13 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_OPENAI_URL` | `https://api.openai.com/v1` | Where OpenAI models are called; empty turns them off |
 | `TYR_GEMINI_URL` | `https://generativelanguage.googleapis.com` | Where Gemini models are called; empty turns them off |
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
+| `TYR_MAX_BACKGROUND_RUNS` | `16` | Background runs at once, per server process. They count towards the limit above too |
+| `TYR_MAX_WAITING_RUNS` | `1000` | Background runs that may wait, per workspace |
 | `TYR_CIRCUIT_FAILURES` | `5` | Failures in a row after which a model is not called for a while, per workspace and server process |
 | `TYR_CIRCUIT_OPEN_SECONDS` | `30` | How long that is, before one call tries it again |
 | `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools and review notices may call |
 | `TYR_MODEL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that a harness may name as a model server |
-| `TYR_SECRET_KEY` | unset | Encrypts stored API keys and the address for review notices; without it none can be stored |
+| `TYR_SECRET_KEY` | unset | Encrypts stored API keys, the address for review notices and background runs; without it none can be stored |
 | `TYR_OLD_SECRET_KEYS` | `[]` | JSON list of earlier keys, while you replace one |
 | `TYR_STATIC_DIR` | unset | Built frontend to serve; set in the Docker image |
 
@@ -366,5 +395,5 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 - [Running Tyrantera](docs/operations.md): settings, upgrades, backups, logs and what to do when something breaks
 - [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
 - [Roadmap](docs/roadmap.md): what each phase delivers
-- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md), [repeated calls](docs/adr/0007-idempotent-calls.md)
+- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md), [repeated calls](docs/adr/0007-idempotent-calls.md), [work that survives a restart](docs/adr/0008-durable-work.md)
 - [CLAUDE.md](CLAUDE.md): the full product specification
