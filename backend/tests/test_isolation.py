@@ -88,6 +88,13 @@ WRITES: dict[tuple[str, str], tuple[Permission, dict | None]] = {
         {"secret": "12345678"},
     ),
     ("DELETE", WS + "/credentials/{name}"): (Permission.credentials_manage, None),
+    ("PUT", WS + "/review-webhook"): (
+        Permission.workspace_manage,
+        {"kind": "slack", "url": "https://hooks.example.com/x"},
+    ),
+    # Before the test, so that nothing is stored by then and nothing is sent.
+    ("DELETE", WS + "/review-webhook"): (Permission.workspace_manage, None),
+    ("POST", WS + "/review-webhook/test"): (Permission.workspace_manage, None),
     ("POST", HARNESS + "/access-keys"): (
         Permission.release_staging,
         {"name": "App", "stage": "staging", "expires_in_days": None},

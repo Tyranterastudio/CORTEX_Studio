@@ -22,7 +22,7 @@ from tyrantera.harness import credentials
 from tyrantera.harness.domain.config import HarnessConfig, JsonObject, ModelBinding
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.models import HarnessRun
-from tyrantera.harness.reviews import Review, Reviews
+from tyrantera.harness.reviews import Announce, Review, Reviews
 from tyrantera.harness.runtime.circuit import Circuits
 from tyrantera.harness.runtime.engine import (
     ApprovalEvent,
@@ -192,6 +192,7 @@ class Runner:
         max_concurrent: int,
         circuits: Circuits,
         with_keys: Mapping[ProviderName, WithKeys] | None = None,
+        announce: Announce | None = None,
     ) -> None:
         """`providers` serve every workspace. `with_keys` make one with a workspace's own keys."""
         self._sessionmaker = sessionmaker
@@ -200,7 +201,7 @@ class Runner:
         self.tools = tools
         self._vault = vault
         self._waiting: dict[uuid.UUID, _Waiting] = {}
-        self.reviews = Reviews(sessionmaker)
+        self.reviews = Reviews(sessionmaker, announce)
         self._max_concurrent = max_concurrent
         self._circuits = circuits
         self._active: Counter[uuid.UUID] = Counter()

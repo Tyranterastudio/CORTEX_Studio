@@ -602,6 +602,8 @@ select.tag-filter { width: auto; max-width: 180px; }
 .setup-note ol { margin: 8px 0 0; padding-left: 20px; list-style: decimal; }
 .setup-note li + li { margin-top: 4px; }
 .members time { color: var(--ink-2); font-size: 13.5px; }
+.members [role="status"] { display: grid; }
+.members .form-error time { color: inherit; font-size: inherit; }
 .members + .button, .settings .hint + .button { margin-top: 4px; }
 
 /* Releases */

@@ -152,6 +152,27 @@ through or stops it. The audit log keeps who decided. It works for runs from the
 your applications. Nobody can review a run they started themselves, so add a second person under
 **Settings** to try it from the Playground.
 
+To tell reviewers outside the Studio, an owner or admin opens **Settings**, **Review notices**, and stores a
+webhook address of Slack, Discord or Microsoft Teams, or of a server of your own. **Send a test** says whether
+it works. The server [encrypts the address](#let-the-server-store-api-keys) like an API key. The message has the
+harness, the policy and where it applied, whether a person or an application started the run, the time left
+and a link. It never has the text or the reason. Set `TYR_PUBLIC_URL` so that the link opens for everyone.
+
+A server of your own gets JSON, signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, with
+the key that is shown once when you store the address. Any library for that works, or a few lines:
+
+```python
+def is_ours(key: str, headers: Mapping[str, str], body: bytes) -> bool:
+    sent_at = headers["webhook-timestamp"]
+    signed = f"{headers['webhook-id']}.{sent_at}.".encode() + body
+    mac = hmac.digest(base64.b64decode(key.removeprefix("whsec_")), signed, "sha256")
+    expected = "v1," + base64.b64encode(mac).decode()
+    fresh = abs(time.time() - int(sent_at)) < 300
+    return fresh and hmac.compare_digest(expected, headers["webhook-signature"])
+```
+
+A notice can come twice if your answer got lost. It then has the same `webhook-id`.
+
 ## Measure a harness
 
 Under **Evaluations**, add test cases: a message and what has to be true of the result. You can also
@@ -295,6 +316,7 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_ENVIRONMENT` | `development` | `production` refuses to start without secure cookies, and has no `/docs` page |
 | `TYR_DATABASE_URL` | local Postgres | `postgresql+psycopg://user:password@host/db` |
 | `TYR_ALLOWED_ORIGINS` | localhost | JSON list of origins whose browsers may make changes |
+| `TYR_PUBLIC_URL` | first of `TYR_ALLOWED_ORIGINS` | Where people open the Studio, such as `https://studio.example.com`, for links in review notices |
 | `TYR_COOKIE_SECURE` | `false` | Must be `true` in production |
 | `TYR_ALLOW_SIGNUP` | `true` | Whether anyone can create an account |
 | `TYR_SESSION_TTL_HOURS` | `168` | How long a sign-in lasts |
@@ -308,9 +330,9 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
 | `TYR_CIRCUIT_FAILURES` | `5` | Failures in a row after which a model is not called for a while, per workspace and server process |
 | `TYR_CIRCUIT_OPEN_SECONDS` | `30` | How long that is, before one call tries it again |
-| `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools may call |
+| `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools and review notices may call |
 | `TYR_MODEL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that a harness may name as a model server |
-| `TYR_SECRET_KEY` | unset | Encrypts stored API keys; without it none can be stored |
+| `TYR_SECRET_KEY` | unset | Encrypts stored API keys and the address for review notices; without it none can be stored |
 | `TYR_OLD_SECRET_KEYS` | `[]` | JSON list of earlier keys, while you replace one |
 | `TYR_STATIC_DIR` | unset | Built frontend to serve; set in the Docker image |
 

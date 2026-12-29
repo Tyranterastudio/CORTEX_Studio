@@ -14,6 +14,7 @@ All are in the [README](../README.md#configure-it). Set these before others can 
 |---|---|
 | `TYR_ENVIRONMENT=production` and `TYR_COOKIE_SECURE=true` | The server refuses to start with only the first. Serve it over https |
 | `TYR_ALLOWED_ORIGINS=["https://your.address"]` | Any other address can be opened, but every change is refused with `origin_not_allowed` |
+| `TYR_PUBLIC_URL="https://your.address"` | Links in review notices lead here. Unset, they lead to the first allowed origin |
 | `TYR_ALLOW_SIGNUP=false` | Otherwise anyone who finds the address can make an account. Make yours first |
 | `TYR_DATABASE_URL` | Holds the password, so treat it as a secret |
 | `TYR_SECRET_KEY` | Opens the stored API keys. Without it they are lost. See [Back up](#back-up) |
@@ -134,8 +135,8 @@ docker compose exec db pg_restore -U tyrantera --exit-on-error --single-transact
 ```
 
 Set the `TYR_SECRET_KEY` from the same time, run
-`alembic upgrade head` and start. Under **Settings**, every API key should be readable. One that is not
-has to be entered again. Everything else works without the key.
+`alembic upgrade head` and start. Under **Settings**, every API key and the address for review notices
+should be readable. One that is not has to be entered again. Everything else works without the key.
 
 Try this once before you need it.
 
@@ -170,6 +171,9 @@ request, also from a run or evaluation it started, has the id too.
 | `idempotent call could not be renewed` | The database went away during a run. After a minute of that, a repeat of the call may run |
 | `idempotent call could not be released` | The database went away as a call was refused. Its repeats get `call_in_progress` for a minute |
 | `old answers could not be deleted` | It is tried again every 5 minutes |
+| `review webhook failed` | A notice or a test did not arrive. `error` says why, and so does Settings |
+| `review notice left out` | Too many were waiting. The run still waits under Reviews |
+| `review notice failed unexpectedly` | Often the database went away. The run still waits under Reviews |
 | `evaluation failed unexpectedly` | It ends as interrupted. Start it again |
 | `evaluation heartbeat failed` | The database went away. It goes on when the database is back in time |
 
@@ -215,9 +219,12 @@ a reviewer count.
 **Stored API keys cannot be read.** The server has another `TYR_SECRET_KEY` than the one they were
 encrypted with. Put the right one back and restart. If it is lost, set a new one and enter each key again.
 
-**`TYR_SECRET_KEY` may have leaked.** Whoever has it and a copy of the database has the API keys. Replace
-those at each provider first. Then [replace the server's key](../README.md#let-the-server-store-api-keys).
+**`TYR_SECRET_KEY` may have leaked.** Whoever has it and a copy of the database has the API keys and the addresses for
+review notices. Replace those at each provider first. Then [replace the server's key](../README.md#let-the-server-store-api-keys).
 With Docker, that command is `docker compose run --rm app python -m tyrantera.harness.rekey`.
+
+**Reviewers get no notices.** Under **Settings**, **Review notices** shows what came of the last message, and can
+send a test. An address on a private network has to be in `TYR_TOOL_PRIVATE_HOSTS`.
 
 **An access key leaked.** Revoke it under **Releases**. New calls are refused at once. The traces of its runs name it.
 

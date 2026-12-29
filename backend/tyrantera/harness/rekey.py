@@ -1,4 +1,4 @@
-"""Encrypts every stored API key again with the current `TYR_SECRET_KEY`.
+"""Encrypts every stored API key and review webhook again with the current `TYR_SECRET_KEY`.
 
 Run `python -m tyrantera.harness.rekey` after moving the earlier key to `TYR_OLD_SECRET_KEYS`.
 """
@@ -14,8 +14,8 @@ from tyrantera.core.config import get_settings
 from tyrantera.core.db import make_engine, make_sessionmaker
 from tyrantera.core.loop import new_event_loop
 from tyrantera.core.vault import CannotOpen, Vault
-from tyrantera.harness.credentials import reseal
-from tyrantera.harness.models import Credential
+from tyrantera.harness import credentials, review_webhook
+from tyrantera.harness.models import Credential, ReviewWebhook
 from tyrantera.identity import models as _identity  # noqa: F401  Its tables are referred to.
 
 
@@ -23,15 +23,25 @@ async def rekey(sessionmaker: async_sessionmaker[AsyncSession], vault: Vault) ->
     """How many were encrypted again, and how many could not be read."""
     done = lost = 0
     async with sessionmaker() as session:
-        rows = await session.scalars(
+        keys = await session.scalars(
             select(Credential)
             .where(Credential.key_id != vault.key_id)
             .options(undefer(Credential.sealed))
             .with_for_update()
         )
-        for row in rows:
+        webhooks = await session.scalars(
+            select(ReviewWebhook)
+            .where(ReviewWebhook.key_id != vault.key_id)
+            .options(undefer(ReviewWebhook.sealed))
+            .with_for_update()
+        )
+        again = [
+            *(credentials.reseal(vault, row) for row in keys),
+            *(review_webhook.reseal(vault, row) for row in webhooks),
+        ]
+        for resealed in again:
             try:
-                await reseal(vault, row)
+                await resealed
                 done += 1
             except CannotOpen:
                 lost += 1

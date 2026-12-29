@@ -36,6 +36,7 @@ export type Releases = Schemas["ReleasesOut"];
 export type Release = Schemas["ReleaseOut"];
 export type Credential = Schemas["CredentialOut"];
 export type Review = Schemas["ReviewOut"];
+export type ReviewWebhook = Schemas["ReviewWebhookOut"];
 export type Fragment = Schemas["FragmentOut"];
 export type AuditEvent = Schemas["AuditEventOut"];
 
