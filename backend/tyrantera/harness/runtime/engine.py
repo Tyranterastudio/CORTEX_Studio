@@ -34,7 +34,7 @@ from tyrantera.harness.domain.config import (
 )
 from tyrantera.harness.domain.config import Provider as ProviderName
 from tyrantera.harness.domain.evaluation import Judgement
-from tyrantera.harness.runtime import judge
+from tyrantera.harness.runtime import classify, judge
 from tyrantera.harness.runtime.guardrails import (
     PolicyEvent,
     judged,
@@ -71,6 +71,7 @@ from tyrantera.harness.runtime.toolbox import (
 class RunState(StrEnum):
     judging = "judging"
     assembling_context = "assembling_context"
+    classifying = "classifying"
     routing = "routing"
     running = "running"
     tool_pending = "tool_pending"
@@ -100,7 +101,8 @@ _NEXT: dict[RunState | None, set[RunState]] = {
         RunState.completed,
         *_STOPPED,
     },
-    RunState.assembling_context: {RunState.routing, *_STOPPED},
+    RunState.assembling_context: {RunState.classifying, RunState.routing, *_STOPPED},
+    RunState.classifying: {RunState.classifying, RunState.routing, *_STOPPED},
     RunState.routing: {RunState.running, *_STOPPED},
     RunState.running: {
         RunState.running,
@@ -146,6 +148,10 @@ class StageEvent(BaseModel):
     detail: str
 
 
+Then = Literal["retry", "repair", "fallback", "default", "stop"]
+"""What follows a failure. `default` is for a classifier: the default category counts."""
+
+
 class FailureEvent(BaseModel):
     """A call or a response was not usable. Stored even when a later attempt succeeds."""
 
@@ -154,7 +160,18 @@ class FailureEvent(BaseModel):
     kind: str
     model: str
     detail: str
-    then: Literal["retry", "repair", "fallback", "stop"]
+    then: Then
+
+
+class CategoryEvent(BaseModel):
+    """What the request counts as, when a classifier chooses the model."""
+
+    type: Literal["category"] = "category"
+    at_ms: int
+    category: str
+    by_default: bool = Field(description="The default counts, as the classifier chose none.")
+    classifier: str
+    detail: str
 
 
 class WarningEvent(BaseModel):
@@ -193,7 +210,7 @@ class ResetEvent(BaseModel):
     type: Literal["reset"] = "reset"
 
 
-Step = StageEvent | FailureEvent | WarningEvent | PolicyEvent | ToolEvent
+Step = StageEvent | FailureEvent | WarningEvent | CategoryEvent | PolicyEvent | ToolEvent
 Emit = Callable[
     [Step | DeltaEvent | ResetEvent | ToolCallEvent | ToolResultEvent | ApprovalEvent], None
 ]
@@ -204,6 +221,8 @@ Verdict = Literal["approved", "declined", "unanswered", "nobody"]
 Escalate = Callable[[ApprovalEvent], Awaitable[Verdict]]
 Guard = Callable[[ModelBinding, float], AbstractContextManager[None]]
 """Goes around each model call, given its attempt timeout. It may refuse, as `circuit.py` does."""
+Timed = Callable[[ModelBinding, float | None], None]
+"""Told how many seconds a model took to answer a request, or None when it failed to."""
 _REVIEWED: dict[Verdict, str] = {
     "approved": "A reviewer let it through.",
     "declined": "A reviewer stopped it.",
@@ -254,6 +273,7 @@ class Engine:
         approve: Approve,
         escalate: Escalate,
         guard: Guard | None = None,
+        timed: Timed | None = None,
     ) -> None:
         self._config = config
         self._providers = providers
@@ -262,6 +282,10 @@ class Engine:
         self._approve = approve
         self._escalate = escalate
         self._guard = guard if config.reliability.circuit_breaker else None
+        self._timed = timed or (lambda _binding, _seconds: None)
+        # The model that is answering, and how long it has worked on this request.
+        self._answering: ModelBinding | None = None
+        self._worked = 0.0
         self._deadline = asyncio.timeout(config.limits.max_wall_clock_seconds)
         self._withhold = withholds_output(config)
         self._per_token = characters_per_token(config)
@@ -280,13 +304,18 @@ class Engine:
         reason: str,
         decisions: Sequence[PolicyEvent] = (),
     ) -> Outcome:
-        """`decisions` are those code already made about the request, which `prepared` reflects."""
+        """`decisions` are those code already made about the request, which `prepared` reflects.
+
+        Without `candidates`, the harness's classifier chooses, once the policies let it read.
+        """
         limits = self._config.limits
         out = self.outcome
         try:
             async with self._deadline:
                 await self._screened(prepared, decisions)
                 self._enter(RunState.assembling_context, _context_summary(prepared))
+                if not candidates:
+                    candidates, reason = await self._classified(prepared)
                 self._enter(RunState.routing, f"{candidates[0].model}: {reason}.")
                 out.output = await self._answer(prepared, candidates)
                 self._watch_time()
@@ -297,6 +326,8 @@ class Engine:
         except _Stop as stop:
             self._end(RunState.failed, stop.code, stop.message)
         except TimeoutError:
+            if self._state == RunState.running and self._answering:
+                self._timed(self._answering, None)
             self._end(
                 RunState.timed_out,
                 "run_timeout",
@@ -435,6 +466,53 @@ class Engine:
             return judged(policy, binding.model, None, problem or _NO_VERDICT), ""
         return judged(policy, binding.model, verdict.breaks), verdict.reason
 
+    async def _classified(self, prepared: Prepared) -> tuple[list[ModelBinding], str]:
+        """Have the classifier sort the request. Returns the models to try, and why."""
+        models = self._config.models
+        binding = self._binding(models.classifier)
+        choice, problem, kind = None, "", "output_invalid"
+        try:
+            text = await self._structured(
+                binding,
+                classify.ask(models.categories, prepared.request),
+                classify.answer_schema(models.categories),
+                (RunState.classifying, "which category this is"),
+            )
+            choice = classify.read(text, models.categories)
+            if choice is None:
+                problem = f"{binding.model} did not answer with one of the categories."
+        except ProviderError as error:
+            problem, kind = error.message, error.kind
+        if problem:
+            self._failed(binding, kind, problem, "default")
+        chosen = choice.category if choice else None
+        default = models.category(models.default_category)
+        category = models.category(chosen) or default
+        if category is None or default is None:
+            raise RuntimeError("a classifier needs a default category")
+        if chosen:
+            why = f"{binding.model} chose this category."
+        elif choice:
+            why = f"{binding.model} was not sure, so the default category counts."
+        else:
+            why = f"{binding.model} gave no usable answer, so the default category counts."
+        self._step(
+            CategoryEvent(
+                at_ms=self._now(),
+                category=category.name,
+                by_default=chosen is None,
+                classifier=binding.model,
+                detail=why,
+            )
+        )
+        # The author trusts the default with any request, so its model also stands in for others.
+        to_try = [self._binding(category.use)]
+        reason = f"“{category.name}” uses {category.use}"
+        if default.use != category.use:
+            to_try.append(self._binding(default.use))
+            reason += f". If it fails, {default.use} answers, as for “{default.name}”"
+        return to_try, reason
+
     async def assess(self, criterion: str, data: JsonValue) -> Judgement:
         """Have the harness's scoring model judge an answer, within the limits of one run.
 
@@ -475,31 +553,42 @@ class Engine:
         self, binding: ModelBinding, messages: list[Message], schema: JsonObject, about: str
     ) -> tuple[str | None, str]:
         """What a model that judges wrote, or None and why there is nothing."""
-        talk = _Talk(messages, math.ceil(sum(len(m.text) for m in messages) / self._per_token))
-        if talk.estimated > self._config.limits.max_input_tokens:
-            return None, "The text is over the input limit."
         try:
-            held = self._provider(binding).holds_to(schema, with_tools=False)
-            if not held:
-                talk = talk.told(_schema_instruction(schema), self._per_token)
-            reply = await self._call(binding, talk, (), schema if held else None, judging=about)
+            return await self._structured(binding, messages, schema, (RunState.judging, about)), ""
         except ProviderError as error:
             return None, error.message
-        return reply.text, ""
+
+    async def _structured(
+        self,
+        binding: ModelBinding,
+        messages: list[Message],
+        schema: JsonObject,
+        aside: tuple[RunState, str],
+    ) -> str:
+        """What a model wrote when asked for an answer in this shape. Nothing has checked it."""
+        talk = _Talk(messages, math.ceil(sum(len(m.text) for m in messages) / self._per_token))
+        if talk.estimated > self._config.limits.max_input_tokens:
+            raise ProviderError(FailureKind.context_overflow, "The text is over the input limit.")
+        held = self._provider(binding).holds_to(schema, with_tools=False)
+        if not held:
+            talk = talk.told(_schema_instruction(schema), self._per_token)
+        reply = await self._call(binding, talk, (), schema if held else None, aside=aside)
+        return reply.text
 
     def _failed(
         self,
         binding: ModelBinding,
         kind: str,
         detail: str,
-        then: Literal["retry", "repair", "fallback", "stop"],
+        then: Then,
     ) -> None:
         self._step(
             FailureEvent(
                 at_ms=self._now(), kind=kind, model=binding.model, detail=detail, then=then
             )
         )
-        if then != "stop" and self._state != RunState.judging:
+        aside = then == "default" or self._state in (RunState.judging, RunState.classifying)
+        if then != "stop" and not aside:
             self._emit(ResetEvent())
 
     async def _answer(self, prepared: Prepared, candidates: Sequence[ModelBinding]) -> str:
@@ -510,10 +599,16 @@ class Engine:
             falls_back = not last and self._config.models.strategy in (
                 "ordered_fallback",
                 "cheapest",
+                "fastest",
+                "classified",
             )
+            self._answering, self._worked = binding, 0.0
             try:
                 accepted = await self._ask(binding, talk, last=last)
             except ProviderError as error:
+                # One that was not called shows nothing new.
+                if error.kind != FailureKind.circuit_open:
+                    self._timed(binding, None)
                 self._failed(
                     binding, error.kind, error.message, "fallback" if falls_back else "stop"
                 )
@@ -521,6 +616,9 @@ class Engine:
                     raise _Stop(error.kind, error.message) from None
                 continue
             if accepted is not None:
+                # A model that takes over can find part of the work done, so only the first counts.
+                if index == 0:
+                    self._timed(binding, self._worked)
                 return await self._reviewed(accepted, prepared, talk)
         raise RuntimeError("the last candidate neither answered nor stopped the run")
 
@@ -574,7 +672,9 @@ class Engine:
             talk = shared.told(_schema_instruction(schema), self._per_token)
         repairs = out.max_repair_attempts if out.on_invalid == "retry_with_feedback" else 0
         while True:
+            asked = time.monotonic()
             reply = await self._call(binding, talk, tools, schema if held else None)
+            self._worked += time.monotonic() - asked
             if reply.calls:
                 self._emit(ResetEvent())
                 before = len(talk.messages)
@@ -610,9 +710,11 @@ class Engine:
                 talk.add(Message("user", feedback), self._per_token)
             elif out.on_invalid == "fallback_model" and not last:
                 self._failed(binding, "output_invalid", detail, "fallback")
+                self._timed(binding, None)
                 return None
             else:
                 self._failed(binding, "output_invalid", detail, "stop")
+                self._timed(binding, None)
                 raise _Stop("output_invalid", f"The response was refused. {detail}")
 
     async def _use_tools(self, reply: "_Reply", talk: "_Talk") -> None:
@@ -704,11 +806,12 @@ class Engine:
         tools: tuple[ToolSpec, ...],
         schema: JsonObject | None,
         *,
-        judging: str | None = None,
+        aside: tuple[RunState, str] | None = None,
     ) -> "_Reply":
         """One response, retrying the kinds of failure the harness allows.
 
-        `judging` says what about when a model judges a text instead of answering the request.
+        `aside` is for a question of the harness itself, instead of the request: the state to be in,
+        and what the question is about.
         """
         rel = self._config.reliability
         request = ModelRequest(
@@ -732,16 +835,16 @@ class Engine:
                 with guard or nullcontext():
                     self._afford(request)
                     self.outcome.model_calls += 1
-                    self._watch_call(request, answering=judging is None)
-                    if judging is not None:
-                        said = f"Asking {binding.model} about {judging}{again}."
-                        self._enter(RunState.judging, said)
+                    self._watch_call(request, answering=aside is None)
+                    if aside is not None:
+                        state, about = aside
+                        self._enter(state, f"Asking {binding.model} about {about}{again}.")
                     else:
                         said = f"Asking {binding.model}{again}."
                         if self._withhold:
                             said += " Its text is held back until the policies pass."
                         self._enter(RunState.running, said)
-                    return await self._attempt(request, answering=judging is None)
+                    return await self._attempt(request, answering=aside is None)
             except ProviderError as error:
                 if attempt >= rel.max_attempts or not error.retryable(rel.retry_on):
                     raise

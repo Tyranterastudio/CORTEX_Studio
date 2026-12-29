@@ -9,7 +9,7 @@ import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
 import { costLabel } from "../lib/registry";
 import { TagFilter, Tags } from "./Tags";
-import { barText, percent } from "./bars";
+import { barText, changesText, percent } from "./bars";
 import { duration, RunTimeline } from "../playground/RunTimeline";
 
 type Result = Evaluation["results"][number];
@@ -50,6 +50,7 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
   const { summary, comparison } = data;
   const ran = summary.passed + summary.failed;
   const running = data.status === "running";
+  const moved = data.set_since && changesText(data.set_since);
   const tags = [...new Set(data.results.flatMap((r) => r.case.tags ?? []))].sort();
   const shown = data.results.filter(
     (r) =>
@@ -90,6 +91,8 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
         </ol>
         <p>{verdict(data)}</p>
         {data.bars.length > 0 && <ul className="bars">{data.bars.map((bar) => <BarLine key={bar.bar} bar={bar} />)}</ul>}
+        {moved && <p className="notice-text">This test set has changed since: {moved}. This evaluation does not cover that.</p>}
+        {data.set_since === null && <p className="hint">This test set has been removed since.</p>}
       </section>
 
       <table className="measures">

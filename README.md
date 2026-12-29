@@ -27,7 +27,7 @@ docker compose up -d db
 cd backend
 uv sync
 uv run alembic upgrade head
-# API on :8000, docs at /docs
+# API on :8000, described at /openapi.json and, in development, /docs
 uv run uvicorn tyrantera.app:create_app --factory --reload --loop tyrantera.core.loop:new_event_loop
 
 uv run --no-project python "$HOME\Downloads\demo-support-api.py"                                          
@@ -108,6 +108,23 @@ each request the server estimates what every model in the list would cost at lis
 those the request is too long for. Ollama counts as $0. A model whose price is not known is only tried
 after the others. The trace shows the order, the estimates and what was left out.
 
+## Let the fastest model answer
+
+Choose **The fastest so far that fits, then the next fastest if it fails**. The server measures how long
+each model takes until its answer is accepted, and picks the lowest median. A model with fewer than three
+measurements goes first until it has them, so slow models answer too at the start, and again a day later.
+The trace shows each time, how many measurements it rests on and what was left out.
+
+## Let a small model sort the requests
+
+Choose **By category, which a model picks**, then **Start with simple and complex**, or describe two to
+eight categories of your own. For each request, the model that sorts picks one, and the model of that
+category answers. If sorting fails or the model is not sure, the default category counts. Its model also
+answers when the chosen one fails.
+
+Sorting is one more model call, which counts towards the run's limits. A request can be worded to get
+another category, so use this to spend well and not to decide what someone may do.
+
 ## Share prompt text between harnesses
 
 Under **Fragments**, write text that several harnesses need, such as a refund policy. In a harness, add
@@ -152,6 +169,27 @@ through or stops it. The audit log keeps who decided. It works for runs from the
 your applications. Nobody can review a run they started themselves, so add a second person under
 **Settings** to try it from the Playground.
 
+To tell reviewers outside the Studio, an owner or admin opens **Settings**, **Review notices**, and stores a
+webhook address of Slack, Discord or Microsoft Teams, or of a server of your own. **Send a test** says whether
+it works. The server [encrypts the address](#let-the-server-store-api-keys) like an API key. The message has the
+harness, the policy and where it applied, whether a person or an application started the run, the time left
+and a link. It never has the text or the reason. Set `TYR_PUBLIC_URL` so that the link opens for everyone.
+
+A server of your own gets JSON, signed as [Standard Webhooks](https://www.standardwebhooks.com) describes, with
+the key that is shown once when you store the address. Any library for that works, or a few lines:
+
+```python
+def is_ours(key: str, headers: Mapping[str, str], body: bytes) -> bool:
+    sent_at = headers["webhook-timestamp"]
+    signed = f"{headers['webhook-id']}.{sent_at}.".encode() + body
+    mac = hmac.digest(base64.b64decode(key.removeprefix("whsec_")), signed, "sha256")
+    expected = "v1," + base64.b64encode(mac).decode()
+    fresh = abs(time.time() - int(sent_at)) < 300
+    return fresh and hmac.compare_digest(expected, headers["webhook-signature"])
+```
+
+A notice can come twice if your answer got lost. It then has the same `webhook-id`.
+
 ## Measure a harness
 
 Under **Evaluations**, add test cases: a message and what has to be true of the result. You can also
@@ -171,10 +209,12 @@ user_message,name,tags,contains
 ```
 
 Cases live in **test sets**. A harness can have several, such as a quick one for every change and a
-thorough one for a release. Tags narrow a list or a report down to some of its cases.
+thorough one for a release. You can copy a set with its cases and tags. Tags
+narrow a list or a report down to some of its cases.
 
 **Evaluate** runs every case of the chosen set against the saved revision, on the server, one at a time. The report
-compares it with an earlier evaluation and with the release bars set in the Builder. Tools that need
+compares it with an earlier evaluation and with the release bars set in the Builder. When cases were added,
+changed or removed since, the report and the Releases page say how many. Tools that need
 no approval are really called; calls that need one are declined.
 
 For what no text match can catch, such as tone or whether an answer is complete, use a check of the
@@ -252,6 +292,12 @@ Keep keys on a server. To replace one, make a second, switch your application ov
 are stored only if you turn that on under **Observability** in the Builder. Runs are kept for the
 number of days set there.
 
+**Run again**, on the trace of a run whose content was stored, sends the same values and earlier messages to
+the same revision and shows the new answer beside the recorded one. It is not a playback: the model is asked
+anew, so the answer can differ, and tools run again. A value that is sensitive, or that a policy took text out
+of, was not stored whole, so you enter it again. **Save as test case** is there too. A run whose content was not
+stored cannot be run again.
+
 ## Check it
 
 Tests use a real Postgres, in databases of their own. The backend tests drop and recreate every
@@ -292,9 +338,10 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TYR_ENVIRONMENT` | `development` | `production` refuses to start without secure cookies |
+| `TYR_ENVIRONMENT` | `development` | `production` refuses to start without secure cookies, and has no `/docs` page |
 | `TYR_DATABASE_URL` | local Postgres | `postgresql+psycopg://user:password@host/db` |
 | `TYR_ALLOWED_ORIGINS` | localhost | JSON list of origins whose browsers may make changes |
+| `TYR_PUBLIC_URL` | first of `TYR_ALLOWED_ORIGINS` | Where people open the Studio, such as `https://studio.example.com`, for links in review notices |
 | `TYR_COOKIE_SECURE` | `false` | Must be `true` in production |
 | `TYR_ALLOW_SIGNUP` | `true` | Whether anyone can create an account |
 | `TYR_SESSION_TTL_HOURS` | `168` | How long a sign-in lasts |
@@ -308,9 +355,9 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
 | `TYR_CIRCUIT_FAILURES` | `5` | Failures in a row after which a model is not called for a while, per workspace and server process |
 | `TYR_CIRCUIT_OPEN_SECONDS` | `30` | How long that is, before one call tries it again |
-| `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools may call |
+| `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools and review notices may call |
 | `TYR_MODEL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that a harness may name as a model server |
-| `TYR_SECRET_KEY` | unset | Encrypts stored API keys; without it none can be stored |
+| `TYR_SECRET_KEY` | unset | Encrypts stored API keys and the address for review notices; without it none can be stored |
 | `TYR_OLD_SECRET_KEYS` | `[]` | JSON list of earlier keys, while you replace one |
 | `TYR_STATIC_DIR` | unset | Built frontend to serve; set in the Docker image |
 

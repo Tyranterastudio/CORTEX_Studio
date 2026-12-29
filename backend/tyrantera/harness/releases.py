@@ -21,7 +21,7 @@ from tyrantera.harness.credentials import require_credentials
 from tyrantera.harness.domain.config import HarnessConfig, load_config
 from tyrantera.harness.domain.evaluation import BarResult
 from tyrantera.harness.domain.validation import Severity, validate
-from tyrantera.harness.evaluation_report import measure, scores_of
+from tyrantera.harness.evaluation_report import SetChanges, measure, scores_of, set_changes
 from tyrantera.harness.models import CaseSet, Evaluation, Harness, Release
 from tyrantera.harness.runtime.evaluator import EvaluationStatus
 from tyrantera.harness.runtime.prepare import run_blockers
@@ -50,6 +50,11 @@ class Evidence(BaseModel):
         description="The evaluation of the revision in production that this was compared with."
     )
     bars: list[BarResult]
+    set_since: SetChanges | None = Field(
+        default=None,
+        description="How the test set differed from what the evaluation ran. It holds nothing "
+        "back. Null in releases from before this was kept.",
+    )
 
 
 class Readiness(BaseModel):
@@ -156,6 +161,7 @@ async def _evidence(
                 total=measured.summary.total,
                 baseline_id=baseline.id if baseline else None,
                 bars=measured.bars,
+                set_since=await set_changes(session, evaluation),
             )
         )
         if any(b.met is False for b in measured.bars):

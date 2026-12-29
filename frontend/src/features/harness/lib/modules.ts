@@ -44,6 +44,15 @@ export function isModule(value: string | undefined): value is Module {
   return value !== undefined && BY_ID.has(value as Module);
 }
 
+type Strategy = HarnessConfig["models"]["strategy"];
+
+/** Which model answers, for the ways of choosing one that depend on the request. */
+export const CHOSEN: Partial<Record<Strategy, string>> = {
+  cheapest: "the cheapest model that fits",
+  fastest: "the fastest model that fits",
+  classified: "the model for its category",
+};
+
 const PAGES: Record<string, string> = { playground: "Playground", evaluations: "Evaluations", traces: "Traces", revisions: "Revisions", releases: "Releases" };
 
 /** What a page of a harness is called, from its address after the harness. */

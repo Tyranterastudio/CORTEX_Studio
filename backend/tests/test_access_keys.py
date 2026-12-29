@@ -74,6 +74,28 @@ async def test_an_application_runs_what_is_in_production(
     assert {r["access_key_id"] for r in runs} == {listed[0]["id"]}
 
 
+async def test_a_person_can_ask_again_what_an_application_asked(
+    sign_up: SignUp, client: AsyncClient, ollama: FakeOllama
+):
+    ada = await sign_up()
+    harness = await two_revisions(ada)
+    cfg = (await ada.http.get(f"{ada.ws}/harnesses/{harness['id']}")).json()["config"]
+    cfg["observability"]["capture_content"] = True
+    harness = (await ada.save(harness | {"head_revision": 2}, cfg)).json()
+    await release(ada, harness, 3)
+    ollama.script = [says("Hello"), says("Hi")]
+    run = (await ask(client, harness, await secret(ada, harness))).json()
+    # Production moves on. The run is asked again on the revision it had.
+    await release(ada, harness, 1)
+    runs = f"{ada.ws}/harnesses/{harness['id']}/runs"
+    request = (await ada.http.get(f"{runs}/{run['id']}")).json()["content"]["request"]
+    assert "request" not in run and request["values"] == HI["values"]
+    body = {"revision": run["revision"], "values": request["values"]}
+    again = json.loads((await ada.http.post(runs, json=body)).text.splitlines()[-1])["run"]
+    assert (again["revision"], again["stage"], again["access_key_id"]) == (3, None, None)
+    assert ollama.asked[0] == ollama.asked[1]
+
+
 async def test_a_stream_keeps_the_inner_workings_to_itself(
     sign_up: SignUp, client: AsyncClient, ollama: FakeOllama
 ):

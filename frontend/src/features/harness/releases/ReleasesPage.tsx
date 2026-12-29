@@ -7,7 +7,7 @@ import { readinessQuery, releasesQuery } from "@/api/queries";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
-import { barText } from "../evaluations/bars";
+import { barText, changesText } from "../evaluations/bars";
 import { plural } from "../lib/modules";
 import { AccessKeys } from "./AccessKeys";
 import { ReleaseDialog, type ReleaseTask } from "./ReleaseDialog";
@@ -74,7 +74,7 @@ export function ReleasesPage() {
                 <strong>{DONE[r.kind](r)}</strong>
                 <span className="hint">{r.user_name}, <TimeAgo iso={r.created_at} />{r.kind !== "withdrawn" && r.replaced !== null && `, in place of revision ${r.replaced}`}</span>
                 {r.note && <p>{r.note}</p>}
-                {r.evidence.map((e) => <p key={e.evaluation_id} className="hint">{e.set_name}: {e.passed} of {plural(e.total, "case")} passed</p>)}
+                {r.evidence.map((e) => <p key={e.evaluation_id} className="hint">{e.set_name}: {e.passed} of {plural(e.total, "case")} passed{e.set_since && changesText(e.set_since) && `. The test set had changed since: ${changesText(e.set_since)}`}</p>)}
               </li>
             ))}
           </ol>
@@ -119,6 +119,7 @@ function Before({ revision }: { revision: number }) {
         <div key={e.evaluation_id} className="release-evidence">
           <h3><Link to={`${base}/${e.evaluation_id}`}>{e.set_name}</Link></h3>
           <p>{e.passed} of {plural(e.total, "case")} passed</p>
+          {e.set_since && changesText(e.set_since) && <p className="notice-text">The test set has changed since: {changesText(e.set_since)}. This evaluation still counts.</p>}
           <ul className="bars">
             {e.bars.map((bar) => (
               <li key={bar.bar}>

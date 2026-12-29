@@ -630,7 +630,7 @@
         "type": "object"
       },
       "Budget": {
-        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.\n\nWhen the cheapest model is chosen, the request is sized for the one that has the most room.",
+        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.\n\nWhen the cheapest or fastest model is chosen, the request is sized for the one that has the most\nroom. When a classifier chooses, it is sized for the one with the least, so that it fits any.",
         "properties": {
           "context_window": {
             "anyOf": [
@@ -662,7 +662,7 @@
                 "type": "null"
               }
             ],
-            "description": "List price of one call that uses both limits in full, with none of it cached. When the cheapest model is chosen, that of the dearest one.",
+            "description": "List price of one call that uses both limits in full, with none of it cached. When each request can go to another model, that of the dearest one.",
             "title": "Max Call Cost Usd"
           },
           "output_reserved": {
@@ -1209,6 +1209,104 @@
           "cases"
         ],
         "title": "CasesIn",
+        "type": "object"
+      },
+      "Category-Input": {
+        "additionalProperties": false,
+        "description": "A kind of request that the classifier can choose, and the model that answers it.",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "use": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Use",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "use"
+        ],
+        "title": "Category",
+        "type": "object"
+      },
+      "Category-Output": {
+        "additionalProperties": false,
+        "description": "A kind of request that the classifier can choose, and the model that answers it.",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "use": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Use",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "use"
+        ],
+        "title": "Category",
+        "type": "object"
+      },
+      "CategoryEvent": {
+        "description": "What the request counts as, when a classifier chooses the model.",
+        "properties": {
+          "at_ms": {
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "by_default": {
+            "description": "The default counts, as the classifier chose none.",
+            "title": "By Default",
+            "type": "boolean"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "classifier": {
+            "title": "Classifier",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "type": {
+            "const": "category",
+            "default": "category",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "category",
+          "by_default",
+          "classifier",
+          "detail"
+        ],
+        "title": "CategoryEvent",
         "type": "object"
       },
       "Change": {
@@ -2023,6 +2121,17 @@
             "title": "Set Name",
             "type": "string"
           },
+          "set_since": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetChanges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the test set differs now from what ran here. Null when the set is gone."
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -2047,6 +2156,7 @@
           "bars",
           "recommendation",
           "comparison",
+          "set_since",
           "results"
         ],
         "title": "EvaluationOut",
@@ -2167,6 +2277,17 @@
             "title": "Set Name",
             "type": "string"
           },
+          "set_since": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetChanges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the test set differed from what the evaluation ran. It holds nothing back. Null in releases from before this was kept."
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -2207,6 +2328,7 @@
               "retry",
               "repair",
               "fallback",
+              "default",
               "stop"
             ],
             "title": "Then",
@@ -4491,6 +4613,39 @@
             "title": "Bindings",
             "type": "array"
           },
+          "categories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Category-Input"
+            },
+            "maxItems": 8,
+            "title": "Categories",
+            "type": "array"
+          },
+          "classifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model that picks a category, by its id under `bindings`.",
+            "title": "Classifier"
+          },
+          "default_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The category that counts when the classifier fails, answers something else or is not sure.",
+            "title": "Default Category"
+          },
           "rules": {
             "default": [],
             "items": {
@@ -4502,12 +4657,14 @@
           },
           "strategy": {
             "default": "fixed",
-            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order. fastest: the binding with the lowest measured time that the request fits, and on failure the next fastest. One without enough measurements goes first until it has them. classified: the classifier reads the request and picks a category, whose binding answers. On failure, the binding of the default category.",
             "enum": [
               "fixed",
               "ordered_fallback",
               "rules",
-              "cheapest"
+              "cheapest",
+              "fastest",
+              "classified"
             ],
             "title": "Strategy",
             "type": "string"
@@ -4528,6 +4685,39 @@
             "title": "Bindings",
             "type": "array"
           },
+          "categories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Category-Output"
+            },
+            "maxItems": 8,
+            "title": "Categories",
+            "type": "array"
+          },
+          "classifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model that picks a category, by its id under `bindings`.",
+            "title": "Classifier"
+          },
+          "default_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The category that counts when the classifier fails, answers something else or is not sure.",
+            "title": "Default Category"
+          },
           "rules": {
             "default": [],
             "items": {
@@ -4539,12 +4729,14 @@
           },
           "strategy": {
             "default": "fixed",
-            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order. fastest: the binding with the lowest measured time that the request fits, and on failure the next fastest. One without enough measurements goes first until it has them. classified: the classifier reads the request and picks a category, whose binding answers. On failure, the binding of the default category.",
             "enum": [
               "fixed",
               "ordered_fallback",
               "rules",
-              "cheapest"
+              "cheapest",
+              "fastest",
+              "classified"
             ],
             "title": "Strategy",
             "type": "string"
@@ -4553,7 +4745,10 @@
         "required": [
           "strategy",
           "bindings",
-          "rules"
+          "rules",
+          "classifier",
+          "categories",
+          "default_category"
         ],
         "title": "Models",
         "type": "object"
@@ -5103,6 +5298,81 @@
         "title": "Readiness",
         "type": "object"
       },
+      "RecordedRequest": {
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedTurn"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of the one model a person picked. Null when the revision chose.",
+            "title": "Model"
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Only those stored exactly as they were given.",
+            "title": "Values",
+            "type": "object"
+          },
+          "withheld": {
+            "description": "Given too, but not stored as they were.",
+            "items": {
+              "$ref": "#/components/schemas/Withheld"
+            },
+            "title": "Withheld",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "values",
+          "withheld",
+          "history"
+        ],
+        "title": "RecordedRequest",
+        "type": "object"
+      },
+      "RecordedTurn": {
+        "properties": {
+          "altered": {
+            "description": "It lost some of its text before it was stored.",
+            "title": "Altered",
+            "type": "boolean"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text",
+          "altered"
+        ],
+        "title": "RecordedTurn",
+        "type": "object"
+      },
       "RegisterIn": {
         "properties": {
           "email": {
@@ -5571,6 +5841,9 @@
                   "$ref": "#/components/schemas/WarningEvent"
                 },
                 {
+                  "$ref": "#/components/schemas/CategoryEvent"
+                },
+                {
                   "$ref": "#/components/schemas/PolicyEvent"
                 },
                 {
@@ -5716,6 +5989,125 @@
           "seconds_left"
         ],
         "title": "ReviewOut",
+        "type": "object"
+      },
+      "ReviewWebhookIn": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WebhookKind"
+          },
+          "url": {
+            "description": "The whole address. It is encrypted and never returned.",
+            "format": "password",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "kind",
+          "url"
+        ],
+        "title": "ReviewWebhookIn",
+        "type": "object"
+      },
+      "ReviewWebhookOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WebhookKind"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebhookResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What came of the last message."
+          },
+          "readable": {
+            "description": "False when the server lost the key it was encrypted with.",
+            "title": "Readable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "host",
+          "readable",
+          "created_at",
+          "last"
+        ],
+        "title": "ReviewWebhookOut",
+        "type": "object"
+      },
+      "ReviewWebhookSet": {
+        "properties": {
+          "signing_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verifies the signature of each message, on a server of your own. Shown once.",
+            "title": "Signing Secret"
+          },
+          "webhook": {
+            "$ref": "#/components/schemas/ReviewWebhookOut"
+          }
+        },
+        "required": [
+          "webhook",
+          "signing_secret"
+        ],
+        "title": "ReviewWebhookSet",
+        "type": "object"
+      },
+      "ReviewWebhookSettings": {
+        "properties": {
+          "can_store": {
+            "description": "Whether this server has a key to encrypt with.",
+            "title": "Can Store",
+            "type": "boolean"
+          },
+          "link": {
+            "description": "Where the link in each message leads.",
+            "title": "Link",
+            "type": "string"
+          },
+          "webhook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewWebhookOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "can_store",
+          "link",
+          "webhook"
+        ],
+        "title": "ReviewWebhookSettings",
         "type": "object"
       },
       "RevisionOut": {
@@ -5967,6 +6359,17 @@
               }
             ],
             "title": "Output"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordedRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the run was asked, to ask it again. Null for runs from before this was stored."
           }
         },
         "required": [
@@ -5989,6 +6392,9 @@
           },
           {
             "$ref": "#/components/schemas/WarningEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CategoryEvent"
           },
           {
             "$ref": "#/components/schemas/PolicyEvent"
@@ -6278,6 +6684,9 @@
                   "$ref": "#/components/schemas/WarningEvent"
                 },
                 {
+                  "$ref": "#/components/schemas/CategoryEvent"
+                },
+                {
                   "$ref": "#/components/schemas/PolicyEvent"
                 },
                 {
@@ -6345,6 +6754,7 @@
         "enum": [
           "judging",
           "assembling_context",
+          "classifying",
           "routing",
           "running",
           "tool_pending",
@@ -6451,6 +6861,32 @@
         "title": "Segment",
         "type": "object"
       },
+      "SetChanges": {
+        "description": "How a test set differs from what an evaluation ran. Renaming or tagging is no change.",
+        "properties": {
+          "added": {
+            "description": "Cases that were not in the evaluation.",
+            "title": "Added",
+            "type": "integer"
+          },
+          "changed": {
+            "description": "Cases that ask or expect something else now.",
+            "title": "Changed",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "changed",
+          "removed"
+        ],
+        "title": "SetChanges",
+        "type": "object"
+      },
       "Severity": {
         "enum": [
           "error",
@@ -6513,6 +6949,7 @@
             "enum": [
               "run",
               "context",
+              "classify",
               "routing",
               "model",
               "tool",
@@ -6534,7 +6971,7 @@
                 "type": "null"
               }
             ],
-            "description": "The tool or policy it is about.",
+            "description": "The tool, policy or category it is about.",
             "title": "Name"
           },
           "parent": {
@@ -7638,6 +8075,40 @@
         "title": "WarningEvent",
         "type": "object"
       },
+      "WebhookKind": {
+        "enum": [
+          "slack",
+          "discord",
+          "teams",
+          "own"
+        ],
+        "title": "WebhookKind",
+        "type": "string"
+      },
+      "WebhookResult": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "detail",
+          "at"
+        ],
+        "title": "WebhookResult",
+        "type": "object"
+      },
       "WithdrawIn": {
         "properties": {
           "note": {
@@ -7669,6 +8140,34 @@
           "stage"
         ],
         "title": "WithdrawIn",
+        "type": "object"
+      },
+      "Withheld": {
+        "properties": {
+          "left": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "What is left of an altered value. Never the value."
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "why": {
+            "description": "`sensitive` is never stored. `altered` lost some of its text before it was stored, mostly to a policy that redacts.",
+            "enum": [
+              "sensitive",
+              "altered"
+            ],
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "why",
+          "left"
+        ],
+        "title": "Withheld",
         "type": "object"
       },
       "WorkspaceIn": {
@@ -12707,6 +13206,244 @@
         "summary": "Change Role",
         "tags": [
           "workspaces"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/review-webhook": {
+      "delete": {
+        "operationId": "remove_review_webhook_v1_workspaces__workspace_id__review_webhook_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Remove Review Webhook",
+        "tags": [
+          "reviews"
+        ]
+      },
+      "get": {
+        "description": "What is stored, without the address, and what came of the last message.",
+        "operationId": "get_review_webhook_v1_workspaces__workspace_id__review_webhook_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewWebhookSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Get Review Webhook",
+        "tags": [
+          "reviews"
+        ]
+      },
+      "put": {
+        "description": "Store the address, in place of an earlier one.",
+        "operationId": "set_review_webhook_v1_workspaces__workspace_id__review_webhook_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewWebhookIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewWebhookSet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Set Review Webhook",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/review-webhook/test": {
+      "post": {
+        "description": "Send a test message once, and wait for what comes of it.",
+        "operationId": "test_review_webhook_v1_workspaces__workspace_id__review_webhook_test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Test Review Webhook",
+        "tags": [
+          "reviews"
         ]
       }
     },

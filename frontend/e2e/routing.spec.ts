@@ -11,7 +11,7 @@ test("the cheapest model that fits answers, and the trace says why", async ({ pa
   await page.getByLabel("How a model is chosen").selectOption("cheapest");
   await expect(page.getByText("A model whose price is not known comes after all others")).toBeVisible();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
-  await expect(inspector).toContainText("The cheapest that fits");
+  await expect(inspector).toContainText("The cheapest model that fits");
   await expect(inspector).toContainText("is only tried after the models with a price");
   await expectAccessible(page);
 

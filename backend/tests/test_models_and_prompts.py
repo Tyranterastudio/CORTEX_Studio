@@ -1,3 +1,5 @@
+import random
+import re
 import time
 from datetime import date
 
@@ -18,7 +20,7 @@ from tyrantera.harness.domain.prompt import (
     value_problems,
 )
 from tyrantera.harness.domain.registry import MODELS, SOURCES, find_model
-from tyrantera.harness.domain.template import placeholders, split
+from tyrantera.harness.domain.template import fragment_uses, placeholders, split
 from tyrantera.harness.domain.validation import draft_budget, validate
 
 TODAY = date(2026, 12, 28)
@@ -206,8 +208,25 @@ def test_split_keeps_every_character():
 
 def test_unclosed_braces_do_not_stall_the_parser():
     started = time.monotonic()
-    placeholders("{{" * 50_000)
-    assert time.monotonic() - started < 2
+    for text in ("{{", "{", "}", "{{ "):
+        placeholders(text * (1_000_000 // len(text)))
+    # It took 9 seconds together, and now a fraction of one.
+    assert time.monotonic() - started < 3
+
+
+def test_placeholders_are_found_as_by_their_plain_pattern():
+    """The pattern reads well but is slow on text full of open braces."""
+    pattern = re.compile(r"\{\{(.{0,200}?)\}\}", re.DOTALL)
+    pick = random.Random(4)  # noqa: S311
+    pieces = ["{{", "}}", "{", "}", " ", "a", "name", "> frag", "\n", "{{a}}", "x" * 198, "z" * 200]
+    for _ in range(3_000):
+        text = "".join(pick.choices(pieces, k=pick.randint(1, 30)))
+        names = [m.group(1).strip() for m in pattern.finditer(text)]
+        variables = [n for n in names if re.fullmatch(r"[a-z][a-z0-9_]{0,63}", n)]
+        assert [name for _, name in split(text) if name] == variables
+        fragments = [re.fullmatch(r">\s*([a-z][a-z0-9_-]{0,63})", n) for n in names]
+        assert fragment_uses(text) == [f.group(1) for f in fragments if f]
+        assert "".join(raw for raw, _ in split(text)) == text
 
 
 def test_render_resolves_values_in_order_of_precedence():

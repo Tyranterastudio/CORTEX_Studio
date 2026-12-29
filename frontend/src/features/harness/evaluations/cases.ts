@@ -1,4 +1,5 @@
-import type { CaseContent } from "@/api/client";
+import type { CaseContent, HarnessConfig } from "@/api/client";
+import { missingFrom, type Recorded } from "../playground/again";
 
 export type Check = NonNullable<CaseContent["checks"]>[number];
 export type CheckKind = Check["kind"];
@@ -104,4 +105,31 @@ export function importProblem(details: unknown): string | null {
   if (typeof index !== "number") return null;
   const field = first?.loc?.slice(3).join(".");
   return `Case ${index + 1}${field ? `, ${field}` : ""}: ${first?.message ?? "not valid"}.`;
+}
+
+/** A test case from what a run was sent, and what could not be taken over. */
+export function caseFrom(recorded: Recorded, variables: HarnessConfig["instructions"]["variables"]): { start: CaseContent; notes: string[] } {
+  const notes: string[] = [];
+  const usable = new Set(["user_message", "retrieved_context", ...variables.filter((v) => !v.sensitive).map((v) => v.name)]);
+  const kept = Object.entries(recorded.values).filter(([name]) => usable.has(name));
+  const left = Object.keys(recorded.values).filter((name) => !usable.has(name));
+  const altered = missingFrom(recorded).filter((m) => m.why === "altered" && usable.has(m.key)).map((m) => m.label);
+  const sensitive = recorded.withheld.filter((w) => w.why === "sensitive").map((w) => w.name);
+  if (altered.length) notes.push(`Enter ${altered.join(", ")} again. Part of the text was removed before it was stored.`);
+  if (sensitive.length) notes.push(`Left out, because a test case cannot hold sensitive values: ${sensitive.join(", ")}.`);
+  if (left.length) notes.push(`Left out, because the latest revision has no such variable or marks it as sensitive: ${left.join(", ")}.`);
+  const whole = recorded.history.every((turn) => !turn.altered);
+  if (!whole) notes.push("The earlier messages are left out, because parts of them were removed before they were stored.");
+  const message = recorded.values.user_message;
+  return {
+    notes,
+    start: {
+      name: typeof message === "string" ? message.slice(0, 80) : "",
+      values: Object.fromEntries(kept) as CaseContent["values"],
+      history: whole ? recorded.history.map(({ role, text }) => ({ role, text })) : [],
+      expect: "answer",
+      checks: [],
+      tags: [],
+    },
+  };
 }

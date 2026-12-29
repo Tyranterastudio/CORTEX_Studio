@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useToast } from "@/components/Toast";
 import { CredentialsSection } from "./CredentialsSection";
+import { ReviewWebhookSection } from "./ReviewWebhookSection";
 import { useWorkspace } from "@/features/shell/workspace";
 
 const ROLES: { value: Role; label: string }[] = [
@@ -28,6 +29,7 @@ export function SettingsPage() {
       {can("workspace:manage") && <NameSection key={workspace.name} />}
       <MembersSection />
       <CredentialsSection />
+      {can("workspace:manage") && <ReviewWebhookSection />}
       {can("audit:read") && <AuditSection />}
     </main>
   );
@@ -221,6 +223,8 @@ const ACTIONS: Record<string, string> = {
   "credential.added": "stored the API key",
   "credential.replaced": "replaced the API key",
   "credential.removed": "removed the API key",
+  "review_webhook.set": "turned on review notices to",
+  "review_webhook.removed": "turned off review notices to",
 };
 
 function detail({ details }: AuditEvent): string {

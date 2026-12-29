@@ -213,6 +213,7 @@ async def add_test_set(
     copied: list[CaseContent] = []
     if body.copy_of and (source := await find_set(session, harness, body.copy_of)):
         copied = [CaseContent.model_validate(stored(c)) for c in await cases_of(session, source)]
+        await _refuse_sensitive(session, harness, copied)
     added = _new_set(access, harness, body.name)
     session.add(added)
     await session.flush()

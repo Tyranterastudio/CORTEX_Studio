@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { ApiError, errorMessage, streamRun } from "@/api/client";
 import { harnessKeys } from "@/api/queries";
-import { changeRun, inputFor, newComparison, type Comparison, type Conditions, type Subject } from "./compare";
+import { changeRun, inputFor, newComparison, type Comparison, type Conditions, type Subject, type Variant } from "./compare";
 import { applyEvents, lostBecause, newExchange, RECORDED_AFTER_STOP_MS, type Exchange, type Session } from "./session";
 
 /** Runs a comparison. One stop ends all of its runs, and so does leaving the page. */
@@ -26,11 +26,11 @@ export function useComparison(path: { workspace_id: string; harness_id: string }
   };
 
   return {
-    start: (conditions: Conditions, subjects: Subject[]) => {
-      const comparison = newComparison(conditions, subjects);
+    start: (conditions: Conditions, subjects: Subject[], recorded: Variant[] = []) => {
+      const comparison = newComparison(conditions, subjects, recorded);
       active.current = new AbortController();
       setSession((s) => ({ ...s, comparison, comparing: true }));
-      for (const variant of comparison.variants) void run(comparison, variant, variant.exchange.id);
+      for (const variant of comparison.variants.filter((v) => v.exchange.running)) void run(comparison, variant, variant.exchange.id);
     },
     /** For a run that the server refused to start. The others are left as they are. */
     retry: (comparison: Comparison, { exchange, ...subject }: Comparison["variants"][number]) => {

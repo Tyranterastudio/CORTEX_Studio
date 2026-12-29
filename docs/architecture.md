@@ -60,7 +60,8 @@ line. The last event is always the result.
 2. `runtime/guardrails.py` applies the input and context policies to every value and earlier turn.
    If one blocks, no model is called. Policies about meaning are judged next, by the model the
    harness names. See below.
-3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
+3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try. When
+   a classifier chooses, the engine asks it after all policies on the request and the added context.
 4. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
    retries only the kinds of failure the harness allows, then falls back if configured. A model that
    keeps failing is left alone for a while. See below. It moves
@@ -129,6 +130,50 @@ the same order until a list price changes.
   listed. Their size is not known either, so only the harness's limit is checked.
 - **On failure the next cheapest is tried.** That is part of the strategy.
 - **The trace** has the order, each estimate and what was left out, in the step that chose the model.
+
+## How the fastest model is chosen
+
+With the `fastest` strategy, `runtime/speed.py` measures and `domain/cost.py` orders the models. What fits,
+and what the text is cut for, works as for the cheapest.
+
+- **A measurement is the time a model worked on one request** until its answer was accepted. All its calls
+  count, with retries and the waits between them. Tools, judges and people do not. Time to the first words
+  was not used: it favours a model that starts early and writes slowly, and a JSON answer is of no use
+  before its end.
+- **Only runs of the same configuration in the same workspace are compared**, because the length of an
+  answer depends on the instructions and settings. Any saved change starts from nothing. The median of the
+  last 20 measurements of the past 24 hours counts, so one slow start does not decide.
+- **A model with fewer than 3 measurements goes first**, in the order listed. If it fails, those with a time
+  are tried before another unknown one. After 24 hours a slower model lacks measurements again and
+  gets its turn, so it can win back its place.
+- **A failure puts a model last for 10 minutes**, or until it answers. Without that, one that never answers
+  would always be next to measure. Running out of the run's time while a model works counts too. A call
+  that an open circuit stopped does not.
+- **Only the first model of a run is timed.** One that takes over can find part of the work done.
+- **Runs that name one model and test cases measure too.** So which model answers a test case depends on
+  what is known at that moment, and on the cases before it. Its steps say which, and why.
+- **The trace** has each time, the number of measurements and what was left out.
+
+## How a classifier chooses the model
+
+With the `classified` strategy, `runtime/classify.py` asks one model of the harness which of the author's 2
+to 8 categories a request belongs to. Each category names the model that answers.
+
+- **This is not a security boundary.** The request is sent as data and code only accepts the name of a
+  category, so the worst it can do is get another of them. Never let a category decide what someone may do:
+  guardrails, tools and limits are the same for all.
+- **Policies come first.** The classifier is asked after code, a person and the judge have let the request and
+  the added context through, and gets the text after redaction. It sees the user message, earlier turns and
+  values. It does not see the added context, or values of sensitive variables.
+- **It is an ordinary model call** in a state and span of its own, `classifying`. It counts towards steps, time,
+  tokens and cost, and uses retries and the circuit breaker. A limit it runs into ends the run.
+- **When it fails, answers something else or is not sure, the default category counts.** A failure is in the
+  trace, followed by a step with the category and why it was used.
+- **When the chosen model fails, the model of the default category answers.** The author already trusts it with
+  any request. No other model is tried, and nothing stands in for the default itself. The same model is next
+  when a response does not match the schema and the harness says to try the next one.
+- **Text is cut to fit the category model with the least room**, as the category is not known yet. The budget
+  panel shows that one, and the cost of one call to the dearest. The classifier's own call is not in it.
 
 ## When a model keeps failing
 
@@ -224,6 +269,32 @@ The judge's reason can quote what it read, so it is shown to whoever decides and
 tool stage, a call's input is judged only for its subject, because the model wrote it. The tool's
 answer is judged for injection too. Testing one tool asks no judge and says which policies it skipped.
 
+## How reviewers are told
+
+A workspace can store one webhook address. `harness/review_webhook.py` sends to it, `runtime/webhook.py` writes
+the message and makes the call, and `review_webhook_api.py` is what Settings uses.
+
+- **Each service gets a body of its own**, so whoever stores the address says which it is. Slack wants `text`,
+  Discord `content` and Teams an Adaptive Card, and none documents what it does with the fields of another.
+  Teams means its Workflows, since Microsoft retired the older connectors in May 2026.
+- **Names cannot do anything.** People type them, so line breaks and invisible characters are dropped. Slack's
+  control characters are escaped and it is told not to look for links. In Discord every sign is escaped and
+  mentions are off. In Teams names go into text that is not read as Markdown.
+- **The run never waits for it.** Announcing a review only starts a task. A workspace sends one notice at a time
+  and 20 may wait, a server sends 8 at once and 500 may wait, and what does not fit is left out. Stopping
+  the server ends them all.
+- **A notice is sent once.** It is tried up to three times, 2 and 10 seconds apart or as long as the
+  service asks, up to 30 seconds. That is only after a failed connection, a 429 or a 5xx. If a
+  chat's answer got lost, the message may be there, so it is not repeated. One's own server can tell by the
+  `webhook-id`, so there it is. Before each attempt the review has to be still open.
+- **The address is a secret.** It is encrypted like an API key, bound to its row, service and host, and only the host
+  is shown. For one's own server the signing key is in the same ciphertext.
+- **Calls are checked** like those of tools, with the same `TYR_TOOL_PRIVATE_HOSTS`. A second list would add
+  nothing, because whoever may store an address may also point a tool at such a host. The answer's text is not read.
+- **Links lead to `TYR_PUBLIC_URL`**, or else to the first allowed origin. A request's own headers could name any
+  other place.
+- **The last result** is kept with the address and shown in Settings, without anything the other server said.
+
 ## How an API key is kept
 
 An owner or admin stores a key with a name and the one server it is for. Models and tools refer to the name, so
@@ -243,9 +314,30 @@ A run stores its steps, not its spans. `runtime/trace.py` derives nested spans f
 trace is read, so older runs gain any improvement. The time between a failed attempt and the next one
 belongs to no span, which shows retry waits as gaps.
 
-With `capture_content` on, the first request and the accepted response are stored too. Nothing is
+With `capture_content` on, the first request, the accepted response and what the run was given are stored too. Nothing is
 stored for a run that a policy blocked, and tool inputs and answers never are. Usage is counted by the
 database from the runs still kept, by UTC day. Evaluations are not part of it.
+
+## How a run is run again
+
+`runtime/recorded.py` keeps what a run was given next to its messages, since the messages alone do not say which
+values made them. The Playground reads it from the trace, so its address holds only the id of the run and a
+reload loses only what was typed.
+
+- **It is a fresh run, not a playback.** It is an ordinary run of the revision the first one had, whatever a
+  stage runs now, with the one model a person had picked if there was one. It has its own checks, limits and
+  trace. Prices and what a model's name stands for may have changed since. A revision that cannot run any more,
+  for example because its key was removed, says so before it starts.
+- **Values are kept whole or named.** They are stored before the context is cut to size, also those that only
+  choose a model or a condition. A sensitive value is stored by name alone. One that lost text to a policy
+  is listed apart with what is left of it, and so is one with a NUL character. The Playground asks for those
+  again, and refuses what was left of them as the answer.
+- **Not everything can be run again.** Nothing is stored of a run that a policy blocked, or when the harness
+  stores no content. Runs from before this was kept have no values to send.
+- **A person can run again what an application asked**, with `harness:run`. Whoever may read the harness can
+  already read the stored content, and the new run is that person's: it does not use the access key, and
+  calls that need approval ask instead of being declined.
+- **Both runs are shown as a comparison**, with no fastest or cheapest, since one revision has no winner.
 
 ## How an evaluation works
 
@@ -258,6 +350,9 @@ process that was asked, through the same engine as the Playground.
 - **Every case belongs to one test set** (`case_api.py`), and an evaluation runs one set. It keeps the
   set's name, so it outlives the set. Requests that name no set mean the oldest one. A copy gets new
   cases, so its results are not compared with those of the original.
+- **Changes since are counted, not logged.** The copies in an evaluation are compared with the set as it is
+  now, by content. So a case that was changed and changed back is no change, and neither is another name or tag.
+  A release keeps the counts from when it was made.
 - **Tags are not part of what a case asks**, so tagging one leaves its results comparable.
 - **One evaluation per workspace runs at a time**, enforced by a partial unique index.
 - **A heartbeat every 5 seconds** shows that the process is alive, and is how it learns that another
@@ -342,7 +437,8 @@ gone, and each server deletes them every 5 minutes.
 | `releases` | What each stage runs, and every change to it | Append-only by database trigger |
 | `access_keys` | Keys of applications, as hashes | Kept once revoked, so runs still name them |
 | `idempotent_calls` | Calls that may be repeated, with their encrypted answers | Deleted after 24 hours |
-| `harness_runs` | Steps and measurements of each run | No prompt or response text |
+| `review_webhooks` | Where reviewers are told, encrypted, and what came of the last message | One per workspace |
+| `harness_runs` | Steps and measurements of each run | Prompt, values and response only if the harness stores content |
 | `audit_events` | Who did what | Append-only by database trigger; never holds configuration content |
 
 A composite foreign key ties each revision to its harness's workspace, so a revision cannot belong
@@ -355,6 +451,13 @@ Every failure has the same body. `code` is stable; `message` is for people.
 ```json
 { "error": { "code": "revision_conflict", "message": "…", "details": { "head_revision": 5 } } }
 ```
+
+## The API document
+
+`/openapi.json` describes the whole API and is always there. Any tool that reads OpenAPI can show it.
+The page at `/docs` exists only outside production. Its script comes from another site, and here it could do
+anything that the person signed in may do. The browser checks it against a fixed hash, and a content
+security policy allows nothing else (`core/docs.py`). Its files are 2 MB, so there is no copy in this repository.
 
 ## Known limits
 
@@ -371,6 +474,12 @@ Every failure has the same body. `code` is stable; `message` is for people.
   them. OpenAI models before GPT-5.5 and Gemini models before 3 are not listed.
 - **Circuit breakers are per server process.** Each process has to see the failures itself, and makes its own
   trial call. A restart forgets them. Each keeps at most 10,000 models that failed last time.
+- **The fastest strategy compares different requests.** Each model is timed on the ones it got, so a few
+  long answers can make it look slow. It favours models that write less, and does not look at quality. The
+  measurements are kept per server process, for 1,000 configurations, and a restart forgets them. A
+  harness with few runs a day spends many of them on measuring. A run that a person stops is not counted.
+- **A classifier can be wrong or be talked round**, and how often has not been measured here. Test cases can
+  check which model answered. One that hangs uses up the run's time, up to the attempt timeout each time.
 - **The cheapest strategy does not know which models take tools or schemas**, since the registry does not
   say. It also leaves out what a cache would save. A model that cannot do it fails and the next one is
   tried, or it answers worse, which only an evaluation shows.
@@ -391,7 +500,10 @@ Every failure has the same body. `code` is stable; `message` is for people.
   another answer, and nothing measures how often yet.
 - **Release bars belong to the revision**, so a revision that sets none is not held back. The Releases
   page says when that is so.
-- **The latest finished evaluation of a test set counts**, even if cases were added or changed since.
+- **The latest finished evaluation of a test set counts**, even if cases were added, changed or removed since.
+  The evaluation, the Releases page and the dialog that promotes say how many, but nothing is held back.
+- **A run that lost text to a policy can only be run again by someone who knows the text.** Nobody can check that
+  what they enter is what was sent.
 - **An access key outlives the person who made it.** Revoke the keys someone may have copied when they
   leave. The Releases page shows who made each one.
 - **A key's pace is counted per server process**, like the limit on concurrent runs, which keys share
@@ -403,12 +515,18 @@ Every failure has the same body. `code` is stable; `message` is for people.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.
 - **A judge can be wrong or be talked round** by the text it judges. How often depends on the model,
   and has not been measured here. Check it with your own test cases before relying on it.
-- **A reviewer is not notified** by email or chat. The Reviews link counts what waits while Tyrantera
-  is open. A waiting run also takes up one of the workspace's concurrent runs.
+- **Reviewers are told through one webhook per workspace**, not by email and not one by one. The message can
+  reach someone who may not review, who then only sees that a run waits. If the server stops, notices
+  that were not sent yet are lost along with their runs.
+- **Slack, Discord and Teams have not received a real notice yet.** The messages follow their documentation and
+  are tested against stand-ins. **Send a test** shows whether the service took one.
+- **A 5xx from a chat is taken to mean that nothing was posted.** If it was, the notice shows up twice.
+- **A waiting run takes up one of the workspace's concurrent runs.**
 - **If a run ends while a reviewer's answer is being saved**, the audit log keeps the answer although the
   run did not get it. The reviewer is told so.
-- **A very long text made to look like tokens can hold up the server** for seconds in the secret policy:
-  about 3 seconds for 1 MB. Ordinary text takes about 12 ms for 100 kB.
+- **Looking through a long text costs time.** 1 MB takes up to about 2 seconds of a thread for each policy,
+  with text made for that, and other requests wait up to about 0.2 seconds of it. Ordinary text takes under
+  10 ms for 100 kB.
 - **Whoever made an access key can review the runs it starts**, since the server only knows the key.
 - **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
   The limit on concurrent runs is per process.
@@ -424,7 +542,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
   counting endpoint. A finished run shows the provider's own counts.
 - **Behaviour settings are instructions, not enforcement.** The preview shows the text they become.
 - **The sign-in pause is per email**, so someone could lock another person out for its length. Put
-  per-IP rate limiting in front of `/v1/auth` before opening the service to the internet.
+  per-IP rate limiting in front of `/v1/auth` before opening the service to the internet. See
+  [Behind a proxy](operations.md#behind-a-proxy).
 - **No password reset, email verification or invitations.** A person must sign up before they can be
   added to a workspace.
 - **Isolation is enforced in application code and foreign keys**, not Postgres row-level security.

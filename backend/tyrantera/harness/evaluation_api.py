@@ -27,7 +27,14 @@ from tyrantera.harness.domain.evaluation import (
     recommend,
 )
 from tyrantera.harness.domain.validation import Severity, validate
-from tyrantera.harness.evaluation_report import find_evaluation, measure, results_of, scores_of
+from tyrantera.harness.evaluation_report import (
+    SetChanges,
+    find_evaluation,
+    measure,
+    results_of,
+    scores_of,
+    set_changes,
+)
 from tyrantera.harness.models import Evaluation, EvaluationCase, EvaluationResult, Harness
 from tyrantera.harness.runtime.engine import Step
 from tyrantera.harness.runtime.evaluator import (
@@ -103,6 +110,9 @@ class EvaluationOut(BaseModel):
     bars: list[BarResult]
     recommendation: Recommendation
     comparison: Comparison | None
+    set_since: SetChanges | None = Field(
+        description="How the test set differs now from what ran here. Null when the set is gone."
+    )
     results: list[ResultOut]
 
 
@@ -350,6 +360,7 @@ async def get_evaluation(
         bars=measured.bars,
         recommendation=recommend(measured.bars, finished=status == EvaluationStatus.completed),
         comparison=comparison,
+        set_since=await set_changes(session, evaluation),
         results=[
             ResultOut.model_validate(
                 {

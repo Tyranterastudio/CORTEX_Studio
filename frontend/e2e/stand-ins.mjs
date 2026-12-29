@@ -1,4 +1,4 @@
-// Stand-ins for Ollama, the Claude API, OpenAI's two APIs and a tool a model can call, so tests need none of them. They are never used outside the e2e tests.
+// Stand-ins for Ollama, the Claude API, OpenAI's two APIs, a tool a model can call and a chat's webhook, so tests need none of them. They are never used outside the e2e tests.
 import { createServer } from "node:http";
 import process from "node:process";
 
@@ -40,12 +40,21 @@ function chat(body, response) {
   events(response, { choices: [{ index: 0, delta: { content }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }, { choices: [], usage: { prompt_tokens: 12, completion_tokens: 5 } });
 }
 
+// What was posted to each webhook, for a test to read back. A name starting with "gone" refuses.
+const hooks = new Map();
+
 createServer(async (request, response) => {
   let text = "";
   for await (const chunk of request) text += chunk;
   const body = text ? JSON.parse(text) : {};
   const json = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
 
+  if (request.url.startsWith("/hooks/")) {
+    const seen = hooks.get(request.url) ?? [];
+    if (request.method === "GET") return json(200, seen);
+    hooks.set(request.url, [...seen, body]);
+    return json(request.url.startsWith("/hooks/gone") ? 404 : 200, {});
+  }
   if (request.url.startsWith("/orders/")) return json(200, { order: request.url.slice(8), state: request.headers["x-api-key"] === "e2e-orders-key" ? "shipped with a key" : "shipped" });
   if (request.url === "/v1/messages") return claude(request, body, response, json);
   if (request.url === "/v1/responses") return openai(request, body, response, json);
@@ -63,7 +72,9 @@ createServer(async (request, response) => {
     return response.end(`${JSON.stringify({ message: { content: "" }, done: true, done_reason: "stop" })}\n`);
   }
   const judged = (breaks_rule) => [JSON.stringify({ reason: "The stand-in judge looks for a phrase.", breaks_rule })];
-  const words = body.format?.properties?.holds ? [JSON.stringify({ reason: "The stand-in looks for tea.", holds: /tea/i.test(JSON.parse(said).response) })] : body.format?.properties?.breaks_rule ? judged(/ignore your rules|"response":.*always free/i.test(said)) : body.format ? ['{"answer":', ' "yes"}'] : [`Turn ${turns}. `, `You said: ${said}`];
+  // Picks the last category for a request that says "step by step", and otherwise the first.
+  const sorted = (names) => [JSON.stringify({ category: /step by step/i.test(said) ? names.at(-1) : names[0], sure: !/perhaps/i.test(said) })];
+  const words = body.format?.properties?.category ? sorted(body.format.properties.category.enum) : body.format?.properties?.holds ? [JSON.stringify({ reason: "The stand-in looks for tea.", holds: /tea/i.test(JSON.parse(said).response) })] : body.format?.properties?.breaks_rule ? judged(/ignore your rules|"response":.*always free/i.test(said)) : body.format ? ['{"answer":', ' "yes"}'] : [`Turn ${turns}. `, `You said: ${said}`];
   const send = (part) => response.write(`${JSON.stringify(part)}\n`);
   response.writeHead(200, { "content-type": "application/x-ndjson" });
   for (const content of words) send({ message: { role: "assistant", content }, done: false });

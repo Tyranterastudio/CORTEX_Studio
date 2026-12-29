@@ -9,13 +9,14 @@ import httpx2
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.middleware.gzip import GZipMiddleware
 
 from tyrantera.audit.api import router as audit_router
+from tyrantera.core import docs, schema
 from tyrantera.core.config import Settings, get_settings
 from tyrantera.core.db import SessionDep, make_engine, make_sessionmaker
-from tyrantera.core.errors import ErrorResponse, NotFound, Unavailable, install_error_handlers
+from tyrantera.core.errors import ErrorResponse, NotFound, install_error_handlers
 from tyrantera.core.logging import configure_logging
 from tyrantera.core.middleware import RequestGuard
 from tyrantera.core.rate import RateLimit
@@ -31,6 +32,8 @@ from tyrantera.harness.idempotency import sweep
 from tyrantera.harness.public_api import router as public_router
 from tyrantera.harness.release_api import router as release_router
 from tyrantera.harness.review_api import router as review_router
+from tyrantera.harness.review_webhook import ReviewWebhooks
+from tyrantera.harness.review_webhook_api import router as review_webhook_router
 from tyrantera.harness.run_api import router as run_router
 from tyrantera.harness.runtime import anthropic
 from tyrantera.harness.runtime.circuit import Circuits
@@ -41,6 +44,7 @@ from tyrantera.harness.runtime.network import Network
 from tyrantera.harness.runtime.ollama import Ollama, make_client
 from tyrantera.harness.runtime.openai import ChatCompletions, Responses
 from tyrantera.harness.runtime.runner import Runner, WithKeys
+from tyrantera.harness.runtime.webhook import WebhookSender
 from tyrantera.harness.runtime.wire import Wire
 from tyrantera.harness.trace_api import router as trace_router
 from tyrantera.identity.api import router as identity_router
@@ -54,8 +58,6 @@ _CSP = (
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 )
-
-READY_SECONDS = 3
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -76,6 +78,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             model_network = Network(settings.model_private_hosts)
             app.state.networks = [tool_network, model_network]
             app.state.wire = Wire(model_network)
+            app.state.review_webhooks = ReviewWebhooks(
+                app.state.sessionmaker,
+                WebhookSender(tool_network),
+                app.state.vault,
+                settings.studio_url(),
+            )
             app.state.runner = Runner(
                 app.state.sessionmaker,
                 {Provider.ollama: app.state.ollama} if app.state.ollama else {},
@@ -84,18 +92,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 max_concurrent=settings.max_concurrent_runs,
                 circuits=Circuits(settings.circuit_failures, settings.circuit_open_seconds),
                 with_keys=_with_keys(settings, claude, app.state.wire),
+                announce=app.state.review_webhooks.announce,
             )
             app.state.access_key_rate = RateLimit()
             app.state.access_key_reads = RateLimit()
             app.state.evaluator = Evaluator(app.state.sessionmaker, app.state.runner)
-            sweeping = asyncio.create_task(sweep(app.state.sessionmaker))
+            app.state.migrations = schema.Migrations()
+            background = asyncio.create_task(
+                _in_background(app.state.migrations, app.state.sessionmaker)
+            )
             yield
-            sweeping.cancel()
+            background.cancel()
             await app.state.evaluator.stop()
             await app.state.runner.stop()
+            await app.state.review_webhooks.stop()
         await engine.dispose()
 
-    app = FastAPI(title="Tyrantera API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Tyrantera API", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None
+    )
     app.dependency_overrides[get_settings] = lambda: settings
     app.add_middleware(
         RequestGuard,
@@ -103,12 +118,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allowed_origins=settings.allowed_origins,
     )
     install_error_handlers(app)
+    schema.install(app)
     for router in (
         identity_router,
         harness_router,
         fragment_router,
         run_router,
         review_router,
+        review_webhook_router,
         trace_router,
         case_router,
         evaluation_router,
@@ -126,16 +143,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/readyz", tags=["operations"])
     async def readyz(session: SessionDep) -> dict[str, str]:
-        try:
-            async with asyncio.timeout(READY_SECONDS):
-                await session.execute(text("SELECT 1"))
-        except TimeoutError:
-            raise Unavailable("The database is not answering.") from None
+        await app.state.migrations.ready(session)
         return {"status": "ready"}
 
+    if settings.environment != "production":
+        docs.install(app)
     if settings.static_dir:
         _serve_frontend(app, settings.static_dir)
     return app
+
+
+async def _in_background(
+    migrations: schema.Migrations, maker: async_sessionmaker[AsyncSession]
+) -> None:
+    await migrations.wait(maker)
+    await sweep(maker)
 
 
 def _with_keys(

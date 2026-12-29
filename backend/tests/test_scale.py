@@ -83,9 +83,15 @@ async def test_release_checks_do_not_read_the_responses(
     asked.clear()
     assert (await ready(ada, harness, 2))["problems"] == []
     queries = [q for q in asked if "FROM evaluation_results" in q]
-    assert len(queries) == 2
+    # Whether the test set changed is compared inside the database, which returns only counts.
+    [since] = [q for q in queries if "FULL OUTER JOIN" in q]
+    assert since.split("FROM")[0].count("count(*)") == 3
+    scores = [q for q in queries if q != since]
+    assert len(scores) == 2
     for text in ("output,", "steps", "case_content", "checks"):
-        assert not any(f"evaluation_results.{text}" in q for q in queries)
+        assert not any(f"evaluation_results.{text}" in q for q in scores)
+    for text in ("output", "steps", "checks"):
+        assert f"evaluation_results.{text}" not in since
 
 
 async def test_listing_evaluations_counts_only_those_it_shows(

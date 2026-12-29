@@ -19,9 +19,11 @@ interface Props {
 export function CompareView({ comparison, onStop, onRetry, onClose }: Props) {
   const { variants, kind, history } = comparison;
   const running = isRunning(comparison);
-  const { fastest, cheapest } = lowest(variants);
+  const again = kind === "again";
+  // One revision against itself has no winner.
+  const { fastest, cheapest } = lowest(again ? [] : variants);
   const finished = variants.filter((v) => !v.exchange.running).length;
-  const values = Object.keys(comparison.values).length > 0;
+  const values = Object.entries(comparison.values ?? {}).map(([name, value]) => [name, comparison.hidden?.includes(name) ? "(sensitive, not shown)" : value]);
 
   const full = (v: Variant) => (kind === "models" ? `${v.name}, ${v.detail}` : v.name);
 
@@ -42,7 +44,7 @@ export function CompareView({ comparison, onStop, onRetry, onClose }: Props) {
   return (
     <main className="compare" id="main">
       <header>
-        <h2>{plural(variants.length, kind === "models" ? "model" : "revision")}, one message</h2>
+        <h2>{again ? `Revision ${variants[0]?.revision}, recorded and run again` : `${plural(variants.length, kind === "models" ? "model" : "revision")}, one message`}</h2>
         {running ? (
           <button type="button" className="button" onClick={onStop}><Square size={14} aria-hidden /> Stop all</button>
         ) : (
@@ -51,20 +53,23 @@ export function CompareView({ comparison, onStop, onRetry, onClose }: Props) {
       </header>
       <p className="said">{comparison.message}</p>
       <p className="hint">
-        {kind === "models"
-          ? `All ran revision ${variants[0]?.revision}. Only the model and its own parameters differ. `
-          : "Only the revision differs, with everything saved in it. "}
-        Every run got the same message{values && ", values"}{history.length > 0 && ` and ${plural(history.length, "earlier message")}`}.
+        {again
+          ? "The recorded run is as it was stored. The other asked the model anew, so its answer can differ. "
+          : kind === "models"
+            ? `All ran revision ${variants[0]?.revision}. Only the model and its own parameters differ. `
+            : "Only the revision differs, with everything saved in it. "}
+        {again ? "Both" : "Every run"} got the same message{values.length > 0 && (history.length > 0 ? ", values" : " and values")}{history.length > 0 && ` and ${plural(history.length, "earlier message")}`}.
+        {comparison.entered && " What was not stored whole is as you entered it now, which nobody can compare with the original."}
       </p>
-      {values && (
+      {values.length > 0 && (
         <details className="more">
           <summary>Values that were sent</summary>
-          <pre tabIndex={0} aria-label="Values that were sent">{JSON.stringify(comparison.values, null, 2)}</pre>
+          <pre tabIndex={0} aria-label="Values that were sent">{JSON.stringify(Object.fromEntries(values), null, 2)}</pre>
         </details>
       )}
       <p className="visually-hidden" role="status">{running ? `${finished} of ${plural(variants.length, "run")} finished` : "All runs ended"}</p>
       <table aria-busy={running}>
-        <caption className="visually-hidden">Results, one column for each {kind === "models" ? "model" : "revision"}</caption>
+        <caption className="visually-hidden">Results, one column for each {again ? "run" : kind === "models" ? "model" : "revision"}</caption>
         <thead>
           <tr>
             <td />
@@ -91,7 +96,7 @@ export function CompareView({ comparison, onStop, onRetry, onClose }: Props) {
             const { text, ok } = schemaVerdict(v);
             return ok === null ? <span className="hint">{text}</span> : <span className={`verdict ${ok ? "ok" : "bad"}`}>{text}</span>;
           })}
-          {kind === "revisions" && measured("Model", (run) => run.model ?? "None called")}
+          {kind !== "models" && measured("Model", (run) => run.model ?? "None called")}
           {measured("Total time", (run, id) => {
             const waited = waitedMs(run.steps);
             return <>{duration(run.duration_ms)} {fastest.has(id) && <Mark>Fastest</Mark>}{waited > 0 && <span className="hint">{duration(waited)} of it waiting for a person</span>}</>;
@@ -131,7 +136,8 @@ export function CompareView({ comparison, onStop, onRetry, onClose }: Props) {
         </tbody>
       </table>
       <p className="hint">
-        Times and costs are marked among accepted answers, and only when all of them are known. One message says little about which is better. To measure that, evaluate test cases.
+        {!again && "Times and costs are marked among accepted answers, and only when all of them are known. "}
+        One {again ? "more answer says little about how much answers vary" : "message says little about which is better"}. To measure that, evaluate test cases.
       </p>
     </main>
   );

@@ -4,7 +4,8 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import Select, select
+from pydantic import BaseModel, Field
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -20,7 +21,15 @@ from tyrantera.harness.domain.evaluation import (
     changes,
     summarise,
 )
-from tyrantera.harness.models import Evaluation, EvaluationResult, Harness
+from tyrantera.harness.models import CaseSet, Evaluation, EvaluationCase, EvaluationResult, Harness
+
+
+class SetChanges(BaseModel):
+    """How a test set differs from what an evaluation ran. Renaming or tagging is no change."""
+
+    added: int = Field(description="Cases that were not in the evaluation.")
+    changed: int = Field(description="Cases that ask or expect something else now.")
+    removed: int
 
 
 @dataclass(frozen=True)
@@ -50,6 +59,36 @@ async def find_evaluation(
     if row is None:
         raise NotFound("Evaluation not found.")
     return row
+
+
+async def set_changes(session: AsyncSession, evaluation: Evaluation) -> SetChanges | None:
+    """What happened to the test set since. None when the set is gone.
+
+    The evaluation holds a copy of each case, so this compares contents and needs no history. A case
+    that was changed and changed back is the same.
+    """
+    if await session.get(CaseSet, evaluation.set_id) is None:
+        return None
+    ran = (
+        select(EvaluationResult.case_id, EvaluationResult.case_content)
+        .where(EvaluationResult.evaluation_id == evaluation.id)
+        .subquery()
+    )
+    now = (
+        select(EvaluationCase.id, EvaluationCase.content)
+        .where(EvaluationCase.set_id == evaluation.set_id)
+        .subquery()
+    )
+    found = (
+        await session.execute(
+            select(
+                func.count().filter(ran.c.case_id.is_(None)).label("added"),
+                func.count().filter(ran.c.case_content != now.c.content).label("changed"),
+                func.count().filter(now.c.id.is_(None)).label("removed"),
+            ).select_from(ran.join(now, now.c.id == ran.c.case_id, full=True))
+        )
+    ).one()
+    return SetChanges(added=found.added, changed=found.changed, removed=found.removed)
 
 
 async def results_of(session: AsyncSession, evaluation: Evaluation) -> list[EvaluationResult]:

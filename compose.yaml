@@ -28,6 +28,8 @@ services:
       TYR_SECRET_KEY: ${TYR_SECRET_KEY:-}
       TYR_OLD_SECRET_KEYS: ${TYR_OLD_SECRET_KEYS:-[]}
       TYR_OLLAMA_URL: http://host.docker.internal:11434
+      # Where links in messages to reviewers lead.
+      TYR_PUBLIC_URL: ${TYR_PUBLIC_URL:-http://localhost:8000}
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]
     # Requests get 5 seconds to finish. Then what still runs is stopped and recorded.

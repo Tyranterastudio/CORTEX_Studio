@@ -171,7 +171,12 @@ class Evaluator:
             history = [Turn(role=t.role, text=t.text) for t in case.history]
             screened = await asyncio.to_thread(screen, config, case.values, history)
             prepared = prepare(config, screened.values, screened.history)
-            bindings, reason = candidates(config, screened.values, prepared.estimated_tokens)
+            bindings, reason = candidates(
+                config,
+                screened.values,
+                prepared.estimated_tokens,
+                paces=self._runner.speeds.paces(workspace_id, config),
+            )
         except Invalid as refused:
             message = refused.message
             if isinstance(refused.details, dict):
@@ -213,6 +218,7 @@ class Evaluator:
             toolbox=self._runner.toolbox(workspace_id, config),
             approve=nobody_to_ask,
             escalate=nobody_to_review,
+            timed=self._runner.speeds.timer(workspace_id, config),
         )
 
     async def _store(

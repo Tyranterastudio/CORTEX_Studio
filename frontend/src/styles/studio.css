@@ -83,6 +83,7 @@
 .block > .hint { margin-bottom: 12px; }
 .strategy-notes ul { margin: 6px 0; padding-inline-start: 18px; list-style: disc; }
 .strategy-notes li + li { margin-top: 4px; }
+.strategy-notes p + p { margin-top: 6px; }
 .items { display: grid; gap: 12px; margin: 12px 0; }
 .item { padding: 12px 16px 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .item-head { display: flex; align-items: center; gap: 2px; margin-bottom: 10px; }
@@ -433,6 +434,14 @@
 .answer-state { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 13.5px; }
 .compare-of { display: none; }
 .lowest { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 0 8px 0 6px; border: 1px solid #8cc9a8; border-radius: 99px; background: #dff3e7; color: #0f4a2e; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.run-again { display: grid; justify-items: start; gap: 14px; max-width: 760px; }
+.run-again > section { display: block; width: 100%; }
+.run-again .said { justify-self: start; width: fit-content; max-height: 180px; border-radius: 10px 10px 10px 2px; overflow-y: auto; }
+.run-again pre { max-height: 220px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 13.5px/1.6 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; }
+.run-again .more { margin-top: 10px; }
+.run-again h3 + .hint { margin-bottom: 14px; }
+.case-notes, .release-outdated { margin-bottom: 16px; }
+.outcome .notice-text, .release-evidence .notice-text { width: fit-content; margin-top: 8px; }
 .compare-last { width: 100%; max-width: 760px; margin: 0 auto; padding-bottom: 6px; font-size: 14px; }
 .compare-form { display: grid; gap: 14px; }
 .compare-form .view-switch { justify-self: start; }
@@ -557,7 +566,7 @@ select.tag-filter { width: auto; max-width: 180px; }
 .waterfall .span-model { --bar: #3f93bd; }
 .waterfall .span-tool, .waterfall .span-call { --bar: #c95f41; }
 .waterfall .span-approval { --bar: #9a7410; }
-.waterfall .span-judge { --bar: #7d6bb3; }
+.waterfall .span-judge, .waterfall .span-classify { --bar: #7d6bb3; }
 .waterfall .failed { --bar: var(--error); }
 .span-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .span-name > span:not(.visually-hidden) { color: var(--ink-2); font-size: 13.5px; }
@@ -602,6 +611,8 @@ select.tag-filter { width: auto; max-width: 180px; }
 .setup-note ol { margin: 8px 0 0; padding-left: 20px; list-style: decimal; }
 .setup-note li + li { margin-top: 4px; }
 .members time { color: var(--ink-2); font-size: 13.5px; }
+.members [role="status"] { display: grid; }
+.members .form-error time { color: inherit; font-size: inherit; }
 .members + .button, .settings .hint + .button { margin-top: 4px; }
 
 /* Releases */

@@ -1,5 +1,6 @@
 import type { HarnessConfig } from "@/api/client";
 import { ExampleResponse } from "../ExampleResponse";
+import { useDraft } from "../draft";
 import { NumberField, SelectField } from "../fields";
 import { SchemaField } from "../SchemaField";
 import { useModule } from "./list";
@@ -15,6 +16,7 @@ type Schema = HarnessConfig["output"]["json_schema"];
 
 export function OutputEditor() {
   const { value, patch } = useModule("output");
+  const sorted = useDraft().config.models.strategy === "classified";
   return (
     <>
       <SelectField
@@ -40,6 +42,7 @@ export function OutputEditor() {
             <SelectField
               path="output.on_invalid"
               label="If the response does not match"
+              hint={value.on_invalid === "fallback_model" && sorted ? "When a model sorts the requests, the next one is that of the default category." : undefined}
               value={value.on_invalid}
               options={[["fail", "Fail the run"], ["retry_with_feedback", "Ask the model to repair it"], ["fallback_model", "Try the next model"]]}
               onChange={(on_invalid) =>

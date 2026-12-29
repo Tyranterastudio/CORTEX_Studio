@@ -14,6 +14,7 @@ All are in the [README](../README.md#configure-it). Set these before others can 
 |---|---|
 | `TYR_ENVIRONMENT=production` and `TYR_COOKIE_SECURE=true` | The server refuses to start with only the first. Serve it over https |
 | `TYR_ALLOWED_ORIGINS=["https://your.address"]` | Any other address can be opened, but every change is refused with `origin_not_allowed` |
+| `TYR_PUBLIC_URL="https://your.address"` | Links in review notices lead here. Unset, they lead to the first allowed origin |
 | `TYR_ALLOW_SIGNUP=false` | Otherwise anyone who finds the address can make an account. Make yours first |
 | `TYR_DATABASE_URL` | Holds the password, so treat it as a secret |
 | `TYR_SECRET_KEY` | Opens the stored API keys. Without it they are lost. See [Back up](#back-up) |
@@ -24,10 +25,34 @@ All are in the [README](../README.md#configure-it). Set these before others can 
 so another process cannot show or answer them. The limit on concurrent runs and the pace of access keys
 are counted per process too.
 
-A proxy in front has to pass responses on as they come, and wait at least as long as your longest run.
-A run that waits for a reviewer can be silent for 10 minutes.
-
 A process opens at most 15 database connections.
+
+## Behind a proxy
+
+A proxy in front, which also does https, has to:
+
+- **Pass responses on as they come**, and wait at least as long as your longest run. A run that waits for a
+  reviewer can be silent for 10 minutes.
+- **Say who is calling.** It adds the address it saw to the end of `X-Forwarded-For`, and sets
+  `X-Forwarded-Proto`. In nginx:
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and
+  `proxy_set_header X-Forwarded-Proto $scheme;`.
+- **Limit requests to `/v1/auth` per address**, for example with nginx's `limit_req`. The server's own pause
+  is per account, so nobody gets around it by changing address, but it does not stop someone who tries
+  one password on many accounts, or makes many accounts.
+
+Then tell the server which proxy to believe, with the environment variable `FORWARDED_ALLOW_IPS`: one or
+more addresses or networks with commas between, such as `10.0.0.2` or `172.18.0.0/16`. It belongs to Uvicorn,
+so it has no `TYR_` and does not work from `backend/.env`. Unset, only a proxy on the same machine is
+believed (`127.0.0.1` and `::1`), which does not include one outside the server's container.
+
+- The server takes the last address in the header that is not a proxy you named. What a caller wrote
+  there itself comes earlier and is ignored.
+- **Never set it to `*`.** Then the first address counts, which any caller can make up.
+- Let only the proxy reach the server's port. Name only addresses that nobody else can call from.
+
+To check it, call `/healthz` through the proxy and look at `client` in the log. If that is the proxy's address,
+the proxy is not in the list.
 
 ## Start
 
@@ -58,6 +83,12 @@ If it is killed, runs in progress leave no record. A running evaluation reads as
 2. With the new version, run `alembic upgrade head`. All steps are one transaction, so if one fails
    nothing has changed.
 3. Start the new version.
+
+If you forget step 2, the server starts but is not ready: `/readyz` answers 503 `database_not_migrated`, pages
+say what to do, and so does the log. It goes on by itself once you have run it.
+
+A server whose database is newer than itself stays ready. So old servers can go on while new ones start,
+as long as nothing they use was removed. If something was, those requests get 503 `database_newer`.
 
 `docker compose up --build` does steps 2 and 3. `alembic current` shows where a database is, and
 `alembic check` says whether it matches the program.
@@ -104,8 +135,8 @@ docker compose exec db pg_restore -U tyrantera --exit-on-error --single-transact
 ```
 
 Set the `TYR_SECRET_KEY` from the same time, run
-`alembic upgrade head` and start. Under **Settings**, every API key should be readable. One that is not
-has to be entered again. Everything else works without the key.
+`alembic upgrade head` and start. Under **Settings**, every API key and the address for review notices
+should be readable. One that is not has to be entered again. Everything else works without the key.
 
 Try this once before you need it.
 
@@ -114,21 +145,25 @@ Try this once before you need it.
 | Route | 200 means | Use it for |
 |---|---|---|
 | `/healthz` | The process answers. It does not look at the database | Restarting: a restart does not help when the database is away |
-| `/readyz` | The database answers too. Otherwise 503, normally within 3 seconds | Sending traffic |
+| `/readyz` | The database answers too, and its migrations have been run. Otherwise 503, normally within 3 seconds, with a `code`: `database_unavailable` or `database_not_migrated` | Sending traffic |
 
-Neither checks model servers, or that the tables are up to date. So always migrate first.
+`/readyz` costs one small query. Neither route checks model servers.
 
 ## What the logs tell
 
 One JSON object per line on standard error. Uvicorn's own few lines are plain text, and it repeats
 unexpected errors.
 
-Each request is logged once, when it ends, as `request` with `method`, `path`, `status`, `duration_ms`
-and `request_id`. The caller gets the same id in the `X-Request-Id` header. Every other line about that
+Each request is logged once, when it ends, as `request` with `method`, `path`, `status`, `duration_ms`,
+`client` and `request_id`. `client` is the caller's address, if [the proxy is set up](#behind-a-proxy). An
+address can be personal data, so keep logs no longer than you need. The caller gets the same id in the `X-Request-Id` header. Every other line about that
 request, also from a run or evaluation it started, has the id too.
 
 | `message` | Meaning |
 |---|---|
+| `database is behind the server, run: alembic upgrade head` | Tables are missing. Run it. The server notices by itself and logs `database is ready` |
+| `database is newer than the server` | A newer version has migrated it. Expected during an upgrade |
+| `database does not answer yet` | At the start only. `error` is what the driver said. It keeps trying |
 | `database unavailable` | A request got a 503. `error` is what the driver said |
 | `unhandled error` | A request got a 500. `exception` says where. This is a defect, so report it |
 | `run failed unexpectedly` | The same inside a run, which ends as `internal_error`. Often the database went away while an API key was read |
@@ -136,6 +171,9 @@ request, also from a run or evaluation it started, has the id too.
 | `idempotent call could not be renewed` | The database went away during a run. After a minute of that, a repeat of the call may run |
 | `idempotent call could not be released` | The database went away as a call was refused. Its repeats get `call_in_progress` for a minute |
 | `old answers could not be deleted` | It is tried again every 5 minutes |
+| `review webhook failed` | A notice or a test did not arrive. `error` says why, and so does Settings |
+| `review notice left out` | Too many were waiting. The run still waits under Reviews |
+| `review notice failed unexpectedly` | Often the database went away. The run still waits under Reviews |
 | `evaluation failed unexpectedly` | It ends as interrupted. Start it again |
 | `evaluation heartbeat failed` | The database went away. It goes on when the database is back in time |
 
@@ -161,7 +199,7 @@ itself. When a database host disappears without a word, the first requests can t
 later ones 10. Answers of runs still arrive, but those runs may be missing from the history. An evaluation
 does not survive an outage at the moment it stores a result: it reads as interrupted, within a minute.
 
-**Every page fails with 500 after an upgrade.** The tables are behind. Run `alembic upgrade head`.
+**503 `database_not_migrated`.** The tables are behind. Run `alembic upgrade head`. No restart is needed.
 
 **Runs fail.** The error code says what to do:
 
@@ -181,8 +219,24 @@ a reviewer count.
 **Stored API keys cannot be read.** The server has another `TYR_SECRET_KEY` than the one they were
 encrypted with. Put the right one back and restart. If it is lost, set a new one and enter each key again.
 
-**`TYR_SECRET_KEY` may have leaked.** Whoever has it and a copy of the database has the API keys. Replace
-those at each provider first. Then [replace the server's key](../README.md#let-the-server-store-api-keys).
+**`TYR_SECRET_KEY` may have leaked.** Whoever has it and a copy of the database has the API keys and the addresses for
+review notices. Replace those at each provider first. Then [replace the server's key](../README.md#let-the-server-store-api-keys).
 With Docker, that command is `docker compose run --rm app python -m tyrantera.harness.rekey`.
 
+**Reviewers get no notices.** Under **Settings**, **Review notices** shows what came of the last message, and can
+send a test. An address on a private network has to be in `TYR_TOOL_PRIVATE_HOSTS`.
+
 **An access key leaked.** Revoke it under **Releases**. New calls are refused at once. The traces of its runs name it.
+
+## Known vulnerabilities in dependencies
+
+These compare the exact versions in use with the public lists. They say what to look at, not whether it
+matters here:
+
+```sh
+cd backend  && uv audit
+cd frontend && npm audit
+```
+
+They are not part of CI, because a new entry in a list would then fail changes that have nothing to do with
+it. Run them before a release. The TypeScript client has no dependencies.

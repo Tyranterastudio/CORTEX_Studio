@@ -20,6 +20,7 @@ from tyrantera.harness.models import Harness
 from tyrantera.harness.releases import ReleaseStage, revision_in
 from tyrantera.harness.runtime.guardrails import screen
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare, run_blockers
+from tyrantera.harness.runtime.recorded import record_request
 from tyrantera.harness.runtime.runner import Claim, RunEvent, Runner, RunRequest
 
 STREAM_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
@@ -72,10 +73,16 @@ async def launch(
 
     screened = await asyncio.to_thread(screen, config, given.values, given.history)
     prepared = prepare(config, screened.values, screened.history)
-    bindings, reason = candidates(config, screened.values, prepared.estimated_tokens, only=model)
+    runner: Runner = request.app.state.runner
+    bindings, reason = candidates(
+        config,
+        screened.values,
+        prepared.estimated_tokens,
+        only=model,
+        paces=runner.speeds.paces(harness.workspace_id, config),
+    )
     # Model calls are slow, so the database connection goes back before the first one.
     await session.close()
-    runner: Runner = request.app.state.runner
     return runner.start(
         RunRequest(
             workspace_id=harness.workspace_id,
@@ -90,6 +97,14 @@ async def launch(
             candidates=bindings,
             reason=reason,
             decisions=screened.decisions,
+            recorded=record_request(
+                config,
+                given.values,
+                given.history,
+                screened.values,
+                screened.history,
+                model=model,
+            ),
         ),
         request.is_disconnected,
     )
