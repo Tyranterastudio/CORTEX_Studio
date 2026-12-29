@@ -68,7 +68,8 @@ repository and not published.
 
 ## Phase 8, done so far
 
-Every workspace route is tested against outsiders, all six roles and ids of another workspace. Pages stay
+Every workspace route is tested against outsiders, all six roles and ids of another workspace. Harnesses can
+be kept to a project with members and roles of its own. Pages stay
 quick with 100,000 runs. Broken answers from models, a database that goes away and a stop in the middle of
 a run are handled and tested. Every screen works by keyboard and on a phone. The
 [runbook](operations.md) covers starting, upgrading, backup and incidents. The checks on GitHub build the
