@@ -137,7 +137,7 @@ class Queue[Work: WorkMixin]:
             while True:
                 self._added.clear()
                 try:
-                    while len(self._tasks) < self._places and await self._take():
+                    while len(self._tasks) < self._places and await self._taken():
                         pass
                 except Exception:
                     logger.exception("could not look for work")
@@ -148,6 +148,15 @@ class Queue[Work: WorkMixin]:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _taken(self) -> bool:
+        taking = asyncio.create_task(self._take())
+        try:
+            return await asyncio.shield(taking)
+        except asyncio.CancelledError:
+            # The database may already have given it out, and only started work is given back.
+            await asyncio.gather(taking, return_exceptions=True)
+            raise
 
     async def _take(self) -> bool:
         table = self._table

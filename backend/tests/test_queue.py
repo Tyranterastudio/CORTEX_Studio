@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 from sqlalchemy import String, func, literal, select, text, update
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from tests.conftest import DATABASE_URL
@@ -273,3 +273,25 @@ async def test_work_that_fails_is_retried_only_so_often(
     async with process(maker, do):
         await until(lambda: all_done(maker))
     assert tries == 3
+
+
+async def test_a_job_taken_while_the_server_stops_is_given_back(
+    maker: async_sessionmaker, quick: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    [job_id] = await add(maker)
+    taking = asyncio.Event()
+    commit = AsyncSession.commit
+
+    async def slow_commit(session: AsyncSession) -> None:
+        await commit(session)
+        taking.set()
+        await asyncio.sleep(0.1)
+
+    async def for_ever(job: Job, lease: Lease) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(AsyncSession, "commit", slow_commit)
+    async with process(maker, for_ever):
+        await asyncio.wait_for(taking.wait(), 5)
+    job = await read(maker, job_id)
+    assert (job.owner, job.attempts) == (None, 0)

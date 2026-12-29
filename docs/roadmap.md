@@ -43,22 +43,18 @@ output, guardrails decided by code, by a model that judges, by the person runnin
 A provider that keeps failing is left alone for a while. A harness can let the cheapest model that
 fits answer, the one that measured fastest, or the one for the kind of request, which a model sorts.
 The Playground compares models or revisions on one message, and runs a stored run again. Reviewers hear
-about waiting runs in Slack, Discord, Teams or on a server of one's own.
+about waiting runs in Slack, Discord, Teams or on a server of one's own. An application can start a run in
+the background, and it survives a restart of the server.
 
 ## Phase 3, next
 
 1. **A first run on each hosted provider's real API**, once someone has a key for it.
-2. **A queue** for runs that must survive a restart. Needs a decision on which one.
 
 ## Phase 5, done so far
 
 Test cases in sets, with tags, JSONL import and export and CSV import, deterministic checks, evaluations in the background,
 comparison with an earlier evaluation, and release bars that block promotion to production. A model can judge a statement about the
-answer, always labelled as its opinion.
-
-## Phase 5, next
-
-1. **A queue** for evaluations, so one survives a restart. Same decision as in Phase 3.
+answer, always labelled as its opinion. An evaluation goes on where it stopped when a server is restarted.
 
 ## Phase 7, done so far
 
