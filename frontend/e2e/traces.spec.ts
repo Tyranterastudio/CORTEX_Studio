@@ -38,3 +38,33 @@ test("look back at runs, filter them, and read what a stored one sent", async ({
   await expect(page.getByLabel("Accepted response")).toHaveText("Turn 1. You said: Hello");
   await expectAccessible(page);
 });
+
+test("a background run is counted while it goes on and listed once it ended", async ({ page }) => {
+  await localHarness(page);
+  await saveRevision(page, 2);
+  const [, workspace, harness] = /\/w\/([^/]+)\/h\/([^/]+)/.exec(page.url()) ?? [];
+  const url = `/v1/workspaces/${workspace}/harnesses/${harness}`;
+  const placed = await page.request.post(`${url}/releases`, { data: { stage: "staging", revision: 2, replaces: null } });
+  expect(placed.status()).toBe(201);
+  const made = await page.request.post(`${url}/access-keys`, { data: { name: "Shop", stage: "staging", expires_in_days: null } });
+  const { secret } = (await made.json()) as { secret: string };
+  const headers = { authorization: `Bearer ${secret}` };
+  const runs = `/v1/harnesses/${harness}/runs`;
+  const started = await page.request.post(runs, { headers, data: { background: true, values: { user_message: "Talk forever" } } });
+  expect(started.status()).toBe(202);
+  const { id } = (await started.json()) as { id: string };
+
+  await page.goto(`/w/${workspace}/h/${harness}/traces`);
+  const list = page.getByRole("region", { name: "Runs" });
+  await expect(list).toContainText("1 background run is waiting or running. It is listed here once ended.");
+  await expect(list).not.toContainText("None yet");
+  await expectAccessible(page);
+
+  const stopped = await page.request.post(`${runs}/${id}/cancel`, { headers });
+  expect(((await stopped.json()) as { status: string }).status).toBe("cancelled");
+  await page.reload();
+  await expect(list).not.toContainText("background run");
+  await list.getByRole("link", { name: /Stopped/ }).click();
+  await expect(page.getByRole("list", { name: "Spans" })).toContainText("Stopped");
+  await expectAccessible(page);
+});

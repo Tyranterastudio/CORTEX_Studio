@@ -69,15 +69,16 @@ Keep its `--timeout-graceful-shutdown`: without it, one run that waits keeps the
 
 Send SIGTERM, as `docker compose stop` does. The server takes no new requests, gives open ones
 5 seconds, then stops what is left. Runs are recorded as `cancelled`. Reviews and approvals end with their
-run. A running evaluation is given back, and the next server with room goes on with it. The case that was
-under way is run again. If a tool that can change something was called in it, the evaluation ends as
-`interrupted` instead.
+run. Background runs and a running evaluation are given back, and the next server with room goes on with
+them within seconds. A background run, or the case that was under way, is run again. If a tool that can
+change something was called in it, it ends as `interrupted` instead.
 
 Allow 30 seconds before killing it. It normally takes under 6, but writing those records can take longer
 if the database hangs. The exit code is 0 in the container and 143 outside it.
 
-If it is killed, runs in progress leave no record. Another server goes on with a running evaluation after
-60 seconds. Until it has ended or been stopped, the workspace cannot start another one.
+If it is killed, runs in progress leave no record. Another server goes on with background runs and a
+running evaluation after 60 seconds, with the same exception. Until an evaluation has ended or been
+stopped, the workspace cannot start another one.
 
 ## Upgrade
 
@@ -107,7 +108,8 @@ To go back, restore the backup and start the old version.
 Two things, kept in different places, since together they open every stored API key:
 
 - **The database.** A dump taken while the server runs is consistent. It can hold answers of the last
-  24 hours, encrypted, for calls with an `Idempotency-Key`.
+  24 hours, encrypted, for calls with an `Idempotency-Key` and for background runs, and the input of those that
+  have not ended. After a restore, background runs that were waiting then are run, also if they already have been.
 - **`TYR_SECRET_KEY`**, and any `TYR_OLD_SECRET_KEYS`. It is not in the database.
 
 ```sh
@@ -178,6 +180,10 @@ request, also from a run or evaluation it started, has the id too.
 | `idempotent call could not be renewed` | The database went away during a run. After a minute of that, a repeat of the call may run |
 | `idempotent call could not be released` | The database went away as a call was refused. Its repeats get `call_in_progress` for a minute |
 | `old answers could not be deleted` | It is tried again every 5 minutes |
+| `could not look for work` | The database went away. The queue tries again every few seconds |
+| `work could not be renewed` | The same during a background run. After 40 seconds of that the run stops, and starts again later |
+| `work was left unfinished` | `exception` says why. It is tried again after a minute, three times at most |
+| `background run is encrypted with a key this server does not have` | Add that key to `TYR_OLD_SECRET_KEYS` and restart. Said once for each key |
 | `review webhook failed` | A notice or a test did not arrive. `error` says why, and so does Settings |
 | `review notice left out` | Too many were waiting. The run still waits under Reviews |
 | `review notice failed unexpectedly` | Often the database went away. The run still waits under Reviews |
@@ -224,6 +230,14 @@ A run that a fallback model saved is `completed`. The failures before it are in 
 
 **`too_many_runs`.** The workspace has as many runs as `TYR_MAX_CONCURRENT_RUNS` allows. Runs that wait for
 a reviewer count.
+
+**`too_many_waiting`.** Background runs come in faster than they are run. Raise `TYR_MAX_CONCURRENT_RUNS`, which holds
+for each workspace, and `TYR_MAX_BACKGROUND_RUNS`, which holds for the server. To see what waits:
+
+```sql
+SELECT workspace_id, count(*) FILTER (WHERE owner IS NULL) AS waiting, count(owner) AS running, min(created_at)
+FROM background_runs WHERE ended_at IS NULL GROUP BY workspace_id;
+```
 
 **Stored API keys cannot be read.** The server has another `TYR_SECRET_KEY` than the one they were
 encrypted with. Put the right one back and restart. If it is lost, set a new one and enter each key again.

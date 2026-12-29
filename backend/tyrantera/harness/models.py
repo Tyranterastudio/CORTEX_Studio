@@ -106,7 +106,8 @@ class HarnessRun(IdMixin, Base):
     status: Mapped[str] = mapped_column(String(20))
     provider: Mapped[str | None] = mapped_column(String(40))
     model: Mapped[str | None] = mapped_column(String(200))
-    model_calls: Mapped[int] = mapped_column(Integer)
+    # None when the process that made them is gone.
+    model_calls: Mapped[int | None] = mapped_column(Integer)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     # The part of the input that the provider had cached, if it said.
@@ -207,6 +208,52 @@ class IdempotentCall(IdMixin, Base):
     # Kept fresh while the run goes on. A stale one means that its process is gone.
     alive_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # The answer, once there is one, and which key encrypted it.
+    key_id: Mapped[str | None] = mapped_column(String(200))
+    sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
+class BackgroundRun(WorkMixin, Base):
+    """A run that an application comes back for. Its id is that of the run.
+
+    The rows that have not ended are the queue. The others are kept for 24 hours, for their answer.
+    """
+
+    __tablename__ = "background_runs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "harness_id"],
+            ["harnesses.workspace_id", "harnesses.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["harness_id", "revision"],
+            ["harness_revisions.harness_id", "harness_revisions.number"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("(key_id IS NULL) = (sealed IS NULL)", name="sealed_with_a_key"),
+        CheckConstraint("ended_at IS NOT NULL OR sealed IS NOT NULL", name="open_has_input"),
+        Index("ix_background_runs_queue", "created_at", postgresql_where=text("ended_at IS NULL")),
+        Index(
+            "ix_background_runs_waiting",
+            "workspace_id",
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+        Index(None, "ended_at"),
+    )
+
+    workspace_id: Mapped[uuid.UUID]
+    harness_id: Mapped[uuid.UUID]
+    access_key_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("access_keys.id", ondelete="CASCADE")
+    )
+    # Fixed when it was asked for, so a later release does not change it.
+    revision: Mapped[int] = mapped_column(Integer)
+    stage: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # When a process first ran it. None if it never got that far.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Encrypted: the input until it has ended, and then the answer. And which key did that.
     key_id: Mapped[str | None] = mapped_column(String(200))
     sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
 

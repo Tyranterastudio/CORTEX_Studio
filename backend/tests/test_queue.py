@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import pytest
-from sqlalchemy import String, func, select, text, update
+from sqlalchemy import String, func, literal, select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -121,6 +121,26 @@ async def test_several_processes_do_each_job_once(maker: async_sessionmaker, qui
         await until(lambda: all_done(maker))
     assert sorted(seen) == sorted(ids)
     assert most <= 6
+
+
+async def test_what_was_just_taken_counts_for_what_is_taken_next(
+    maker: async_sessionmaker, quick: None
+) -> None:
+    """`ready` can hold work back because of what is going on, also at the very start."""
+    await add(maker, 6)
+    going = most = 0
+
+    async def do(job: Job, lease: Lease) -> None:
+        nonlocal going, most
+        going += 1
+        most = max(most, going)
+        await asyncio.sleep(0.01)
+        going -= 1
+        await finish(maker, lease)
+
+    async with process(maker, do, places=6, ready=lambda: literal(going < 2)):
+        await until(lambda: all_done(maker))
+    assert most == 2
 
 
 async def test_a_job_that_is_given_back_goes_on_elsewhere(

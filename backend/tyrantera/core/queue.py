@@ -172,7 +172,9 @@ class Queue[Work: WorkMixin]:
         if work is None:
             return False
         lease = Lease(self._sessionmaker, table, self._unfinished, work.id, owner)
-        task = asyncio.create_task(self._hold(work, lease))
+        # `do` runs up to its first wait here, so that `ready` can already count this work.
+        loop = asyncio.get_running_loop()
+        task = asyncio.Task(self._hold(work, lease), loop=loop, eager_start=True)
         self._tasks[work.id] = task
 
         def ended(done: asyncio.Task[None]) -> None:
@@ -185,8 +187,12 @@ class Queue[Work: WorkMixin]:
         task.add_done_callback(ended)
         return True
 
+    async def _doing(self, work: Work, lease: Lease) -> None:
+        await self._do(work, lease)
+
     async def _hold(self, work: Work, lease: Lease) -> None:
-        doing = asyncio.ensure_future(self._do(work, lease))
+        loop = asyncio.get_running_loop()
+        doing = asyncio.Task(self._doing(work, lease), loop=loop, eager_start=True)
         renewing = asyncio.create_task(lease.renew())
         try:
             await asyncio.wait({doing, renewing}, return_when=asyncio.FIRST_COMPLETED)

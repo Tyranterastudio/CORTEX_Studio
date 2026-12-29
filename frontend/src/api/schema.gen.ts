@@ -215,6 +215,13 @@ export interface paths {
          *     422 `idempotency_key_reused`. The answer is stored for that time, encrypted. Closing the
          *     connection does not stop such a run, so you can come back for its answer. If the call was
          *     refused, or the server stopped before the run ended, a repeat runs.
+         *
+         *     With `background`, the answer is a 202 as soon as the run is in the queue, and has its `id`.
+         *     Everything that can refuse a call is checked before that. The run is of the revision that was in
+         *     the stage then. It goes on when the server restarts, and may then start again, unless a tool
+         *     that can change something was called: then it ends as `failed` with `interrupted`. Look it up
+         *     with its id, or stop it with `/cancel`. What was sent is stored, encrypted, until the run has
+         *     ended, and the answer for 24 hours after that.
          */
         post: operations["call_harness_v1_harnesses__harness_id__runs_post"];
         delete?: never;
@@ -234,7 +241,10 @@ export interface paths {
          * Look Up Run
          * @description How a run ended that this same access key started. Any other run is a 404.
          *
-         *     So is one that is still going, or older than the harness keeps its runs. `output` is null unless
+         *     A background run is found from the start: it is `queued`, then `running`, and has its `output`
+         *     for 24 hours after it ended. Any other is a 404 while it is still going.
+         *
+         *     A run older than the harness keeps its runs is a 404 too. Otherwise `output` is null unless
          *     the harness stores content, which is off by default: then `status` still says how it ended.
          *
          *     Looking up runs has a pace of its own, 60 a minute or that of the key if it is higher. It takes
@@ -243,6 +253,30 @@ export interface paths {
         get: operations["look_up_run_v1_harnesses__harness_id__runs__run_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/harnesses/{harness_id}/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run
+         * @description Stop a background run that this access key started, whether it waits or goes on.
+         *
+         *     The answer is the run as it is then. One that had ended stays as it was, so asking twice is
+         *     fine, and `status` says which it is. What its tools have done is not undone. Any other run that
+         *     this key started and that has ended is a 409 `not_in_background`. It counts as looking up a run.
+         */
+        post: operations["cancel_run_v1_harnesses__harness_id__runs__run_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -549,7 +583,8 @@ export interface paths {
         post?: never;
         /**
          * Revoke Access Key
-         * @description Refuse the key from now on. Runs that already started go on. It cannot be undone.
+         * @description Refuse the key from now on. Runs that already started go on, and background runs that
+         *     still wait end as cancelled. It cannot be undone.
          */
         delete: operations["revoke_access_key_v1_workspaces__workspace_id__harnesses__harness_id__access_keys__key_id__delete"];
         options?: never;
@@ -1509,6 +1544,12 @@ export interface components {
         /** CallIn */
         CallIn: {
             /**
+             * Background
+             * @description Answer at once with the id of the run, and look it up later. Not with `stream`.
+             * @default false
+             */
+            background: boolean;
+            /**
              * History
              * @description Earlier turns, oldest first.
              * @default []
@@ -1541,12 +1582,15 @@ export interface components {
              * @description The model reached the output limit.
              */
             cut_off: boolean;
-            /** Duration Ms */
-            duration_ms: number;
+            /**
+             * Duration Ms
+             * @description Null until it has ended.
+             */
+            duration_ms: number | null;
             error: components["schemas"]["CallError"] | null;
             /**
              * Failure Message
-             * @description What the harness says to its user on failure. Empty when completed.
+             * @description What the harness says to its user on failure. Empty when completed, and before it ended.
              */
             failure_message: string;
             /**
@@ -1558,7 +1602,7 @@ export interface components {
             input_tokens: number | null;
             /**
              * Output
-             * @description The accepted response. With a JSON output contract, it is that JSON as text. When you look up a run, null unless the harness stores content.
+             * @description The accepted response. With a JSON output contract, it is that JSON as text. When you look up a run, null unless the harness stores content. The output of a background run is there for 24 hours in any case.
              */
             output: string | null;
             /** Output Tokens */
@@ -1566,7 +1610,7 @@ export interface components {
             /** Revision */
             revision: number;
             stage: components["schemas"]["ReleaseStage"];
-            /** @description Only `completed` has an output. */
+            /** @description Only `completed` has an output. A background run is `queued` or `running` until it ends. */
             status: components["schemas"]["RunState"];
         };
         /**
@@ -4085,8 +4129,11 @@ export interface components {
             input_tokens: number | null;
             /** Model */
             model: string | null;
-            /** Model Calls */
-            model_calls: number;
+            /**
+             * Model Calls
+             * @description Null when the server stopped before it could say how many.
+             */
+            model_calls: number | null;
             /** Output Tokens */
             output_tokens: number | null;
             /** Provider */
@@ -4113,12 +4160,17 @@ export interface components {
             items: components["schemas"]["RunOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+            /**
+             * Unfinished
+             * @description Background runs of this harness that wait or go on. They are listed once they have ended.
+             */
+            unfinished: number;
         };
         /**
          * RunState
          * @enum {string}
          */
-        RunState: "judging" | "assembling_context" | "classifying" | "routing" | "running" | "tool_pending" | "waiting_for_approval" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
+        RunState: "queued" | "judging" | "assembling_context" | "classifying" | "routing" | "running" | "tool_pending" | "waiting_for_approval" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
         /** SecretIn */
         SecretIn: {
             /**
@@ -5220,6 +5272,15 @@ export interface operations {
                     "application/x-ndjson": unknown;
                 };
             };
+            /** @description With `background`: the run is `queued`. A repeat with the same `Idempotency-Key` gets the same run, as it is by then. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallOut"];
+                };
+            };
             /** @description The request was refused */
             "4XX": {
                 headers: {
@@ -5232,6 +5293,38 @@ export interface operations {
         };
     };
     look_up_run_v1_harnesses__harness_id__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                harness_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_run_v1_harnesses__harness_id__runs__run_id__cancel_post: {
         parameters: {
             query?: never;
             header?: never;
