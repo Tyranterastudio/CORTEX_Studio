@@ -1,13 +1,17 @@
 """Policies are enforced on real runs. The model is the scripted stand-in from `test_runs`."""
 
 import json
+import random
+import re
 import time
+from collections.abc import Iterable
 
 import pytest
 
 from tests.conftest import SignUp
 from tests.test_runs import SCHEMA, FakeOllama, config, ollama, run, says
 from tyrantera.harness.domain.config import Guardrail, HarnessConfig
+from tyrantera.harness.runtime import detect
 from tyrantera.harness.runtime.detect import citations, detectors, find, redact
 from tyrantera.harness.runtime.prepare import run_blockers
 
@@ -80,24 +84,149 @@ def test_citations_count_sources_once():
     assert citations("None") == 0
 
 
+MEGABYTE = 1_000_000
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "1 ",
+        "1",
+        "4111 ",
+        "a@",
+        "a@a.",
+        "a.",
+        "a",
+        "-----BEGIN PRIVATE KEY-----",
+        "-----BEGIN PRIVATE KEY-----" + "a" * MEGABYTE,
+        "eyJ",
+        "eyJ-",
+        "eyJaaaaaaaaaa.eyJ-",
+        "eyJ-" * 900 + ".eyJ-",
+        "password=",
+        "f:",
+    ],
+    ids=lambda piece: piece[:20],
+)
+def test_hostile_text_does_not_stall_detection(piece: str):
+    text = (piece * (MEGABYTE // len(piece) + 1))[:MEGABYTE]
+    started = time.monotonic()
+    labels("secret_leakage", text)
+    # It took 5 to 9 seconds for the tokens, and now well under one.
+    assert time.monotonic() - started < 3
+    labels("personal_information", text)
+    assert time.monotonic() - started < 20
+
+
+def test_terms_that_begin_alike_do_not_stall_detection():
+    # Each term used to be tried at each word: minutes, for 1 MB and 500 terms.
+    terms = ["a " * 98 + chr(0x4E00 + n) for n in range(498)] + ["a\u017fs" * 20, "as\u017f" * 20]
+    started = time.monotonic()
+    assert not labels("prohibited_content", "a " * 50_000, terms=terms)
+    assert time.monotonic() - started < 3
+
+
+def test_the_deepest_terms_can_be_compiled():
+    terms = ["a" * n for n in range(1, 201)]
+    assert len(labels("prohibited_content", f"{'a' * 200} {'a' * 7} {'a' * 201}", terms=terms)) == 2
+
+
+# What detection must find: the same as these, which are plain to read but slow on hostile text.
+_PLAIN_SECRETS = re.compile(
+    r"""
+    -----BEGIN\ [A-Z ]{0,30}PRIVATE\ KEY-----(?:[^-]|-(?!----))*(?:-----END[A-Z ]{0,40}-----)?
+    | \b(?:AKIA|ASIA)[0-9A-Z]{16}\b
+    | \bgh[pousr]_[0-9A-Za-z]{36,255}
+    | \bgithub_pat_[0-9A-Za-z_]{22,255}
+    | \bglpat-[\w-]{20,255}
+    | \bnpm_[0-9A-Za-z]{36}\b
+    | \bxox[abeoprs]-[0-9A-Za-z-]{10,255}
+    | \bAIza[\w-]{35}
+    | \b[rs]k_(?:live|test)_[0-9A-Za-z]{16,255}
+    | \bsk-[\w-]{20,255}
+    | \beyJ[\w-]{10,4000}\.eyJ[\w-]{10,4000}\.[\w-]{10,4000}
+    | (?i:\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|passw(?:or)?d)
+        ["']?\ {0,3}[:=]\ {0,3}["']?)[^\s"',;]{8,255}
+    """,
+    re.VERBOSE,
+)
+_PLAIN_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
+
+
+def _plain_terms(terms: list[str]) -> re.Pattern[str]:
+    words = (r"\s+".join(map(re.escape, term.split())) for term in terms)
+    choices = "|".join(sorted(filter(None, words), key=len, reverse=True))
+    return re.compile(rf"(?<!\w)(?:{choices})(?!\w)", re.IGNORECASE)
+
+
+def _spans(found: Iterable[detect.Found | re.Match[str]]) -> list[tuple[int, int]]:
+    return [f.span() if isinstance(f, re.Match) else (f.start, f.end) for f in found]
+
+
+JWT = f"eyJ{'h' * 20}.eyJ{'p' * 90}.{'s' * 43}"
+
+
 @pytest.mark.parametrize(
     "text",
     [
-        "1 " * 250_000,
-        "1" * 500_000,
-        "a@" * 250_000,
-        "a." * 250_000,
-        "-----BEGIN PRIVATE KEY-----" * 18_000,
-        "eyJ" * 160_000,
-        "password=" * 55_000,
-        "f:" * 250_000,
+        JWT,
+        f"Bearer {JWT}.",
+        f"{JWT}.{JWT}",
+        f"a.{JWT}",
+        f"api_key={JWT}",
+        f"token-{JWT}, then AKIA{'A' * 16}",
+        f"eyJ{'h' * 20}.{JWT}",
+        f"eyJ{'h' * 9}.eyJ{'p' * 10}.{'s' * 10}",
+        f"eyJ-eyJ{'h' * 4000}.eyJ{'p' * 4000}.{'s' * 5000}",
+        f"eyJ{'h' * 4001}.eyJ{'p' * 10}.{'s' * 10}",
+        f"eyJ{'h' * 10}.eyJ{'p' * 4001}.{'s' * 10}",
+        f"{'x' * 5000}-{JWT}",
+        f"{JWT}-api_key=sk-{'a' * 300}",
     ],
+    ids=lambda text: text[:20],
 )
-def test_hostile_text_does_not_stall_detection(text: str):
-    started = time.monotonic()
-    labels("personal_information", text)
-    labels("secret_leakage", text)
-    assert time.monotonic() - started < 10
+def test_a_token_is_found_as_by_its_plain_pattern(text: str):
+    assert _spans(detect._secrets(text)) == _spans(_PLAIN_SECRETS.finditer(text))
+
+
+def test_detection_finds_what_its_plain_patterns_find():
+    """Random text from pieces that fit together. The seed keeps it the same every time."""
+    pick = random.Random(4)  # noqa: S311
+    secret = ["eyJ", "-eyJ", ".eyJ", ".", "-", " ", "a" * 10, "x", "_", "z" * 4000, "y" * 3990]
+    secret += ["sk-", "api_key=", "password: ", "AKIA" + "A" * 16, "ghp_" + "a" * 36, "w" * 250]
+    secret += ["ASIA" + "0" * 16, "github_pat_" + "b" * 22, "glpat-" + "c" * 20, "npm_" + "d" * 36]
+    secret += [
+        "xoxb-" + "1" * 10,
+        "AIza" + "e" * 35,
+        "rk_live_" + "f" * 16,
+        "Client-Secret='",
+        "PASSWD:",
+    ]
+    secret += ["-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----", "-----", "\n", "\u00e9"]
+    mail = ["a", "@", "a@", "@b.c", "b.c", ".", "-", "+", " ", "x" * 63, "y" * 64, "z" * 65]
+    mail += ["@" + "a" * 63 + ".b", "\u00e9", ".c" * 7, "!", "_"]
+    # Among them letters that ignoring case makes the same: long s, dotted and dotless i, sharp s.
+    word = [*"aAbsSiIkK-.", "ab", "ss", "c++", " ", " ", " ", " ", " ", " ", "\u017f"]
+    word += [
+        "\u0131",
+        "\u0130",
+        "\u00df",
+        "\u1e9e",
+        "\u212a",
+        "\u03c2",
+        "\u03c3",
+        "\ufb05",
+        "\ufb06",
+    ]
+    for _ in range(3_000):
+        text = "".join(pick.choices(secret, k=pick.randint(1, 30)))
+        assert _spans(detect._secrets(text)) == _spans(_PLAIN_SECRETS.finditer(text))
+        text = "".join(pick.choices(mail, k=pick.randint(1, 30)))
+        assert _spans(detect._emails(text)) == _spans(_PLAIN_EMAIL.finditer(text))
+        terms = ["".join(pick.choices(word, k=pick.randint(1, 6))) for _ in range(6)] + ["a"]
+        text = "".join(pick.choices(word, k=40)) + " ".join(terms).swapcase()
+        wanted = detectors(Guardrail.model_validate(policy("prohibited_content", terms=terms)))
+        assert _spans(find(text, wanted)) == _spans(_plain_terms(terms).finditer(text))
 
 
 async def test_a_blocked_request_never_reaches_the_model(sign_up: SignUp, ollama: FakeOllama):

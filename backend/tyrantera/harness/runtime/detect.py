@@ -1,13 +1,14 @@
 """Finds specific text by its shape.
 
-Every pattern is bounded, because it runs on text that a stranger or a model wrote. Shapes are a
-filter, not proof: spelling an address out in words gets past them.
+This runs on text that a stranger or a model wrote, and a search keeps every other thread waiting
+until it finds something. So the time has to grow with the length of the text only, whatever is in
+it. Shapes are a filter, not proof: spelling an address out in words gets past them.
 """
 
 import ipaddress
 import re
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from itertools import accumulate
 
@@ -23,14 +24,17 @@ class Found:
 
 Detector = Callable[[str], Iterator[Found]]
 
-_EMAIL = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
+_MAX_LOCAL = 64
+_LOCAL = re.compile(r"[\w.+-]+")
+_DOMAIN = re.compile(r"@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
 _DIGIT_GROUPS = re.compile(r"\d+(?:[ -]\d+)*")
 _PHONE = re.compile(r"(?<![\w.+-])(?:\+|\(|\d)[\d ().-]{6,20}\d(?!\w)")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _ADDRESS = re.compile(r"(?<![\w.:])[0-9a-fA-F:.]{3,45}(?![\w:])")
 _SECRETS = re.compile(
     r"""
-    -----BEGIN\ [A-Z ]{0,30}PRIVATE\ KEY-----(?:[^-]|-(?!----))*(?:-----END[A-Z ]{0,40}-----)?
+    (?=[-AgnxrsaCcPp])(?:  # Only a faster no: how each of these can begin.
+    -----BEGIN\ [A-Z ]{0,30}PRIVATE\ KEY-----(?:[^-]|-(?!----))*+(?:-----END[A-Z ]{0,40}-----)?
     | \b(?:AKIA|ASIA)[0-9A-Z]{16}\b
     | \bgh[pousr]_[0-9A-Za-z]{36,255}
     | \bgithub_pat_[0-9A-Za-z_]{22,255}
@@ -40,17 +44,27 @@ _SECRETS = re.compile(
     | \bAIza[\w-]{35}
     | \b[rs]k_(?:live|test)_[0-9A-Za-z]{16,255}
     | \bsk-[\w-]{20,255}
-    | \beyJ[\w-]{10,4000}\.eyJ[\w-]{10,4000}\.[\w-]{10,4000}
     | (?i:\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|passw(?:or)?d)
         ["']?\ {0,3}[:=]\ {0,3}["']?)[^\s"',;]{8,255}
+    )
     """,
     re.VERBOSE,
 )
+# A JSON web token: eyJ….eyJ….… The first part is found from its end. Trying every eyJ instead takes
+# seconds on text that is full of them.
+_TOKEN = re.compile(r"(?<![\w-])[\w-]{13,}+\.(?=eyJ[\w-]{10,4000}+\.(?P<signature>[\w-]{10,4000}))")
+_TOKEN_START = re.compile(r"\beyJ")
 
 
 def _emails(text: str) -> Iterator[Found]:
-    for match in _EMAIL.finditer(text):
-        yield Found(*match.span(), "email address")
+    done = 0
+    for domain in _DOMAIN.finditer(text):
+        at = domain.start()
+        # Backwards from the @, so that text without one costs nothing.
+        local = _LOCAL.match(text[max(done, at - _MAX_LOCAL) : at][::-1])
+        if local:
+            done = domain.end()
+            yield Found(at - local.end(), done, "email address")
 
 
 def _cards(text: str) -> Iterator[Found]:
@@ -109,8 +123,57 @@ def _is_address(value: str) -> bool:
 
 
 def _secrets(text: str) -> Iterator[Found]:
-    for match in _SECRETS.finditer(text):
-        yield Found(*match.span(), "secret")
+    """Both kinds in the order of the text. What starts inside an earlier one is part of it."""
+    others, tokens = _SECRETS.finditer(text), _TOKEN.finditer(text)
+    other, token, done = next(others, None), next(tokens, None), 0
+    while other or token:
+        start = _token_start(token, text, done) if token else None
+        if token and start is None:
+            token = next(tokens, None)
+        elif token and start is not None and (other is None or start < other.start()):
+            done = token.end("signature")
+            yield Found(start, done, "secret")
+            if other and other.start() < done:
+                others = _SECRETS.finditer(text, done)
+                other = next(others, None)
+        elif other:
+            done = other.end()
+            yield Found(*other.span(), "secret")
+            other = next(others, None)
+
+
+def _token_start(token: re.Match[str], text: str, done: int) -> int | None:
+    dot = token.end() - 1
+    start = _TOKEN_START.search(text, max(done, token.start(), dot - 4003), dot - 10)
+    return start.start() if start else None
+
+
+@dataclass
+class _Terms:
+    """Terms by their characters, so that a beginning that many of them share is tried once."""
+
+    written: set[str] = field(default_factory=set)
+    then: dict[str, "_Terms"] = field(default_factory=dict)
+    ends: bool = False
+
+    def add(self, term: str) -> None:
+        at = self
+        for char in term:
+            # Characters that the pattern takes for the same one have to share a place here.
+            at = at.then.setdefault("i" if char in "ıİ" else char.casefold(), _Terms())
+            at.written.add(char)
+        at.ends = True
+
+    def pattern(self) -> str:
+        """The longest term is tried first, so "red fox" is not found as just "red"."""
+        here = ""
+        if self.written:
+            written = re.escape("".join(sorted(self.written)))
+            here = r"\s+" if " " in self.written else f"[{written}]"
+        choices = [then.pattern() for then in self.then.values()]
+        if self.ends:
+            choices.append(r"(?!\w)")
+        return here + (choices[0] if len(choices) == 1 else f"(?:{'|'.join(choices)})")
 
 
 def _terms(pattern: re.Pattern[str], text: str) -> Iterator[Found]:
@@ -134,12 +197,13 @@ def detectors(policy: Guardrail) -> list[Detector]:
         case "secret_leakage":
             return [_secrets]
         case "prohibited_content":
-            words = (r"\s+".join(map(re.escape, term.split())) for term in policy.settings.terms)
-            # Longest first, so "red fox" is not found as just "red".
-            choices = "|".join(sorted(filter(None, words), key=len, reverse=True))
-            if not choices:
+            terms = _Terms()
+            for words in map(str.split, policy.settings.terms):
+                if words:
+                    terms.add(" ".join(words))
+            if not terms.then:
                 return []
-            return [partial(_terms, re.compile(rf"(?<!\w)(?:{choices})(?!\w)", re.IGNORECASE))]
+            return [partial(_terms, re.compile(rf"(?<!\w){terms.pattern()}", re.IGNORECASE))]
         case _:
             raise ValueError(f"{policy.kind} does not look for specific text")
 
