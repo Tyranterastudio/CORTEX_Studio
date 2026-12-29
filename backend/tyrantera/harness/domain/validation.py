@@ -15,7 +15,14 @@ from urllib.parse import urlsplit
 from jsonschema.exceptions import ValidationError
 from pydantic import BaseModel
 
-from tyrantera.harness.domain.budget import Budget, estimate, output_tokens
+from tyrantera.harness.domain.budget import (
+    Budget,
+    call_cost,
+    estimate,
+    input_room,
+    output_tokens,
+    tokens_for,
+)
 from tyrantera.harness.domain.config import (
     JUDGED_KINDS,
     OWN_ADDRESS,
@@ -294,6 +301,9 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
             "Only the first model answers with a fixed strategy.",
         )
 
+    if models.strategy == "cheapest":
+        yield from _cheapest(config)
+
     if models.strategy != "rules":
         if models.rules:
             yield _warning(
@@ -309,6 +319,41 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
         if rule.use not in ids:
             yield _error(m, f"{path}.use", "unknown_model", f"There is no model “{rule.use}”.")
         yield from _condition(m, path, rule, declared)
+
+
+def _cheapest(config: HarnessConfig) -> Iterator[Issue]:
+    m = Module.models
+    bindings = config.models.bindings
+    if len(bindings) == 1:
+        yield _warning(m, "models.bindings", "no_choice", "There is only one model to choose from.")
+    priced = [b for b in bindings if call_cost(b, 0, 0) is not None]
+    if len(bindings) > 1 and not priced:
+        yield _warning(
+            m,
+            "models.bindings",
+            "price_unknown",
+            "No price is known for any of these models, so they are tried in the order listed.",
+        )
+    least = estimate(config, render(config, {})).estimated_tokens
+    for index, binding in enumerate(bindings):
+        path = f"models.bindings[{index}].model"
+        needed, room = tokens_for(config, binding, least), input_room(config, binding)
+        if needed > room:
+            yield _warning(
+                m,
+                path,
+                "never_fits",
+                f"“{binding.id}” is never chosen. The instructions alone are about {needed:,} "
+                f"tokens, and it may get {room:,}.",
+            )
+        elif priced and call_cost(binding, 0, 0) is None:
+            yield _warning(
+                m,
+                path,
+                "price_unknown",
+                f"The price of “{binding.id}” is not known, so it is only tried after the models "
+                "with a price.",
+            )
 
 
 def _base_url(path: str, binding: ModelBinding) -> Iterator[Issue]:

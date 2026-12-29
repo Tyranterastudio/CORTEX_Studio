@@ -630,7 +630,7 @@
         "type": "object"
       },
       "Budget": {
-        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.",
+        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.\n\nWhen the cheapest model is chosen, the request is sized for the one that has the most room.",
         "properties": {
           "context_window": {
             "anyOf": [
@@ -662,7 +662,7 @@
                 "type": "null"
               }
             ],
-            "description": "List price of one call that uses both limits in full, with none of it cached.",
+            "description": "List price of one call that uses both limits in full, with none of it cached. When the cheapest model is chosen, that of the dearest one.",
             "title": "Max Call Cost Usd"
           },
           "output_reserved": {
@@ -838,7 +838,7 @@
                 "type": "null"
               }
             ],
-            "description": "The accepted response. With a JSON output contract, it is that JSON as text.",
+            "description": "The accepted response. With a JSON output contract, it is that JSON as text. When you look up a run, null unless the harness stores content.",
             "title": "Output"
           },
           "output_tokens": {
@@ -4502,11 +4502,12 @@
           },
           "strategy": {
             "default": "fixed",
-            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.",
             "enum": [
               "fixed",
               "ordered_fallback",
-              "rules"
+              "rules",
+              "cheapest"
             ],
             "title": "Strategy",
             "type": "string"
@@ -4538,11 +4539,12 @@
           },
           "strategy": {
             "default": "fixed",
-            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.",
             "enum": [
               "fixed",
               "ordered_fallback",
-              "rules"
+              "rules",
+              "cheapest"
             ],
             "title": "Strategy",
             "type": "string"
@@ -5278,6 +5280,12 @@
             "title": "Attempt Timeout Seconds",
             "type": "number"
           },
+          "circuit_breaker": {
+            "default": true,
+            "description": "Stop calling a model for a while after several failures in a row, also when that leaves attempts unused. The server's settings say how many and how long.",
+            "title": "Circuit Breaker",
+            "type": "boolean"
+          },
           "failure_message": {
             "default": "",
             "maxLength": 2000,
@@ -5331,6 +5339,12 @@
             "title": "Attempt Timeout Seconds",
             "type": "number"
           },
+          "circuit_breaker": {
+            "default": true,
+            "description": "Stop calling a model for a while after several failures in a row, also when that leaves attempts unused. The server's settings say how many and how long.",
+            "title": "Circuit Breaker",
+            "type": "boolean"
+          },
           "failure_message": {
             "default": "",
             "maxLength": 2000,
@@ -5378,6 +5392,7 @@
           "jitter",
           "attempt_timeout_seconds",
           "retry_on",
+          "circuit_breaker",
           "failure_message"
         ],
         "title": "Reliability",
@@ -6014,6 +6029,19 @@
             "maxItems": 500,
             "title": "History",
             "type": "array"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of one model of the revision, to use without routing or fallback. For comparing models. Not with `stage`.",
+            "title": "Model"
           },
           "revision": {
             "anyOf": [
@@ -8259,7 +8287,7 @@
     },
     "/v1/harnesses/{harness_id}/runs": {
       "post": {
-        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined. What a policy escalates\nwaits up to 10 minutes for a reviewer, so allow for that in your timeout.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its\n`run` is what you get without `stream`.",
+        "description": "Run whatever is in the stage of the access key. Closing the connection stops the run.\n\nNobody is there to approve anything, so what needs approval is declined. What a policy escalates\nwaits up to 10 minutes for a reviewer, so allow for that in your timeout.\n\nWith `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when\nthat text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its\n`run` is what you get without `stream`.\n\nWith an `Idempotency-Key`, a repeat of the call within 24 hours gets the answer of the first and\nthe header `Idempotency-Replayed: true`. With `stream` that is only `started` and `result`.\nWhile the first is still going, a repeat gets 409 `call_in_progress`. One with another body gets\n422 `idempotency_key_reused`. The answer is stored for that time, encrypted. Closing the\nconnection does not stop such a run, so you can come back for its answer. If the call was\nrefused, or the server stopped before the run ended, a repeat runs.",
         "operationId": "call_harness_v1_harnesses__harness_id__runs_post",
         "parameters": [
           {
@@ -8270,6 +8298,27 @@
               "format": "uuid",
               "title": "Harness Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Your own name for this call, new for each one, such as a UUID. Send the same one to repeat the call without running it twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "minLength": 1,
+                  "pattern": "^[!-~]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Your own name for this call, new for each one, such as a UUID. Send the same one to repeat the call without running it twice.",
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -8293,7 +8342,15 @@
               },
               "application/x-ndjson": {}
             },
-            "description": "How the run ended. A run that failed is also a 200, so read `status`."
+            "description": "How the run ended. A run that failed is also a 200, so read `status`.",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when this is the answer that an earlier call got.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "4XX": {
             "content": {
@@ -8312,6 +8369,65 @@
           }
         ],
         "summary": "Call Harness",
+        "tags": [
+          "for applications"
+        ]
+      }
+    },
+    "/v1/harnesses/{harness_id}/runs/{run_id}": {
+      "get": {
+        "description": "How a run ended that this same access key started. Any other run is a 404.\n\nSo is one that is still going, or older than the harness keeps its runs. `output` is null unless\nthe harness stores content, which is off by default: then `status` still says how it ended.\n\nLooking up runs has a pace of its own, 60 a minute or that of the key if it is higher. It takes\nnothing from the runs the key may start.",
+        "operationId": "look_up_run_v1_harnesses__harness_id__runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "harness_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Harness Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "security": [
+          {
+            "Access key": []
+          }
+        ],
+        "summary": "Look Up Run",
         "tags": [
           "for applications"
         ]

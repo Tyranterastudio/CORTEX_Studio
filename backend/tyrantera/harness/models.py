@@ -187,6 +187,29 @@ class AccessKey(IdMixin, Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class IdempotentCall(IdMixin, Base):
+    """A call that came with an Idempotency-Key, and its encrypted answer. Kept for 24 hours."""
+
+    __tablename__ = "idempotent_calls"
+    __table_args__ = (
+        UniqueConstraint("access_key_id", "key_hash"),
+        CheckConstraint("(key_id IS NULL) = (sealed IS NULL)", name="sealed_with_a_key"),
+        Index(None, "created_at"),
+    )
+
+    access_key_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("access_keys.id", ondelete="CASCADE")
+    )
+    key_hash: Mapped[str] = mapped_column(String(64))
+    body_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Kept fresh while the run goes on. A stale one means that its process is gone.
+    alive_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The answer, once there is one, and which key encrypted it.
+    key_id: Mapped[str | None] = mapped_column(String(200))
+    sealed: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
 class PromptFragment(IdMixin, CreatedMixin, Base):
     """Prompt text that harnesses share. Harnesses refer to its name, so it cannot be renamed."""
 

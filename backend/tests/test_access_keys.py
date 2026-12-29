@@ -164,6 +164,12 @@ async def test_a_key_opens_one_stage_of_one_harness(
     run = (await ask(client, harness, key, stage="production")).json()
     assert (run["stage"], run["revision"]) == ("staging", 2)
 
+    # Nor another model. Only a person who tests a harness can.
+    ollama.script = [says("Hello")]
+    run = (await ask(client, harness, key, model="nope")).json()
+    assert (run["status"], run["revision"]) == ("completed", 2)
+    assert ollama.asked[0]["model"] == ollama.asked[1]["model"]
+
     # Nothing else takes a key, and this takes nothing else.
     headers = {"Authorization": f"Bearer {key}"}
     for url in ("/v1/me", f"{ada.ws}/harnesses/{harness['id']}", keys_url(ada, harness)):

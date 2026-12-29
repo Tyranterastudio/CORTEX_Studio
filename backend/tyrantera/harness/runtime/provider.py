@@ -27,18 +27,34 @@ class FailureKind(StrEnum):
     key_not_usable = "key_not_usable"
     declined = "declined"
     output_limit = "output_limit"
+    # The model was not called, because it kept failing. See `circuit.py`.
+    circuit_open = "circuit_open"
+
+
+_UNWELL = frozenset(
+    {FailureKind.provider_unavailable, FailureKind.provider_timeout, FailureKind.network}
+)
 
 
 class ProviderError(Exception):
-    """A failed model call. The message is shown to people, so it says what to do."""
+    """A failed model call. The message is shown to people, so it says what to do.
 
-    def __init__(self, kind: FailureKind, message: str) -> None:
+    `answered` is for when the provider did its part, and what it sent cannot be used. `final` is
+    for when another attempt is known to be pointless, whatever the harness says.
+    """
+
+    def __init__(
+        self, kind: FailureKind, message: str, *, answered: bool = False, final: bool = False
+    ) -> None:
         super().__init__(message)
         self.kind = kind
         self.message = readable(message)
+        # Whether this says that the provider itself is not well.
+        self.unwell = kind in _UNWELL and not answered
+        self._final = final
 
     def retryable(self, retry_on: list[RetryableError]) -> bool:
-        return self.kind.value in {r.value for r in retry_on}
+        return not self._final and self.kind.value in {r.value for r in retry_on}
 
 
 @dataclass(frozen=True)

@@ -208,8 +208,41 @@ export interface paths {
          *     With `stream`, each line is an event: `started`, `delta` with provisional text, `reset` when
          *     that text is to be thrown away, `waiting` when a reviewer has to decide, and last `result`. Its
          *     `run` is what you get without `stream`.
+         *
+         *     With an `Idempotency-Key`, a repeat of the call within 24 hours gets the answer of the first and
+         *     the header `Idempotency-Replayed: true`. With `stream` that is only `started` and `result`.
+         *     While the first is still going, a repeat gets 409 `call_in_progress`. One with another body gets
+         *     422 `idempotency_key_reused`. The answer is stored for that time, encrypted. Closing the
+         *     connection does not stop such a run, so you can come back for its answer. If the call was
+         *     refused, or the server stopped before the run ended, a repeat runs.
          */
         post: operations["call_harness_v1_harnesses__harness_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/harnesses/{harness_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look Up Run
+         * @description How a run ended that this same access key started. Any other run is a 404.
+         *
+         *     So is one that is still going, or older than the harness keeps its runs. `output` is null unless
+         *     the harness stores content, which is off by default: then `status` still says how it ended.
+         *
+         *     Looking up runs has a pace of its own, 60 a minute or that of the key if it is higher. It takes
+         *     nothing from the runs the key may start.
+         */
+        get: operations["look_up_run_v1_harnesses__harness_id__runs__run_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1371,6 +1404,8 @@ export interface components {
         /**
          * Budget
          * @description For the first model, which is the one that answers unless a rule or a failure moves on.
+         *
+         *     When the cheapest model is chosen, the request is sized for the one that has the most room.
          */
         Budget: {
             /**
@@ -1387,7 +1422,7 @@ export interface components {
             input_limit: number;
             /**
              * Max Call Cost Usd
-             * @description List price of one call that uses both limits in full, with none of it cached.
+             * @description List price of one call that uses both limits in full, with none of it cached. When the cheapest model is chosen, that of the dearest one.
              */
             max_call_cost_usd: number | null;
             /** Output Reserved */
@@ -1473,7 +1508,7 @@ export interface components {
             input_tokens: number | null;
             /**
              * Output
-             * @description The accepted response. With a JSON output contract, it is that JSON as text.
+             * @description The accepted response. With a JSON output contract, it is that JSON as text. When you look up a run, null unless the harness stores content.
              */
             output: string | null;
             /** Output Tokens */
@@ -3045,11 +3080,11 @@ export interface components {
             rules: components["schemas"]["RoutingRule"][];
             /**
              * Strategy
-             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.
+             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.
              * @default fixed
              * @enum {string}
              */
-            strategy: "fixed" | "ordered_fallback" | "rules";
+            strategy: "fixed" | "ordered_fallback" | "rules" | "cheapest";
         };
         /** Models */
         "Models-Output": {
@@ -3065,11 +3100,11 @@ export interface components {
             rules: components["schemas"]["RoutingRule"][];
             /**
              * Strategy
-             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding.
+             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.
              * @default fixed
              * @enum {string}
              */
-            strategy: "fixed" | "ordered_fallback" | "rules";
+            strategy: "fixed" | "ordered_fallback" | "rules" | "cheapest";
         };
         /**
          * Module
@@ -3412,6 +3447,12 @@ export interface components {
              */
             attempt_timeout_seconds: number;
             /**
+             * Circuit Breaker
+             * @description Stop calling a model for a while after several failures in a row, also when that leaves attempts unused. The server's settings say how many and how long.
+             * @default true
+             */
+            circuit_breaker: boolean;
+            /**
              * Failure Message
              * @default
              */
@@ -3446,6 +3487,12 @@ export interface components {
              * @default 60
              */
             attempt_timeout_seconds: number;
+            /**
+             * Circuit Breaker
+             * @description Stop calling a model for a while after several failures in a row, also when that leaves attempts unused. The server's settings say how many and how long.
+             * @default true
+             */
+            circuit_breaker: boolean;
             /**
              * Failure Message
              * @default
@@ -3721,6 +3768,11 @@ export interface components {
              * @default []
              */
             history: components["schemas"]["tyrantera__harness__runtime__prepare__Turn"][];
+            /**
+             * Model
+             * @description The id of one model of the revision, to use without routing or fallback. For comparing models. Not with `stage`.
+             */
+            model?: string | null;
             /**
              * Revision
              * @description Null runs the latest.
@@ -4849,7 +4901,10 @@ export interface operations {
     call_harness_v1_harnesses__harness_id__runs_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Your own name for this call, new for each one, such as a UUID. Send the same one to repeat the call without running it twice. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 harness_id: string;
             };
@@ -4864,11 +4919,45 @@ export interface operations {
             /** @description How the run ended. A run that failed is also a 200, so read `status`. */
             200: {
                 headers: {
+                    /** @description `true` when this is the answer that an earlier call got. */
+                    "Idempotency-Replayed"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["CallOut"];
                     "application/x-ndjson": unknown;
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    look_up_run_v1_harnesses__harness_id__runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                harness_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallOut"];
                 };
             };
             /** @description The request was refused */

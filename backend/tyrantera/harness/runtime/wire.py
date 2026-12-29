@@ -189,7 +189,9 @@ async def _data(response: httpx.Response) -> AsyncIterator[str]:
         received += len(chunk)
         if received > MAX_STREAM_BYTES:
             raise ProviderError(
-                FailureKind.provider_unavailable, "The answer was too long, so it was cut off."
+                FailureKind.provider_unavailable,
+                "The answer was too long, so it was cut off.",
+                answered=True,
             )
         waiting += chunk
         *whole, rest = waiting.split(b"\n")

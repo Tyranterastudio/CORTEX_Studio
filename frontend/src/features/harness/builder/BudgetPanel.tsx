@@ -38,7 +38,7 @@ export function BudgetPanel({ budget }: { budget: Budget }) {
         </tbody>
       </table>
       <p className="hint">
-        Estimated from text length for the first model, and least reliable for code and non-English text. Every conditional instruction is counted. Variables without a value are not.{" "}
+        Estimated from text length for the first model, or the one with the most room when the cheapest is chosen, and least reliable for code and non-English text. Every conditional instruction is counted. Variables without a value are not.{" "}
         {budget.context_window === null
           ? "The model is not in the registry, so its context window is unknown."
           : `A further ${plural(budget.output_reserved, "token")} are kept for output.`}

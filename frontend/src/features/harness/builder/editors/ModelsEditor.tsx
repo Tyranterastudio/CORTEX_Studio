@@ -36,9 +36,20 @@ export function ModelsEditor() {
         path="models.strategy"
         label="How a model is chosen"
         value={value.strategy}
-        options={[["fixed", "Always the first model"], ["ordered_fallback", "The first model, then the next if it fails"], ["rules", "By rules on variables"]]}
+        options={[["fixed", "Always the first model"], ["ordered_fallback", "The first model, then the next if it fails"], ["rules", "By rules on variables"], ["cheapest", "The cheapest that fits, then the next cheapest if it fails"]]}
         onChange={(strategy) => patch({ strategy })}
       />
+      {value.strategy === "cheapest" && (
+        <div className="hint strategy-notes">
+          <p>For each request, the server estimates what every model below would cost at list prices, with all the output it may write. A model that the request is too long for is left out. If two cost the same, the one listed first is chosen.</p>
+          <ul>
+            <li>Ollama runs on your own machine, so it counts as $0 and comes first. What the machine costs is not counted.</li>
+            <li>A model whose price is not known comes after all others, in the order listed. That goes for Azure, servers of your own and models that are not in the registry.</li>
+            <li>A model that you add only to judge can also answer.</li>
+          </ul>
+          <p>The trace shows the order, the estimates and what was left out.</p>
+        </div>
+      )}
       <section className="block">
         <h3>Models</h3>
         <PathIssues path="models.bindings" />

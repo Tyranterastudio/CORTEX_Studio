@@ -40,13 +40,16 @@ const ABOUT: Record<Question["stage"], string> = {
   output: "this response",
 };
 
+/** Tells apart what several runs ask at the same time. */
+const named = (label: string, of: string | undefined) => (of ? `${label}, ${of}` : label);
+
 /** A policy found something and leaves it to a person. */
-export function PolicyApproval({ question, runId }: { question: Question; runId: string | null }) {
+export function PolicyApproval({ question, runId, of }: { question: Question; runId: string | null; of?: string | undefined }) {
   const [decided, setDecided] = useState(false);
   if (decided) return null;
   if (question.escalated) {
     return (
-      <section className="tool-call" aria-label={`Review of ${question.policy}`}>
+      <section className="tool-call" aria-label={named(`Review of ${question.policy}`, of)}>
         <p className="visually-hidden" role="alert">This run is waiting for a reviewer.</p>
         <h3>Waiting for a reviewer</h3>
         <p><code>{question.policy}</code> stopped here. {question.detail}</p>
@@ -55,7 +58,7 @@ export function PolicyApproval({ question, runId }: { question: Question; runId:
     );
   }
   return (
-    <Approval id={question.approval_id} runId={runId} label={`Decide on ${question.policy}`} alert="A policy is waiting for your decision." title={<>Let {ABOUT[question.stage]} through?</>} onDecided={() => setDecided(true)}>
+    <Approval id={question.approval_id} runId={runId} label={named(`Decide on ${question.policy}`, of)} alert="A policy is waiting for your decision." title={<>Let {ABOUT[question.stage]} through?</>} onDecided={() => setDecided(true)}>
       <p><code>{question.policy}</code> stopped here. {question.detail}</p>
       {question.reason && <p className="judge-reason">The judge’s reason: {question.reason}</p>}
       <pre tabIndex={0} aria-label="What it is about">{question.text}</pre>
@@ -65,13 +68,13 @@ export function PolicyApproval({ question, runId }: { question: Question; runId:
 }
 
 /** One call the model asked for. When it needs a person, nothing happens until one answers. */
-export function ToolCall({ call, runId, running }: { call: Call; runId: string | null; running: boolean }) {
+export function ToolCall({ call, runId, running, of }: { call: Call; runId: string | null; running: boolean; of?: string | undefined }) {
   const [decided, setDecided] = useState(false);
   const input = JSON.stringify(call.arguments, null, 2);
 
   if (call.needs_approval && call.result === null && running && !decided) {
     return (
-      <Approval id={call.call_id} runId={runId} label={`Approve ${call.tool}`} alert="The model is waiting for your approval." title={<>Let the model use <code>{call.tool}</code>?</>} onDecided={() => setDecided(true)}>
+      <Approval id={call.call_id} runId={runId} label={named(`Approve ${call.tool}`, of)} alert="The model is waiting for your approval." title={<>Let the model use <code>{call.tool}</code>?</>} onDecided={() => setDecided(true)}>
         <p className="hint">Check what it would send. It is declined after 10 minutes without an answer.</p>
         <pre tabIndex={0} aria-label="Input">{input}</pre>
       </Approval>

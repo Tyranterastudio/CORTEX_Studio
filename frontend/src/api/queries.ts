@@ -101,6 +101,32 @@ export const harnessQuery = (workspaceId: string, id: string) =>
       ),
   });
 
+export const revisionsQuery = (workspaceId: string, id: string) =>
+  infiniteQueryOptions({
+    queryKey: harnessKeys.revisions(workspaceId, id),
+    queryFn: ({ pageParam }) =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/revisions", {
+          params: { path: { workspace_id: workspaceId, harness_id: id }, query: pageParam ? { before: pageParam } : {} },
+        }),
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.next_before,
+  });
+
+export const revisionQuery = (workspaceId: string, id: string, number: number) =>
+  queryOptions({
+    queryKey: ["revision", workspaceId, id, number],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/harnesses/{harness_id}/revisions/{number}", {
+          params: { path: { workspace_id: workspaceId, harness_id: id, number } },
+        }),
+      ),
+    // A revision never changes.
+    staleTime: Infinity,
+  });
+
 export const runsQuery = (workspaceId: string, id: string) =>
   queryOptions({
     queryKey: harnessKeys.runs(workspaceId, id),

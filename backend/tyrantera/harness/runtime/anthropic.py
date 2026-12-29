@@ -114,7 +114,9 @@ def _refuse_unusable(request: ModelRequest, message: ClaudeMessage) -> None:
         raise ProviderError(FailureKind.declined, f"{model} declined to answer.{reason}")
     if message.stop_reason == "schema_enforcement_failed":
         raise ProviderError(
-            FailureKind.provider_unavailable, f"{model} could not make its answer fit the schema."
+            FailureKind.provider_unavailable,
+            f"{model} could not make its answer fit the schema.",
+            answered=True,
         )
     asked = any(block.type == "tool_use" for block in message.content)
     if asked and message.stop_reason != "tool_use":

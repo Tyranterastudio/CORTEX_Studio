@@ -62,7 +62,8 @@ line. The last event is always the result.
    harness names. See below.
 3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
 4. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
-   retries only the kinds of failure the harness allows, then falls back if configured. It moves
+   retries only the kinds of failure the harness allows, then falls back if configured. A model that
+   keeps failing is left alone for a while. See below. It moves
    through fixed states and refuses any other transition.
 5. When the model asks for a tool, `runtime/toolbox.py` decides. See below.
 6. A JSON response is checked against the schema, then the output policies apply. Text streamed before
@@ -72,7 +73,18 @@ line. The last event is always the result.
    next runs.
 
 No database connection is held while a model works. Closing the connection cancels the run and stops
-the model.
+the model, except for a call with an `Idempotency-Key`. See [Repeated calls](#repeated-calls).
+
+## How a comparison works
+
+The Playground starts one ordinary run for each variant, so each has its own checks, limits and trace,
+and the server keeps no record that they belong together. Revisions differ in `revision`. Models differ
+in `model`, which names one model of the revision and takes the place of routing and fallback. A model
+that judges policies stays the same. The routing step says that a person picked the model. A stage and
+an access key cannot name one.
+
+Fastest and cheapest are marked among accepted answers, once all runs have ended and only if every
+number is known. Time is not marked if one of them waited for a person.
 
 ## How models are called
 
@@ -100,6 +112,51 @@ so every attempt goes through the engine and is recorded.
 - **A schema is handed over only when it keeps its meaning** (`runtime/fitting.py`). OpenAI's strict form
   has no optional properties, so a schema with one is written into the prompt instead. The engine
   checks the full schema either way.
+
+## How the cheapest model is chosen
+
+With the `cheapest` strategy, `domain/cost.py` orders the models for each request. The same request gets
+the same order until a list price changes.
+
+- **The estimate** is the list price of the input and of all the output the model may write. The input is
+  counted in each model's own tokens, since the same text can be 60% more tokens for one than for another.
+- **A model is left out** when it may get less input than the request needs. That is the harness's limit, or
+  less when the model holds less next to its output. Text is only cut to fit the model with the most room,
+  so a long conversation can rule out the cheaper ones. An output limit over what a model can write is
+  already an error when saving.
+- **Ollama counts as $0**, as it does in the cost of a run, and the trace says why.
+- **A price that is not known is never taken as low.** Those models come after all others, in the order
+  listed. Their size is not known either, so only the harness's limit is checked.
+- **On failure the next cheapest is tried.** That is part of the strategy.
+- **The trace** has the order, each estimate and what was left out, in the step that chose the model.
+
+## When a model keeps failing
+
+`runtime/circuit.py` keeps a circuit breaker around every model call of a run, also those of a judge.
+
+- **Closed**: calls go through. After 5 failures in a row it opens. A run makes three attempts unless its
+  harness says otherwise, so one run alone does not open it.
+- **Open**: for 30 seconds calls fail at once with `circuit_open`, before they count as a model call. The
+  failure that opens it is not retried either. The run goes on to its next model, if it has one.
+- **Half-open**: then one call goes through as a trial, while others still fail at once. If it works the
+  circuit closes. If it fails, the 30 seconds start again. If it says nothing, the next call is the trial.
+
+What counts, and for whom:
+
+- **Only an unwell provider counts**: `provider_unavailable`, `provider_timeout` and `network`. An answer
+  that arrived but cannot be used does not, nor does a timeout while the model was still writing. An
+  answer sets the count back. Everything else changes nothing.
+- **Rate limits do not count.** The provider is well and says so quickly. Whether a request passes also
+  depends on its size, and waiting between attempts is what the harness already has for it.
+- **Calls share a circuit** when the workspace, provider, address, key name, model and attempt timeout are
+  the same. So no workspace can stop the calls of another, and a harness with a very short timeout does
+  not stop those that wait longer.
+- **It is never hidden.** The trace says that the model was not called and why, also when another one
+  answered.
+- **A harness can turn it off** (`reliability.circuit_breaker`), for example to sit out an outage with many
+  attempts because it has no second model.
+- **Evaluations do without it.** A case has to show what the harness does, not that the cases before it
+  failed. They run one at a time, so they do not crowd a provider that is unwell.
 
 ## How Claude is called
 
@@ -244,6 +301,34 @@ so both get the same checks.
   the key.
 - What needs a person's approval is declined at once. What a policy escalates waits for a reviewer,
   and a streamed call gets a `waiting` event then.
+- `GET …/runs/{run_id}` finds only runs that the same key started. It is counted apart from starting runs.
+
+## Repeated calls
+
+A call with an `Idempotency-Key` runs once in 24 hours (`idempotency.py`). See
+[ADR 0007](adr/0007-idempotent-calls.md).
+
+1. One `INSERT … ON CONFLICT` into `idempotent_calls` claims the call and commits. Of calls that arrive
+   together, one gets the claim. The others find its row and are answered from it.
+2. The run starts, without a connection. A heartbeat every 5 seconds shows that its process is alive. After
+   60 seconds without one, a repeat takes the claim over and runs.
+3. The answer is encrypted and saved in the same transaction as the record of the run, before the caller
+   gets it.
+
+A refusal before the run, or a server that stops, gives the claim back. What is stored is the answer the
+caller got and keyed hashes of the name and the body, never the prompt. Rows older than 24 hours count as
+gone, and each server deletes them every 5 minutes.
+
+`sdk/typescript` is a client for this route, for servers on Node 20 or later. It has no dependencies.
+
+- A client holds one key with its harness, as the key does. The stage is no option, since the key decides it.
+- A run that failed throws, because its 200 is easy to take for success. The error holds the whole run.
+- It tries again by itself only after refusals that ran nothing, or when an idempotency key makes a
+  repeat harmless.
+- Node's `fetch` gives up after 5 minutes of silence, before a reviewer has to answer. The client lifts
+  that for its own calls, through the connection settings Node has now, so a proxy stays in use.
+- Its types are compared with `frontend/openapi.json` when it is tested. Events of a stream are not all
+  in that document, so `frontend/e2e/sdk.spec.ts` checks those against the real server.
 
 ## Data
 
@@ -256,6 +341,7 @@ so both get the same checks.
 | `test_sets`, `evaluation_cases` | Test cases, by set | |
 | `releases` | What each stage runs, and every change to it | Append-only by database trigger |
 | `access_keys` | Keys of applications, as hashes | Kept once revoked, so runs still name them |
+| `idempotent_calls` | Calls that may be repeated, with their encrypted answers | Deleted after 24 hours |
 | `harness_runs` | Steps and measurements of each run | No prompt or response text |
 | `audit_events` | Who did what | Append-only by database trigger; never holds configuration content |
 
@@ -272,6 +358,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
 
 ## Known limits
 
+- **Runs that are compared go at the same time**, so models on one machine slow each other down, and one
+  answer from each says little about which is better. Closing the tab loses the comparison. Its traces stay.
 - **No hosted provider has answered a real run yet.** Claude, OpenAI, Azure and Gemini are tested against
   stand-ins that speak each API's format, since no paid key was available. Google's API accepted the shape
   of a full request before refusing its test key. The OpenAI adapters also ran against real llama.cpp and
@@ -281,6 +369,11 @@ Every failure has the same body. `code` is stable; `message` is for people.
 - **Prices are known for the listed Claude, OpenAI and Gemini models**, at each provider's standard rate.
   Azure and compatible servers set their own, so their runs show no cost and a cost limit does not stop
   them. OpenAI models before GPT-5.5 and Gemini models before 3 are not listed.
+- **Circuit breakers are per server process.** Each process has to see the failures itself, and makes its own
+  trial call. A restart forgets them. Each keeps at most 10,000 models that failed last time.
+- **The cheapest strategy does not know which models take tools or schemas**, since the registry does not
+  say. It also leaves out what a cache would save. A model that cannot do it fails and the next one is
+  tried, or it answers worse, which only an evaluation shows.
 - **Prices are copied by hand.** The Builder shows when they were checked. Announced changes are in the
   registry with their dates (`Price.from_date`), and apply by themselves.
 - **Gemini does not report what it keeps in its cache.** From 12 January 2027 that costs extra on Gemini 4,
@@ -303,7 +396,9 @@ Every failure has the same body. `code` is stable; `message` is for people.
   leave. The Releases page shows who made each one.
 - **A key's pace is counted per server process**, like the limit on concurrent runs, which keys share
   with the people in the workspace.
-- **A call that is repeated runs again.** There is no idempotency key yet.
+- **A call that is repeated runs again** unless it has an `Idempotency-Key`. With one it still does if the
+  server died during the run, or the database failed at the moment the answer was to be saved, and more
+  than a minute has passed. Tools may then be called twice.
 - **Approvals and reviews wait in the server process**, so a restart loses them along with their run.
 - **Guardrails decided by code find text by its shape or spelling**, and can be got past by rewording.
 - **A judge can be wrong or be talked round** by the text it judges. How often depends on the model,
@@ -334,4 +429,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
   added to a workspace.
 - **Isolation is enforced in application code and foreign keys**, not Postgres row-level security.
 - **A harness belongs directly to a workspace.** Projects inside a workspace are not modelled yet.
+- **The TypeScript client is not published**, and there is none for other languages. Applications install
+  it from a file built in this repository.
+- **The client's longer wait relies on how Node's own `fetch` finds its connections**, which Node does not
+  document. It works on Node 20, 22, 24 and 26. A test fails if a later one changes that.
 - **An access key only runs a harness.** The rest of the API works with a signed-in session only.

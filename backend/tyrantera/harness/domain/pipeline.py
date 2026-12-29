@@ -49,7 +49,11 @@ def describe(config: HarnessConfig) -> list[Stage]:
         "fixed": "Fixed model",
         "ordered_fallback": "Ordered fallback",
         "rules": _count(len(config.models.rules), "rule"),
+        "cheapest": "Cheapest that fits",
     }[config.models.strategy]
+    answers = bindings[0].model if bindings else "No model"
+    if len(bindings) > 1 and config.models.strategy == "cheapest":
+        answers = f"One of {len(bindings)} models"
     tool_summary = _count(len(tools), "tool") if tools else "No tools"
     if approvals:
         tool_summary += f", {approvals} with approval"
@@ -83,7 +87,7 @@ def describe(config: HarnessConfig) -> list[Stage]:
             label="Run model",
             module=Module.models,
             mode=StageMode.always if bindings else StageMode.off,
-            summary=bindings[0].model if bindings else "No model",
+            summary=answers,
         ),
         Stage(
             id="tools",

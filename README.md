@@ -90,6 +90,24 @@ For the OpenAI (GPT-5.5 and newer) and Gemini models in the registry, the Builde
 prices, runs show an estimated cost, and a cost limit works. For any other model, for Azure and for your
 own server there is no price, so a cost limit cannot stop them.
 
+## Compare models or revisions
+
+In the **Playground**, write a message and choose **Compare** instead of **Run**. It goes once to each of
+two to four models of the harness, or saved revisions, with the same values and earlier messages. The
+answers appear side by side with their time, tokens, estimated cost, errors and a link to each trace.
+
+A model you compare answers alone, without routing or fallback. Every run makes its own tool calls, so
+a tool that changes data can do so once for each. The runs start together and count towards the
+workspace's limit of runs at a time (4, `TYR_MAX_CONCURRENT_RUNS`). One that does not fit says so and
+can be tried again.
+
+## Let the cheapest model answer
+
+Under **Models and routing**, choose **The cheapest that fits, then the next cheapest if it fails**. For
+each request the server estimates what every model in the list would cost at list prices, and leaves out
+those the request is too long for. Ollama counts as $0. A model whose price is not known is only tried
+after the others. The trace shows the order, the estimates and what was left out.
+
 ## Share prompt text between harnesses
 
 Under **Fragments**, write text that several harnesses need, such as a refund policy. In a harness, add
@@ -122,7 +140,9 @@ have to be entered again.
 
 To replace the server's key, move the old one to `TYR_OLD_SECRET_KEYS=["…"]`, set the new
 `TYR_SECRET_KEY`, restart, and run `uv run python -m tyrantera.harness.rekey` in `backend`. When it
-reports that nothing was unreadable, remove the old one. Use a different key for each environment.
+reports that nothing was unreadable, remove the old one. Wait a day with that if applications send an
+`Idempotency-Key`: a repeat whose answer cannot be read any more is refused with `answer_unreadable`.
+Use a different key for each environment.
 
 ## Have someone else check a run
 
@@ -192,9 +212,37 @@ instead: `delta` events are provisional, and only the last one, `result`, holds 
 A guardrail that escalates makes the call wait up to 10 minutes for a reviewer, so set your timeout
 above that. A streamed call gets a `waiting` event then.
 
+To repeat a call safely, for example after a timeout, send an `Idempotency-Key` header: a name of your
+own for this call, such as a UUID, 1 to 255 visible ASCII characters. Send the same one with the same body
+again, and the harness does not run twice:
+
+| The first call | A repeat gets |
+|---|---|
+| Has ended, also if the run failed | The same answer, with the header `Idempotency-Replayed: true` |
+| Is still going | `409` `call_in_progress`. Ask again a little later |
+| Had another body | `422` `idempotency_key_reused` |
+| Was refused before it ran, or the server stopped during it | A run. After a crash this can take a minute |
+
+- Such a run goes on when your connection closes, so that a repeat can get its answer. Without the header,
+  closing the connection stops the run.
+- A repeat with `"stream": true` gets only the `started` and `result` events.
+- The answer is stored, encrypted, for 24 hours, also if the harness stores no content. Without the header
+  it is not. After that, the same name starts a new run.
+- To try a failed run again, use a new name. If the server stopped in the middle of a run, tools may
+  already have been called.
+
+To look up a run later, `GET /v1/harnesses/$HARNESS_ID/runs/$RUN_ID` with the same access key gives the
+same answer. Its `output` is null unless the harness stores content, and only runs that this key started and
+that have ended are found. This does not count as a run. It has a pace of its own: 60 a minute, or the
+key's own if that is higher.
+
 Refusals have a status of their own: `401` for a key that is unknown, expired or revoked, `404` when
 nothing is in the stage, and `429` when the key or the workspace has too many runs. After `rate_limited`,
 wait for the seconds in `Retry-After`.
+
+From TypeScript or JavaScript, use the client in [sdk/typescript](sdk/typescript/README.md) instead. It
+throws when a run failed, waits long enough for a reviewer, and repeats only what is safe to repeat.
+It is not published to npm: build it from this repository.
 
 Keep keys on a server. To replace one, make a second, switch your application over, then revoke the first.
 
@@ -215,10 +263,14 @@ docker compose exec db createdb -U tyrantera tyrantera_e2e
 
 cd backend  && uv run ruff check . && uv run mypy && uv run pytest
 cd frontend && npm run lint && npm test && npm run build && npm run e2e
+cd sdk/typescript && npm run lint && npm test    # uses the tools installed in frontend
 ```
 
 `npm run e2e` drives the production build through the real API. It needs Chromium once:
 `npx playwright install chromium`.
+
+`scripts/check-image.sh` builds the Docker image, starts it with a database of its own, checks it and
+removes it again. It needs Docker, curl, and ports 8000 and 15432 free. On Windows, run it in WSL.
 
 ## Change the API
 
@@ -229,6 +281,9 @@ route or the harness configuration:
 cd backend  && uv run python -m tyrantera.openapi ../frontend/openapi.json
 cd frontend && npm run api:types
 ```
+
+The types of the TypeScript client are written by hand and compared with the same document, so its
+`npm test` fails when what an application sends or gets has changed.
 
 After changing a table: `cd backend && uv run alembic revision --autogenerate -m "what changed"`.
 
@@ -250,6 +305,8 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_OPENAI_URL` | `https://api.openai.com/v1` | Where OpenAI models are called; empty turns them off |
 | `TYR_GEMINI_URL` | `https://generativelanguage.googleapis.com` | Where Gemini models are called; empty turns them off |
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
+| `TYR_CIRCUIT_FAILURES` | `5` | Failures in a row after which a model is not called for a while, per workspace and server process |
+| `TYR_CIRCUIT_OPEN_SECONDS` | `30` | How long that is, before one call tries it again |
 | `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools may call |
 | `TYR_MODEL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that a harness may name as a model server |
 | `TYR_SECRET_KEY` | unset | Encrypts stored API keys; without it none can be stored |
@@ -261,5 +318,5 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 - [Running Tyrantera](docs/operations.md): settings, upgrades, backups, logs and what to do when something breaks
 - [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
 - [Roadmap](docs/roadmap.md): what each phase delivers
-- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md)
+- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md), [repeated calls](docs/adr/0007-idempotent-calls.md)
 - [CLAUDE.md](CLAUDE.md): the full product specification

@@ -40,6 +40,13 @@ export function ReliabilityEditor() {
         ))}
         <p className="hint">Sign-in failures, refused requests and policy blocks are never retried.</p>
       </fieldset>
+      <CheckField
+        path="reliability.circuit_breaker"
+        label="Leave a failing model alone for a while"
+        hint="After several failures in a row (5, unless the server is set up differently), runs stop calling that model for 30 seconds and go on to the next one at once, if there is one. Then one call tries it again. Only timeouts, outages and network errors count, from all runs in this workspace that use the same key, address and timeout. Turn it off to always use every attempt."
+        value={value.circuit_breaker}
+        onChange={(circuit_breaker) => patch({ circuit_breaker })}
+      />
       <TextField path="reliability.failure_message" label="Message when everything fails" hint="Returned to the caller instead of a response." lines={2} value={value.failure_message} onChange={(failure_message) => patch({ failure_message })} />
     </>
   );

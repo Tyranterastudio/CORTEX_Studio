@@ -238,7 +238,9 @@ def _refuse_unusable(request: ModelRequest, response: dict[str, Any], asked: boo
         raise cut_off_asking(request)
     if response.get("status") == "incomplete" and why != "max_output_tokens":
         raise ProviderError(
-            FailureKind.provider_unavailable, f"{model} stopped before its answer was complete."
+            FailureKind.provider_unavailable,
+            f"{model} stopped before its answer was complete.",
+            answered=True,
         )
 
 
