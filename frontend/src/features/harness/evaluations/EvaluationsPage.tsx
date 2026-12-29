@@ -10,7 +10,7 @@ import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
 import { SetDialog } from "./SetDialog";
-import { Report, STATUS } from "./Report";
+import { Report, statusText } from "./Report";
 import { TestCases } from "./TestCases";
 
 /** Runs a saved revision against its test cases and shows how it did. */
@@ -66,7 +66,7 @@ export function EvaluationsPage() {
               <NavLink to={`${base}/${e.id}`} className="side-link">
                 <strong>Revision {e.revision}</strong>
                 <span>{e.status === "running" ? `${e.passed + e.failed} of ${e.total} done` : `${e.passed} of ${e.passed + e.failed} passed`}</span>
-                <span className="hint">{several && `${e.set_name}, `}{e.status !== "completed" && `${STATUS[e.status]}, `}<TimeAgo iso={e.started_at} /></span>
+                <span className="hint">{several && `${e.set_name}, `}{e.status !== "completed" && `${statusText(e)}, `}<TimeAgo iso={e.started_at} /></span>
               </NavLink>
             </li>
           ))}

@@ -57,6 +57,10 @@ Approve = Callable[[uuid.UUID], Awaitable[bool]]
 Keys = Callable[[str], Sign]
 
 
+async def nothing() -> None:
+    """For work that is never done again, so that nobody has to know what it changed."""
+
+
 @dataclass
 class Answer:
     text: str
@@ -72,7 +76,16 @@ class Checked:
 
 
 class Toolbox:
-    def __init__(self, config: HarnessConfig, http: HttpTools, keys: Keys) -> None:
+    def __init__(
+        self,
+        config: HarnessConfig,
+        http: HttpTools,
+        keys: Keys,
+        acting: Callable[[], Awaitable[None]] = nothing,
+    ) -> None:
+        """`acting` is awaited before each call that can change something. If it raises, there is
+        no call."""
+        self._acting = acting
         self._keys = keys
         self._config = config
         self._http = http
@@ -113,6 +126,8 @@ class Toolbox:
 
     async def use(self, checked: Checked, call_id: uuid.UUID, *, approved: bool | None) -> Answer:
         tool = checked.tool
+        if tool.effect != "read":
+            await self._acting()
         started = time.monotonic()
         attempt = 0
         while True:

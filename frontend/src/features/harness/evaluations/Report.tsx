@@ -15,12 +15,14 @@ import { duration, RunTimeline } from "../playground/RunTimeline";
 type Result = Evaluation["results"][number];
 type Bar = Evaluation["bars"][number];
 
-export const STATUS: Record<Evaluation["status"], string> = {
+const STATUS: Record<Evaluation["status"], string> = {
   running: "Running",
   completed: "Finished",
   cancelled: "Stopped",
   interrupted: "Interrupted",
 };
+
+export const statusText = ({ status, waiting }: Pick<Evaluation, "status" | "waiting">) => (waiting ? "Waiting for a server" : STATUS[status]);
 
 export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
   const { workspace, can } = useWorkspace();
@@ -64,7 +66,7 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
     <>
       <header>
         <h2>Revision {data.revision}</h2>
-        <span className="hint">{data.set_name}, {STATUS[data.status].toLowerCase()}, <TimeAgo iso={data.started_at} /></span>
+        <span className="hint">{data.set_name}, {statusText(data).toLowerCase()}, <TimeAgo iso={data.started_at} /></span>
         {others.length > 0 && (
           <label className="against">
             compared with
@@ -90,6 +92,7 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
           {data.results.map((r) => <li key={r.id} className={`is-${r.status}${r.change === "regressed" ? " is-regressed" : ""}`} />)}
         </ol>
         <p>{verdict(data)}</p>
+        {data.note && <p className="notice-text">{data.note}</p>}
         {data.bars.length > 0 && <ul className="bars">{data.bars.map((bar) => <BarLine key={bar.bar} bar={bar} />)}</ul>}
         {moved && <p className="notice-text">This test set has changed since: {moved}. This evaluation does not cover that.</p>}
         {data.set_since === null && <p className="hint">This test set has been removed since.</p>}
@@ -131,7 +134,8 @@ export function Report({ id, all }: { id: string; all: EvaluationSummary[] }) {
   );
 }
 
-function verdict({ recommendation, status, comparison, bars }: Evaluation): string {
+function verdict({ recommendation, status, waiting, comparison, bars }: Evaluation): string {
+  if (waiting) return "No server is working on it now. The next one with room goes on with it by itself, so you can leave this page.";
   if (status === "running") return "You can leave this page. It keeps running on the server.";
   const moved = comparison
     ? comparison.regressed || comparison.improved

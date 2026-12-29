@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
@@ -11,11 +12,14 @@ from fastapi import FastAPI
 
 from tests.conftest import Api, SignUp
 from tests.test_runs import SCHEMA, FakeOllama, config, ndjson, ollama, run, says
+from tyrantera.core.queue import LeaseLost
 from tyrantera.harness.domain.config import HarnessConfig, HttpHandler
 from tyrantera.harness.domain.validation import validate
 from tyrantera.harness.runtime import runner as runner_module
 from tyrantera.harness.runtime.http_tool import HttpTools, ToolError
 from tyrantera.harness.runtime.network import Network, is_public
+from tyrantera.harness.runtime.provider import ToolCall
+from tyrantera.harness.runtime.toolbox import Checked
 
 __all__ = ["ollama"]
 
@@ -136,6 +140,35 @@ async def test_a_body_is_sent_and_failures_are_retried(
     assert [json.loads(s["body"]) for s in server.seen] == [{"id": "7"}] * 2
     assert len({s["headers"]["idempotency-key"] for s in server.seen}) == 1
     assert tool_steps(result)[0]["attempts"] == 2
+
+
+@pytest.mark.parametrize("effect", ["read", "write"])
+async def test_a_call_that_can_change_something_is_told_before_it_is_made(
+    app: FastAPI, server: ToolServer, effect: str
+):
+    server.answers = [(503, "", ""), (200, "saved", "")]
+    seen_when_told: list[int] = []
+
+    async def acting() -> None:
+        seen_when_told.append(len(server.seen))
+
+    async def refusing() -> None:
+        raise LeaseLost
+
+    item = tool(server, "/save", method="POST", effect=effect, idempotent=True, max_attempts=2)
+    cfg = HarnessConfig.model_validate(with_tools(item))
+    box = app.state.runner.toolbox(uuid.uuid4(), cfg, acting)
+    checked = await box.check(ToolCall("order", {"id": "7"}))
+    assert isinstance(checked, Checked)
+    answer = await box.use(checked, uuid.uuid4(), approved=None)
+    assert (answer.event.status, len(server.seen)) == ("done", 2)
+    assert seen_when_told == ([0] if effect == "write" else [])
+
+    if effect == "write":
+        box = app.state.runner.toolbox(uuid.uuid4(), cfg, refusing)
+        with pytest.raises(LeaseLost):
+            await box.use(checked, uuid.uuid4(), approved=None)
+        assert len(server.seen) == 2
 
 
 @pytest.mark.parametrize(

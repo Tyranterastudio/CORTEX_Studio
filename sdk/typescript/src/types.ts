@@ -5,27 +5,29 @@ export interface Turn {
   text: string;
 }
 
-export type RunStatus =
-  | "judging"
-  | "assembling_context"
-  | "classifying"
-  | "routing"
-  | "running"
-  | "tool_pending"
-  | "waiting_for_approval"
-  | "validating_output"
-  | "completed"
-  | "failed"
-  | "cancelled"
-  | "timed_out";
-
-export interface Run {
+interface Pending<Status> {
   id: string;
-  /** Only `completed` has an output. */
-  status: RunStatus;
+  status: Status;
   revision: number;
   stage: "staging" | "production";
-  /** The accepted response. With a JSON output contract, it is that JSON as text. */
+}
+
+/**
+ * A run in the background that has not ended. It has no output yet, so the type has none either. It is
+ * two types so that ruling out both of its statuses leaves an `EndedRun`.
+ */
+export type PendingRun = Pending<"queued"> | Pending<"running">;
+
+export interface EndedRun {
+  id: string;
+  /** Only `completed` has an output. */
+  status: "completed" | "failed" | "cancelled" | "timed_out";
+  revision: number;
+  stage: "staging" | "production";
+  /**
+   * The accepted response. With a JSON output contract, it is that JSON as text. When you look up a run,
+   * null unless the harness stores content or the run was in the background within the last 24 hours.
+   */
   output: string | null;
   /** What the harness says to its user on failure. Empty when completed, or when it was given none. */
   failure_message: string;
@@ -40,9 +42,14 @@ export interface Run {
   duration_ms: number;
 }
 
+/** A run as it was looked up. Read its `status` first: only a run that has ended can have an output. */
+export type Run = PendingRun | EndedRun;
+
+export type RunStatus = Run["status"];
+
 /** A run as a call answers it. */
-export interface Answer extends Run {
-  /** True when this is the result of an earlier call with the same idempotency key. */
+export interface Answer extends EndedRun {
+  /** True when this is the result of an earlier call with the same idempotency key. False after a wait. */
   replayed: boolean;
 }
 

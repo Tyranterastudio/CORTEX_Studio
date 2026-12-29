@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { ApiError, ConnectionError, RunFailedError, TimeoutError, TyranteraError } from "./errors.js";
-import type { Answer, CompletedRun, Run, StreamEvent, Turn } from "./types.js";
+import type { Answer, CompletedRun, EndedRun, Run, StreamEvent, Turn } from "./types.js";
 
 export interface HarnessClientOptions {
   /** Where Tyrantera is, such as `https://tyrantera.example.com`. Plain http only for localhost. */
@@ -30,7 +30,23 @@ export interface RunInput extends CallOptions {
   idempotencyKey?: string | undefined;
 }
 
+export interface WaitOptions {
+  /** Aborting ends the wait and not the run. The call throws the signal's reason. */
+  signal?: AbortSignal | undefined;
+  /** The longest to wait. Without it, the wait lasts until the run has ended. */
+  timeoutMs?: number | undefined;
+}
+
 const TIMEOUT_MS = 15 * 60_000;
+/** The longest that one look at a run may take while waiting for it. */
+const LOOK_MS = 30_000;
+/** Pauses between looks grow from the first to the longest. */
+const FIRST_PAUSE_MS = 1_000;
+const LONGEST_PAUSE_MS = 10_000;
+/** A key may look 60 times a minute, so the waits of one client share a little less than that. */
+const PACE_MS = 1_200;
+/** How long a wait puts up with a server that is away, such as while it restarts. */
+const OUTAGE_MS = 2 * 60_000;
 /** Timers cannot wait longer, and would fire at once. */
 const LONGEST_MS = 2 ** 31 - 1;
 const ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -42,6 +58,8 @@ export class HarnessClient {
   readonly #accessKey: string;
   readonly #timeoutMs: number;
   readonly #maxRetries: number;
+  /** How many runs are being waited for. */
+  #waits = 0;
 
   // What is wrong with an option is said without its value, which could be the key in the wrong place.
   constructor({ baseUrl, harness, accessKey, timeoutMs = TIMEOUT_MS, maxRetries = 2 }: HarnessClientOptions) {
@@ -61,7 +79,7 @@ export class HarnessClient {
   async run(input: RunInput): Promise<CompletedRun> {
     const limit = new Limit(input, this.#timeoutMs);
     try {
-      return await this.#send(limit, this.#call(input, false), async (response) => accepted(parse(await response.text()), response));
+      return await this.#send(limit, this.#call(input, { stream: false }), async (response) => accepted(parse(await response.text()), response));
     } finally {
       limit.done();
     }
@@ -74,7 +92,7 @@ export class HarnessClient {
   async *stream(input: RunInput): AsyncGenerator<StreamEvent, void, undefined> {
     const limit = new Limit(input, this.#timeoutMs);
     try {
-      const response = await this.#send(limit, this.#call(input, true), async (response) => response);
+      const response = await this.#send(limit, this.#call(input, { stream: true }), async (response) => response);
       let provisional = "";
       for await (const line of lines(response)) {
         const event = parse(line) as { type: string; run_id: string; text: string; run: unknown };
@@ -98,21 +116,91 @@ export class HarnessClient {
     }
   }
 
-  /** Look up a run that this key started. A run that failed is returned too, so read its `status`. */
-  async getRun(id: string, options: CallOptions = {}): Promise<Run> {
-    if (!ID.test(id)) throw new TyranteraError("This is not the id of a run, which is a UUID.");
-    const limit = new Limit(options, this.#timeoutMs);
+  /**
+   * Start a run in the background and return at once. It goes on when this process ends or the server
+   * restarts. A broken connection is always tried again, under an idempotency key that is made up if
+   * you give none. Aborting does not stop a run that has begun.
+   */
+  async startRun(input: RunInput): Promise<Run> {
+    const limit = new Limit(input, this.#timeoutMs);
     try {
-      return await this.#send(limit, { url: `${this.#runs}/${id}`, method: "GET", repeatable: true }, async (response) => known(parse(await response.text())));
+      const call = this.#call({ ...input, idempotencyKey: input.idempotencyKey ?? crypto.randomUUID() }, { background: true });
+      return await this.#send(limit, call, async (response) => known(parse(await response.text())));
     } finally {
       limit.done();
     }
   }
 
-  #call({ values = {}, history = [], idempotencyKey }: RunInput, stream: boolean): Call {
+  /**
+   * Wait until a run in the background has ended, and return its accepted response. Throws
+   * `RunFailedError` when there is none. Aborting the wait, or its `timeoutMs`, does not stop the run:
+   * you can wait again, or call `cancelRun`.
+   */
+  async waitForRun(id: string, options: WaitOptions = {}): Promise<CompletedRun> {
+    const limit = new Limit(options, undefined, (seconds) => `The run had not ended after ${seconds} seconds. It goes on, and you can wait for it again.`);
+    this.#waits++;
+    let pause = FIRST_PAUSE_MS;
+    let away: number | undefined;
+    try {
+      for (;;) {
+        let asked = 0;
+        const run = await this.getRun(id, { signal: limit.signal, timeoutMs: Math.min(LOOK_MS, this.#timeoutMs) }).catch((error: unknown) => {
+          if (limit.signal.aborted) throw limit.signal.reason;
+          if (error instanceof ApiError && error.status === 429 && error.retryAfter !== undefined) {
+            asked = error.retryAfter * 1000;
+            return undefined;
+          }
+          const passing = error instanceof ConnectionError || error instanceof TimeoutError || (error instanceof ApiError && error.status >= 500);
+          away ??= Date.now();
+          if (!passing || Date.now() - away > OUTAGE_MS) throw error;
+          return undefined;
+        });
+        if (run) away = undefined;
+        if (run && hasEnded(run)) {
+          if (run.status === "completed" && run.output === null) throw new TyranteraError("The run completed, but the server does not have its output any more.");
+          return completed({ ...run, replayed: false });
+        }
+        await limit.pause(Math.max(pause * (0.8 + Math.random() / 5), this.#waits * PACE_MS, asked));
+        pause = Math.min(pause * 1.5, LONGEST_PAUSE_MS);
+      }
+    } finally {
+      this.#waits--;
+      limit.done();
+    }
+  }
+
+  /** Stop a run in the background. Doing it twice does no harm, and a run that has ended stays as it is. */
+  async cancelRun(id: string, options: CallOptions = {}): Promise<void> {
+    const limit = new Limit(options, this.#timeoutMs);
+    try {
+      await this.#send(limit, { url: this.#run(id, "/cancel"), method: "POST", repeatable: true }, (response) => response.text());
+    } finally {
+      limit.done();
+    }
+  }
+
+  /**
+   * Look up a run that this key started. A run that failed is returned too, and so is one in the background
+   * that has not ended, so read its `status`.
+   */
+  async getRun(id: string, options: CallOptions = {}): Promise<Run> {
+    const limit = new Limit(options, this.#timeoutMs);
+    try {
+      return await this.#send(limit, { url: this.#run(id), method: "GET", repeatable: true }, async (response) => known(parse(await response.text())));
+    } finally {
+      limit.done();
+    }
+  }
+
+  #run(id: string, action = ""): string {
+    if (!ID.test(id)) throw new TyranteraError("This is not the id of a run, which is a UUID.");
+    return `${this.#runs}/${id}${action}`;
+  }
+
+  #call({ values = {}, history = [], idempotencyKey }: RunInput, how: { stream: boolean } | { background: true }): Call {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (idempotencyKey !== undefined) headers["Idempotency-Key"] = idempotencyKey;
-    return { url: this.#runs, method: "POST", headers, body: JSON.stringify({ values, history, stream }), repeatable: idempotencyKey !== undefined };
+    return { url: this.#runs, method: "POST", headers, body: JSON.stringify({ values, history, ...how }), repeatable: idempotencyKey !== undefined };
   }
 
   async #send<T>(limit: Limit, { url, repeatable, ...call }: Call, read: (response: Response) => Promise<T>): Promise<T> {
@@ -137,9 +225,7 @@ export class HarnessClient {
         again = repeatable && problem instanceof ConnectionError;
       }
       if (!again || attempt >= this.#maxRetries || wait * 1000 >= limit.left()) throw problem;
-      await sleep(wait * 1000, undefined, { signal: limit.signal }).catch((cause: unknown) => {
-        throw limit.explain(cause);
-      });
+      await limit.pause(wait * 1000);
     }
   }
 }
@@ -157,16 +243,18 @@ interface Call {
 class Limit {
   readonly #controller = new AbortController();
   readonly #caller: AbortSignal | undefined;
-  readonly #timer: NodeJS.Timeout;
+  readonly #timer: NodeJS.Timeout | undefined;
   readonly #ends: number;
 
-  constructor({ signal, timeoutMs }: CallOptions, standard: number) {
+  constructor(
+    { signal, timeoutMs }: CallOptions,
+    standard: number | undefined,
+    late = (seconds: number) => `There was no result within ${seconds} seconds, so the connection was closed.`,
+  ) {
     const most = timeoutMs ?? standard;
-    if (!(most > 0 && most <= LONGEST_MS)) throw new TyranteraError(`timeoutMs has to be above 0 and at most ${LONGEST_MS}.`);
-    this.#ends = Date.now() + most;
-    this.#timer = setTimeout(() => {
-      this.#controller.abort(new TimeoutError(`There was no result within ${most / 1000} seconds, so the connection was closed.`));
-    }, most);
+    if (most !== undefined && !(most > 0 && most <= LONGEST_MS)) throw new TyranteraError(`timeoutMs has to be above 0 and at most ${LONGEST_MS}.`);
+    this.#ends = Date.now() + (most ?? Infinity);
+    if (most !== undefined) this.#timer = setTimeout(() => this.#controller.abort(new TimeoutError(late(most / 1000))), most);
     this.#caller = signal;
     if (signal?.aborted) this.#pass();
     signal?.addEventListener("abort", this.#pass);
@@ -180,6 +268,13 @@ class Limit {
 
   left(): number {
     return this.#ends - Date.now();
+  }
+
+  /** Throws as soon as the call has to end. */
+  async pause(ms: number): Promise<void> {
+    await sleep(Math.min(ms, LONGEST_MS), undefined, { signal: this.signal }).catch((cause: unknown) => {
+      throw this.explain(cause);
+    });
   }
 
   /** What to throw for what went wrong. */
@@ -242,8 +337,17 @@ function known(run: unknown): Run {
   return run as Run;
 }
 
+const ENDED: readonly string[] = ["completed", "failed", "cancelled", "timed_out"] satisfies EndedRun["status"][];
+
+function hasEnded(run: Run): run is EndedRun {
+  return ENDED.includes(run.status);
+}
+
 function accepted(answer: unknown, response: Response): CompletedRun {
-  const run: Answer = { ...known(answer), replayed: response.headers.get("Idempotency-Replayed") === "true" };
+  return completed({ ...(known(answer) as EndedRun), replayed: response.headers.get("Idempotency-Replayed") === "true" });
+}
+
+function completed(run: Answer): CompletedRun {
   if (run.status !== "completed" || run.output === null) throw new RunFailedError(run);
   return run as CompletedRun;
 }

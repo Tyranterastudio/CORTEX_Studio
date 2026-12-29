@@ -5,6 +5,7 @@ import { costLabel } from "../lib/registry";
 import type { Step } from "./session";
 
 const STAGES: Record<Run["status"], string> = {
+  queued: "Waiting to start",
   judging: "Policy judged",
   assembling_context: "Context assembled",
   classifying: "Classifier asked",
@@ -92,20 +93,22 @@ export function RunTimeline({ steps, running }: { steps: readonly Step[]; runnin
 }
 
 export function RunFacts({ run }: { run: Run }) {
+  // The server stopped during it, and what it had counted is gone.
+  const lost = run.model_calls === null;
   return (
     <dl className="facts">
       <dt>Model</dt>
-      <dd>{run.model ?? "None called"}</dd>
+      <dd>{run.model ?? (lost ? "Not known" : "None called")}</dd>
       <dt>Revision</dt>
       <dd>{run.revision}</dd>
       <dt>Total time</dt>
       <dd>{duration(run.duration_ms)}</dd>
       <dt>First words after</dt>
-      <dd>{run.first_token_ms === null ? "None" : duration(run.first_token_ms)}</dd>
+      <dd>{run.first_token_ms === null ? (lost ? "Not known" : "None") : duration(run.first_token_ms)}</dd>
       <dt>Model calls</dt>
-      <dd>{run.model_calls}</dd>
+      <dd>{run.model_calls ?? "Not known"}</dd>
       <dt>Tool calls</dt>
-      <dd>{run.steps.filter((s) => s.type === "tool").length}</dd>
+      <dd>{lost ? "Not known" : run.steps.filter((s) => s.type === "tool").length}</dd>
       <dt>Input</dt>
       <dd>{run.input_tokens === null ? "Not reported" : plural(run.input_tokens, "token")}</dd>
       {run.cached_tokens !== null && run.cached_tokens > 0 && (

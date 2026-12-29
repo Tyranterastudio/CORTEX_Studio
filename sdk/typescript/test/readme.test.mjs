@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { DONE, example, FAILED, fake, HARNESS, json, KEY, RUN } from "./fake.mjs";
+import { DONE, example, FAILED, fake, HARNESS, inBackground, json, KEY, RUN } from "./fake.mjs";
 
 /** @param {string} path */
 const read = async (path) => (await readFile(new URL(path, import.meta.url), "utf8")).replaceAll("\r\n", "\n");
@@ -32,6 +32,13 @@ test("stream", async (t) => {
 test("failures", async (t) => {
   const { baseUrl } = await fake(t, json(200, FAILED));
   assert.deepEqual(await example("failures.mjs", env(baseUrl)), { code: 0, output: `${RUN} failed policy_rejection\nSorry.\n` });
+});
+
+test("background", async (t) => {
+  const { baseUrl } = await fake(t, inBackground());
+  assert.deepEqual(await example("background.mjs", env(baseUrl)), { code: 0, output: "Hi\n" });
+  const failing = await fake(t, inBackground({ looks: 0, end: FAILED }));
+  assert.deepEqual(await example("background.mjs", env(failing.baseUrl)), { code: 0, output: "failed policy_rejection\nSorry.\n" });
 });
 
 test("repeat", async (t) => {

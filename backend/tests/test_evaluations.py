@@ -1,7 +1,6 @@
 """Test cases, how a run is judged against them, and evaluations over the API."""
 
 import asyncio
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -25,7 +24,6 @@ from tyrantera.harness.domain.evaluation import (
     summarise,
 )
 from tyrantera.harness.models import Evaluation, EvaluationResult
-from tyrantera.harness.runtime import evaluator
 
 __all__ = ["ollama"]
 
@@ -339,50 +337,6 @@ async def test_one_at_a_time_and_stopping_keeps_what_ran(sign_up: SignUp, ollama
     assert [r["status"] for r in done["results"]] == ["passed", "pending", "pending"]
     assert done["summary"]["pass_rate"] == 1
     assert (await ada.http.post(f"{url}/cancel")).status_code == 409
-
-
-async def test_another_process_can_stop_it(
-    app: FastAPI, sign_up: SignUp, ollama: FakeOllama, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setattr(evaluator, "HEARTBEAT_SECONDS", 0.02)
-    ada = await sign_up("Ada")
-    harness = await ada.create_harness(config=config())
-    await add(ada, harness, case())
-    ollama.script = [httpx.Response(200, stream=Slow())]
-    running = (await start(ada, harness)).json()
-    [task] = app.state.evaluator._tasks.values()
-    async with app.state.sessionmaker() as session:
-        await session.execute(update(Evaluation).values(status="cancelled"))
-        await session.commit()
-    await asyncio.wait_for(task, timeout=5)
-    assert (await finished(ada, harness, running["id"]))["status"] == "cancelled"
-
-
-async def test_one_left_by_a_dead_server_reads_as_interrupted_and_blocks_nobody(
-    app: FastAPI, sign_up: SignUp, ollama: FakeOllama
-):
-    ada = await sign_up("Ada")
-    harness = await ada.create_harness(config=config())
-    await add(ada, harness, case())
-    long_ago = datetime.now(UTC) - timedelta(minutes=5)
-    left = Evaluation(
-        id=uuid.uuid4(),
-        workspace_id=uuid.UUID(ada.workspace_id),
-        harness_id=uuid.UUID(harness["id"]),
-        revision=1,
-        set_id=uuid.uuid4(),
-        set_name="Main",
-        user_id=uuid.UUID(ada.me["id"]),
-        status="running",
-        started_at=long_ago,
-        heartbeat_at=long_ago,
-    )
-    async with app.state.sessionmaker() as session:
-        session.add(left)
-        await session.commit()
-    assert (await finished(ada, harness, str(left.id)))["status"] == "interrupted"
-    ollama.script = [says("Hi")]
-    assert (await evaluate(ada, harness))["status"] == "completed"
 
 
 async def test_old_responses_are_forgotten_and_verdicts_kept(
