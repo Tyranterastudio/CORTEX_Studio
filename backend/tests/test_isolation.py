@@ -221,7 +221,7 @@ async def furnished(app: FastAPI, api: Api, ollama: FakeOllama) -> dict[str, obj
         evaluation = Evaluation(
             id=uuid.uuid4(), workspace_id=workspace_id, harness_id=harness_id, revision=1,
             set_id=uuid.UUID(case["set_id"]), set_name="Main", user_id=uuid.UUID(api.me["id"]),
-            status="running", started_at=now, heartbeat_at=now,
+            status="running", started_at=now, heartbeat_at=now, owner=uuid.uuid4(),
         )  # fmt: skip
         session.add(evaluation)
         await session.commit()

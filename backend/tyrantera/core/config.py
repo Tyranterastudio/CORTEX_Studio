@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     # Where Gemini models are called. Empty turns them off.
     gemini_url: str = "https://generativelanguage.googleapis.com"
     max_concurrent_runs: int = Field(default=4, ge=1, description="Per workspace, per process.")
+    max_concurrent_evaluations: int = Field(default=4, ge=1, description="Per process.")
     # After this many failures in a row, a model is not called for a while. A run tries three times
     # unless its harness says otherwise, so one run alone does not get there.
     circuit_failures: int = Field(default=5, ge=1, description="Per workspace, per process.")

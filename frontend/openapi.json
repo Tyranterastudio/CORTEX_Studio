@@ -2090,6 +2090,18 @@
             "title": "Id",
             "type": "string"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was interrupted, when that is known.",
+            "title": "Note"
+          },
           "recommendation": {
             "enum": [
               "ready",
@@ -2142,6 +2154,11 @@
           },
           "summary": {
             "$ref": "#/components/schemas/Summary"
+          },
+          "waiting": {
+            "description": "No server is working on it now. The next one with room goes on with it.",
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2150,8 +2167,10 @@
           "set_id",
           "set_name",
           "status",
+          "waiting",
           "started_at",
           "finished_at",
+          "note",
           "summary",
           "bars",
           "recommendation",
@@ -2224,6 +2243,11 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "waiting": {
+            "description": "No server is working on it now. The next one with room goes on with it.",
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2232,6 +2256,7 @@
           "set_id",
           "set_name",
           "status",
+          "waiting",
           "total",
           "passed",
           "failed",
@@ -11150,7 +11175,7 @@
         ]
       },
       "post": {
-        "description": "Run a saved revision against every case of a test set, in the background.\n\nTools that need no approval are really called. Calls that need one are declined.",
+        "description": "Run a saved revision against every case of a test set, in the background.\n\nTools that need no approval are really called. Calls that need one are declined.\n\nIt survives a restart of the server: results stay, and a server goes on with the cases that have\nnone. The case that was under way is run again, unless a tool that can change something was\ncalled in it. Then the evaluation ends as interrupted, and `note` says why.",
         "operationId": "start_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations_post",
         "parameters": [
           {

@@ -671,6 +671,10 @@ export interface paths {
          * @description Run a saved revision against every case of a test set, in the background.
          *
          *     Tools that need no approval are really called. Calls that need one are declined.
+         *
+         *     It survives a restart of the server: results stay, and a server goes on with the cases that have
+         *     none. The case that was under way is run again, unless a tool that can change something was
+         *     called in it. Then the evaluation ends as interrupted, and `note` says why.
          */
         post: operations["start_evaluation_v1_workspaces__workspace_id__harnesses__harness_id__evaluations_post"];
         delete?: never;
@@ -2079,6 +2083,11 @@ export interface components {
              */
             id: string;
             /**
+             * Note
+             * @description Why it was interrupted, when that is known.
+             */
+            note: string | null;
+            /**
              * Recommendation
              * @enum {string}
              */
@@ -2106,6 +2115,11 @@ export interface components {
             started_at: string;
             status: components["schemas"]["EvaluationStatus"];
             summary: components["schemas"]["Summary"];
+            /**
+             * Waiting
+             * @description No server is working on it now. The next one with room goes on with it.
+             */
+            waiting: boolean;
         };
         /**
          * EvaluationStatus
@@ -2145,6 +2159,11 @@ export interface components {
             status: components["schemas"]["EvaluationStatus"];
             /** Total */
             total: number;
+            /**
+             * Waiting
+             * @description No server is working on it now. The next one with room goes on with it.
+             */
+            waiting: boolean;
         };
         /**
          * Evidence

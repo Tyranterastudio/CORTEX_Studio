@@ -342,8 +342,8 @@ reload loses only what was typed.
 ## How an evaluation works
 
 `domain/evaluation.py` holds the checks and the comparison. All but one kind are deterministic: the same run
-gets the same verdict. `runtime/evaluator.py` runs the cases one at a time, in the background of the server
-process that was asked, through the same engine as the Playground.
+gets the same verdict. `runtime/evaluator.py` runs the cases one at a time, in the background of a server
+process, through the same engine as the Playground.
 
 - **The database holds the state.** An evaluation starts with one pending result per case, each with
   its own copy of the case. Later edits do not change it.
@@ -355,8 +355,16 @@ process that was asked, through the same engine as the Playground.
   A release keeps the counts from when it was made.
 - **Tags are not part of what a case asks**, so tagging one leaves its results comparable.
 - **One evaluation per workspace runs at a time**, enforced by a partial unique index.
-- **A heartbeat every 5 seconds** shows that the process is alive, and is how it learns that another
-  process was asked to stop it. After 60 seconds without one, the evaluation reads as interrupted.
+- **It survives a restart.** The table is a queue (`core/queue.py`, [ADR-0008](adr/0008-durable-work.md)).
+  A process takes an evaluation, renews its claim every 5 seconds and goes on at the first case without a
+  result. A server that stops gives it back at once. One that was killed loses it after 60 seconds. Until
+  a process has it, the API says `waiting`. Renewing is also how a process learns that another one was
+  asked to stop it.
+- **A result is stored only by the process that has the evaluation**, in one transaction with the check
+  for that, which locks the evaluation. So a process that was only slow changes nothing.
+- **The case that was under way is run again**, unless a tool that can change something was called in it.
+  That is written down before the call. Then the evaluation ends as interrupted, and `note` says why. It does
+  too when servers stopped three times without a new result, or when the revision cannot be run any more.
 - **Only the same question is compared.** A case that is new, edited or not run both times counts as
   neither better nor worse. A regression bar with nothing to compare with is not met, only unknown.
 - **Responses are stored**, unlike those of Playground runs, because a failure cannot be understood
@@ -495,7 +503,8 @@ security policy allows nothing else (`core/docs.py`). Its files are 2 MB, so the
   reversed or encoded would get past that, so store keys only for servers you trust.
 - **What a tool answers can try to steer the model.** A prompt injection policy on tool calls
   has a model look for that, but it can miss some, so give approval to tools that change things.
-- **An evaluation does not resume** after a restart. It reads as interrupted, with what it had.
+- **An evaluation that a restart cut off in a case that changes data does not go on**, since nobody can
+  know whether the change was made. It keeps its results. Start it again when repeating them does no harm.
 - **A score is a yes or no on one statement**, asked once. Asking the same model again can give
   another answer, and nothing measures how often yet.
 - **Release bars belong to the revision**, so a revision that sets none is not held back. The Releases

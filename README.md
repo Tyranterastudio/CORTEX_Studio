@@ -217,6 +217,10 @@ compares it with an earlier evaluation and with the release bars set in the Buil
 changed or removed since, the report and the Releases page say how many. Tools that need
 no approval are really called; calls that need one are declined.
 
+An evaluation survives a restart of the server. It keeps its results and goes on with the other cases. The
+case that was under way is run again, unless it had called a tool that can change something. Then the
+evaluation ends as interrupted and says why.
+
 For what no text match can catch, such as tone or whether an answer is complete, use a check of the
 kind **A model judges that**, with a statement like "It apologises and says what happens next". Choose
 the model in the Builder, under **Evaluation**. Any model of the harness will do, including one in
@@ -353,6 +357,7 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 | `TYR_OPENAI_URL` | `https://api.openai.com/v1` | Where OpenAI models are called; empty turns them off |
 | `TYR_GEMINI_URL` | `https://generativelanguage.googleapis.com` | Where Gemini models are called; empty turns them off |
 | `TYR_MAX_CONCURRENT_RUNS` | `4` | Runs at once, per workspace and server process |
+| `TYR_MAX_CONCURRENT_EVALUATIONS` | `4` | Evaluations at once, per server process; others wait |
 | `TYR_CIRCUIT_FAILURES` | `5` | Failures in a row after which a model is not called for a while, per workspace and server process |
 | `TYR_CIRCUIT_OPEN_SECONDS` | `30` | How long that is, before one call tries it again |
 | `TYR_TOOL_PRIVATE_HOSTS` | `[]` | JSON list of `host:port` on a private network that tools and review notices may call |

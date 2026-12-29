@@ -68,14 +68,16 @@ Keep its `--timeout-graceful-shutdown`: without it, one run that waits keeps the
 ## Stop
 
 Send SIGTERM, as `docker compose stop` does. The server takes no new requests, gives open ones
-5 seconds, then stops what is left. Runs are recorded as `cancelled`, a running evaluation as
-`interrupted`. Reviews and approvals end with their run.
+5 seconds, then stops what is left. Runs are recorded as `cancelled`. Reviews and approvals end with their
+run. A running evaluation is given back, and the next server with room goes on with it. The case that was
+under way is run again. If a tool that can change something was called in it, the evaluation ends as
+`interrupted` instead.
 
 Allow 30 seconds before killing it. It normally takes under 6, but writing those records can take longer
 if the database hangs. The exit code is 0 in the container and 143 outside it.
 
-If it is killed, runs in progress leave no record. A running evaluation reads as interrupted after
-60 seconds, and until then the workspace cannot start another one.
+If it is killed, runs in progress leave no record. Another server goes on with a running evaluation after
+60 seconds. Until it has ended or been stopped, the workspace cannot start another one.
 
 ## Upgrade
 
@@ -89,6 +91,11 @@ say what to do, and so does the log. It goes on by itself once you have run it.
 
 A server whose database is newer than itself stays ready. So old servers can go on while new ones start,
 as long as nothing they use was removed. If something was, those requests get 503 `database_newer`.
+
+**From a version before migration 0014, stop every old server first.** Those do not know that evaluations
+can be taken over, so an old and a new server would both run the same cases. An evaluation that a killed old
+server left goes on when the new one starts. It ends as `interrupted` instead if its harness has a tool that
+can change something without approval, or if it was left more than a day ago.
 
 `docker compose up --build` does steps 2 and 3. `alembic current` shows where a database is, and
 `alembic check` says whether it matches the program.
@@ -174,8 +181,10 @@ request, also from a run or evaluation it started, has the id too.
 | `review webhook failed` | A notice or a test did not arrive. `error` says why, and so does Settings |
 | `review notice left out` | Too many were waiting. The run still waits under Reviews |
 | `review notice failed unexpectedly` | Often the database went away. The run still waits under Reviews |
-| `evaluation failed unexpectedly` | It ends as interrupted. Start it again |
-| `evaluation heartbeat failed` | The database went away. It goes on when the database is back in time |
+| `could not look for work` | The database went away. Evaluations wait until it is back |
+| `work could not be renewed` | The same during an evaluation. After 40 seconds it is stopped, and a server goes on with it later |
+| `work was left unfinished` | An evaluation failed, often because the database went away. It is tried again after a minute, up to three times without a new result |
+| `evaluation has a configuration that cannot be read` | It ended as interrupted. A newer version of the server may have saved that revision |
 
 Status 499 means that the caller left before there was an answer.
 
@@ -196,8 +205,8 @@ value. The server does start without a database.
 
 **503 `database_unavailable`.** Check that Postgres runs and takes connections. The server reconnects by
 itself. When a database host disappears without a word, the first requests can take 40 seconds to fail,
-later ones 10. Answers of runs still arrive, but those runs may be missing from the history. An evaluation
-does not survive an outage at the moment it stores a result: it reads as interrupted, within a minute.
+later ones 10. Answers of runs still arrive, but those runs may be missing from the history. Evaluations go
+on within about a minute after the database is back.
 
 **503 `database_not_migrated`.** The tables are behind. Run `alembic upgrade head`. No restart is needed.
 

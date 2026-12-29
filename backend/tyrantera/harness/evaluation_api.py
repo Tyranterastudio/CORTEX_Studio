@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tyrantera.core.config import SettingsDep
 from tyrantera.core.db import SessionDep
 from tyrantera.core.errors import Conflict, Invalid
+from tyrantera.core.queue import LOST_AFTER
 from tyrantera.harness import service
 from tyrantera.harness.case_api import cases_of, find_set, open_harness, record, stored
 from tyrantera.harness.credentials import require_credentials
@@ -38,10 +39,8 @@ from tyrantera.harness.evaluation_report import (
 from tyrantera.harness.models import Evaluation, EvaluationCase, EvaluationResult, Harness
 from tyrantera.harness.runtime.engine import Step
 from tyrantera.harness.runtime.evaluator import (
-    STALE_AFTER,
     EvaluationStatus,
     Evaluator,
-    current_status,
 )
 from tyrantera.harness.runtime.prepare import run_blockers
 from tyrantera.identity.access import Access, Permission, require
@@ -67,6 +66,9 @@ class EvaluationSummary(BaseModel):
     set_id: uuid.UUID
     set_name: str = Field(description="As it was called when the evaluation started.")
     status: EvaluationStatus
+    waiting: bool = Field(
+        description="No server is working on it now. The next one with room goes on with it."
+    )
     total: int
     passed: int
     failed: int
@@ -104,8 +106,12 @@ class EvaluationOut(BaseModel):
     set_id: uuid.UUID
     set_name: str = Field(description="As it was called when the evaluation started.")
     status: EvaluationStatus
+    waiting: bool = Field(
+        description="No server is working on it now. The next one with room goes on with it."
+    )
     started_at: datetime
     finished_at: datetime | None
+    note: str | None = Field(description="Why it was interrupted, when that is known.")
     summary: Summary
     bars: list[BarResult]
     recommendation: Recommendation
@@ -128,6 +134,10 @@ async def start_evaluation(
     """Run a saved revision against every case of a test set, in the background.
 
     Tools that need no approval are really called. Calls that need one are declined.
+
+    It survives a restart of the server: results stay, and a server goes on with the cases that have
+    none. The case that was under way is run again, unless a tool that can change something was
+    called in it. Then the evaluation ends as interrupted, and `note` says why.
     """
     harness = await open_harness(session, access, harness_id)
     revision = await service.get_revision(session, harness, body.revision or harness.head_revision)
@@ -144,16 +154,6 @@ async def start_evaluation(
         raise Conflict("Add a test case first.", code="no_cases")
 
     now = datetime.now(UTC)
-    # A process that died left its evaluation marked as running, which would block this one.
-    await session.execute(
-        update(Evaluation)
-        .where(
-            Evaluation.workspace_id == harness.workspace_id,
-            Evaluation.status == EvaluationStatus.running,
-            Evaluation.heartbeat_at < now - STALE_AFTER,
-        )
-        .values(status=EvaluationStatus.interrupted, finished_at=Evaluation.heartbeat_at)
-    )
     await _forget_old_responses(session, harness, config, now)
     evaluation = Evaluation(
         id=uuid.uuid4(),
@@ -200,13 +200,14 @@ async def start_evaluation(
     )
     await session.commit()
     evaluator: Evaluator = request.app.state.evaluator
-    evaluator.start(evaluation.id, harness.workspace_id, config)
+    evaluator.queue.added()
     return EvaluationSummary(
         id=evaluation.id,
         revision=evaluation.revision,
         set_id=evaluation.set_id,
         set_name=evaluation.set_name,
         status=EvaluationStatus.running,
+        waiting=True,
         total=len(cases),
         passed=0,
         failed=0,
@@ -302,13 +303,19 @@ async def list_evaluations(
     return [_summary(e, total, passed, failed) for e, total, passed, failed in rows]
 
 
+def _waiting(evaluation: Evaluation) -> bool:
+    gone = evaluation.owner is None or evaluation.heartbeat_at < datetime.now(UTC) - LOST_AFTER
+    return evaluation.status == EvaluationStatus.running and gone
+
+
 def _summary(evaluation: Evaluation, total: int, passed: int, failed: int) -> EvaluationSummary:
     return EvaluationSummary(
         id=evaluation.id,
         revision=evaluation.revision,
         set_id=evaluation.set_id,
         set_name=evaluation.set_name,
-        status=current_status(evaluation),
+        status=EvaluationStatus(evaluation.status),
+        waiting=_waiting(evaluation),
         total=total,
         passed=passed,
         failed=failed,
@@ -347,15 +354,17 @@ async def get_evaluation(
             improved=compared.count(CaseChange.improved),
             not_comparable=compared.count(CaseChange.not_comparable),
         )
-    status = current_status(evaluation)
+    status = EvaluationStatus(evaluation.status)
     return EvaluationOut(
         id=evaluation.id,
         revision=evaluation.revision,
         set_id=evaluation.set_id,
         set_name=evaluation.set_name,
         status=status,
+        waiting=_waiting(evaluation),
         started_at=evaluation.started_at,
         finished_at=evaluation.finished_at,
+        note=evaluation.note,
         summary=measured.summary,
         bars=measured.bars,
         recommendation=recommend(measured.bars, finished=status == EvaluationStatus.completed),
@@ -400,4 +409,4 @@ async def cancel_evaluation(
     record(session, access, harness, "evaluation.cancelled", revision=evaluation.revision)
     await session.commit()
     evaluator: Evaluator = request.app.state.evaluator
-    evaluator.cancel(evaluation.id)
+    evaluator.queue.cancel(evaluation.id)
