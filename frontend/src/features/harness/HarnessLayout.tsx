@@ -1,15 +1,16 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Archive, Download, MoreHorizontal, Pencil } from "lucide-react";
+import { Archive, Download, FolderInput, MoreHorizontal, Pencil } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NavLink, Outlet, useBlocker, useLocation, useParams } from "react-router";
+import { Link, NavLink, Outlet, useBlocker, useLocation, useParams } from "react-router";
 import { call, errorMessage, http, type Harness, type HarnessConfig } from "@/api/client";
-import { harnessQuery, useHarnessMutation } from "@/api/queries";
+import { harnessQuery, projectsQuery, useHarnessMutation } from "@/api/queries";
 import { ConfirmDialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { Menu } from "@/components/Menu";
 import { useCurrentInView } from "@/components/useCurrentInView";
 import { useToast } from "@/components/Toast";
-import { useWorkspace } from "@/features/shell/workspace";
+import { MoveDialog } from "@/features/projects/MoveDialog";
+import { useWorkspace, WorkspaceContext } from "@/features/shell/workspace";
 import { Draft, type DraftContext } from "./builder/draft";
 import { SaveBar } from "./builder/SaveBar";
 import { DetailsDialog } from "./DetailsDialog";
@@ -32,7 +33,13 @@ export function HarnessLayout() {
       </main>
     );
   }
-  return <LoadedHarness key={query.data.id} harness={query.data} refresh={() => void query.refetch()} />;
+  const { permissions } = query.data;
+  // The project decides what this person may do here, which can be more or less than elsewhere.
+  return (
+    <WorkspaceContext value={{ workspace, can: (p) => permissions.includes(p) }}>
+      <LoadedHarness key={query.data.id} harness={query.data} refresh={() => void query.refetch()} />
+    </WorkspaceContext>
+  );
 }
 
 interface Edit {
@@ -208,7 +215,8 @@ function LoadedHarness({ harness, refresh }: { harness: Harness; refresh: () => 
 function HarnessHeader({ harness, config, base }: { harness: Harness; config: HarnessConfig; base: string }) {
   const { workspace, can } = useWorkspace();
   const toast = useToast();
-  const [open, setOpen] = useState<"details" | "archive" | null>(null);
+  const [open, setOpen] = useState<"details" | "move" | "archive" | null>(null);
+  const project = useQuery(projectsQuery(workspace.id)).data?.find((p) => p.id === harness.project_id);
   const tabs = useRef<HTMLElement>(null);
   useCurrentInView(tabs);
   const archived = harness.archived_at !== null;
@@ -235,6 +243,7 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
       <div className="harness-title">
         <h1>{harness.name}</h1>
         <p>
+          {project && <><Link to={`/w/${workspace.id}?project=${project.id}`}>{project.name}</Link>{project.private && " (private)"}. </>}
           Revision {harness.head_revision}, updated <TimeAgo iso={harness.updated_at} />
         </p>
       </div>
@@ -250,6 +259,11 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
         {can("harness:write") && !archived && (
           <button type="button" onClick={() => setOpen("details")}>
             <Pencil size={15} aria-hidden /> Rename or describe
+          </button>
+        )}
+        {can("projects:manage") && (
+          <button type="button" onClick={() => setOpen("move")}>
+            <FolderInput size={15} aria-hidden /> Move to a project
           </button>
         )}
         <button type="button" onClick={download}>
@@ -278,6 +292,7 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
         </div>
       )}
       {open === "details" && <DetailsDialog harness={harness} onClose={() => setOpen(null)} />}
+      {open === "move" && <MoveDialog harness={harness} onClose={() => setOpen(null)} />}
       {open === "archive" && (
         <ConfirmDialog
           title={`Archive ${harness.name}?`}

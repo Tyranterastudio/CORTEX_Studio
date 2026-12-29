@@ -38,6 +38,9 @@ export type Credential = Schemas["CredentialOut"];
 export type Review = Schemas["ReviewOut"];
 export type ReviewWebhook = Schemas["ReviewWebhookOut"];
 export type Fragment = Schemas["FragmentOut"];
+export type Project = Schemas["ProjectSummary"];
+export type ProjectMember = Schemas["ProjectMemberOut"];
+export type ProjectRole = Schemas["ProjectMemberIn"]["role"];
 export type AuditEvent = Schemas["AuditEventOut"];
 
 export class ApiError extends Error {

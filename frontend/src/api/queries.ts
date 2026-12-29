@@ -88,6 +88,27 @@ export const fragmentsQuery = (workspaceId: string) =>
     staleTime: 0,
   });
 
+/** The projects this person may see, with their role in each. */
+export const projectsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: ["projects", workspaceId, "list"],
+    queryFn: () => call(http.GET("/v1/workspaces/{workspace_id}/projects", { params: { path: { workspace_id: workspaceId } } })),
+  });
+
+export const projectMembersQuery = (workspaceId: string, projectId: string) =>
+  queryOptions({
+    queryKey: ["projects", workspaceId, projectId, "members"],
+    queryFn: () => call(http.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/members", { params: { path: { workspace_id: workspaceId, project_id: projectId } } })),
+    staleTime: 0,
+  });
+
+/** After a change of who may see or do what. */
+export async function refreshAccess(client: QueryClient, workspaceId: string): Promise<void> {
+  await Promise.all(
+    ["projects", "harnesses", "harness", "audit"].map((key) => client.invalidateQueries({ queryKey: [key, workspaceId] })),
+  );
+}
+
 export const harnessKeys = {
   list: (workspaceId: string) => ["harnesses", workspaceId] as const,
   one: (workspaceId: string, id: string) => ["harness", workspaceId, id] as const,

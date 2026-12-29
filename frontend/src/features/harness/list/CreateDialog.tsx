@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { call, errorMessage, http, type HarnessConfig } from "@/api/client";
+import { call, errorMessage, http, type HarnessConfig, type Project } from "@/api/client";
 import { useHarnessMutation } from "@/api/queries";
 import { Dialog } from "@/components/Dialog";
+import { ProjectSelect } from "@/features/projects/ProjectSelect";
 import { useWorkspace } from "@/features/shell/workspace";
 import { structuralIssues } from "../lib/issues";
 
-export function CreateDialog({ onClose }: { onClose: () => void }) {
-  const { workspace } = useWorkspace();
+export function CreateDialog({ projects, preset, onClose }: { /** Those it can go into. */ projects: Project[]; preset: string; onClose: () => void }) {
+  const { workspace, can } = useWorkspace();
+  const anywhere = can("harness:write");
+  const [project, setProject] = useState(preset || (anywhere ? "" : (projects[0]?.id ?? "")));
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -24,7 +27,7 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
     return call(
       http.POST("/v1/workspaces/{workspace_id}/harnesses", {
         params: { path: { workspace_id: workspace.id } },
-        body: { name, description, ...(config && { config }) },
+        body: { name, description, project_id: project || null, ...(config && { config }) },
       }),
     );
   });
@@ -48,6 +51,12 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
           <label htmlFor="new-description">Description (optional)</label>
           <textarea id="new-description" rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
+        {projects.length > 0 && (
+          <div className="field">
+            <label htmlFor="new-project">Project</label>
+            <ProjectSelect id="new-project" projects={projects} value={project} none={anywhere ? "No project" : null} onChange={setProject} />
+          </div>
+        )}
         <div className="field">
           <label htmlFor="new-file">Start from a file (optional)</label>
           <input id="new-file" type="file" accept="application/json,.json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
