@@ -65,6 +65,8 @@ export function CodeEditor({
   const view = useRef<EditorView>(null);
   const latest = useRef(onChange);
   const initial = useRef(value);
+  // What was typed and has not come back as `value` yet, oldest first.
+  const typed = useRef<string[]>([]);
   const dynamic = useRef(new Compartment());
 
   useEffect(() => {
@@ -89,7 +91,10 @@ export function CodeEditor({
           language === "json" ? json() : [],
           dynamic.current.of([]),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) latest.current(update.state.doc.toString());
+            if (!update.docChanged) return;
+            const text = update.state.doc.toString();
+            typed.current.push(text);
+            latest.current(text);
           }),
         ],
       }),
@@ -104,8 +109,14 @@ export function CodeEditor({
 
   useEffect(() => {
     const editor = view.current;
-    if (editor && editor.state.doc.toString() !== value) {
+    if (!editor) return;
+    // Someone who types fast can be ahead of `value`. Putting that back would lose what they typed.
+    const behind = typed.current.indexOf(value);
+    if (behind >= 0) {
+      typed.current.splice(0, behind + 1);
+    } else if (editor.state.doc.toString() !== value) {
       editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
+      typed.current = [];
     }
   }, [value]);
 
