@@ -187,7 +187,9 @@ test("a person runs an application's run again, with its sensitive value and too
   await page.getByRole("button", { name: "Run again" }).click();
   // Nobody was there to approve the application's call. This time there is.
   await page.getByRole("region", { name: "Approve refund_order, Run again" }).getByRole("button", { name: "Decline" }).click();
-  await expect(page.getByRole("table").getByText("No one approved this call.")).toBeVisible();
+  // The stand-in for a model repeats what it was told, so the text alone is there twice in the end.
+  await expect(page.getByLabel("What the model was told")).toContainText("No one approved this call.");
+  await expect(page.locator(".answer-text").last()).toContainText("No one approved this call.");
   await page.getByText("Values that were sent").click();
   await expect(page.getByLabel("Values that were sent")).toContainText("(sensitive, not shown)");
   expect(await page.content()).not.toContain("acc-778");
