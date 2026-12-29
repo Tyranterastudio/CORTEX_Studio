@@ -41,6 +41,7 @@ from tyrantera.harness.runtime.guardrails import PolicyEvent
 from tyrantera.harness.runtime.http_tool import HttpTools
 from tyrantera.harness.runtime.prepare import Prepared
 from tyrantera.harness.runtime.provider import Provider
+from tyrantera.harness.runtime.recorded import RecordedRequest
 from tyrantera.harness.runtime.toolbox import (
     Keys,
     Toolbox,
@@ -128,6 +129,11 @@ class RunMessage(BaseModel):
 class RunContent(BaseModel):
     messages: list[RunMessage] = Field(description="The first request, as the model got it.")
     output: str | None
+    request: RecordedRequest | None = Field(
+        default=None,
+        description="What the run was asked, to ask it again. Null for runs from before this was "
+        "stored.",
+    )
 
 
 APPROVAL_SECONDS = 600
@@ -170,6 +176,7 @@ class RunRequest(BaseModel):
     candidates: Sequence[ModelBinding]
     reason: str
     decisions: Sequence[PolicyEvent] = ()
+    recorded: RecordedRequest = Field(description="Stored only if the harness stores content.")
 
 
 async def nobody_to_ask(_: uuid.UUID) -> bool:
@@ -435,5 +442,6 @@ def _content(request: RunRequest, out: Outcome) -> JsonObject | None:
             RunMessage(role=m.role, text=storable(m.text)) for m in request.prepared.messages
         ],
         output=None if out.output is None else storable(out.output),
+        request=request.recorded,
     )
     return content.model_dump(mode="json")

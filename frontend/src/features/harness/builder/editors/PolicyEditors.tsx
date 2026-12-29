@@ -101,7 +101,7 @@ export function ObservabilityEditor() {
   return (
     <>
       <NumberField path="observability.retention_days" label="Keep traces for" unit="days" min={1} max={365} value={value.retention_days} onChange={(retention_days) => patch({ retention_days })} />
-      <CheckField path="observability.capture_content" label="Store prompts and responses" hint="Off keeps timings, token counts and decisions only. Text that a guardrail blocks is never stored. Evaluations always keep their responses for this long." value={value.capture_content} onChange={(capture_content) => patch({ capture_content })} />
+      <CheckField path="observability.capture_content" label="Store prompts and responses" hint="Also keeps the values and earlier messages of each run, so it can be run again. Off keeps timings, token counts and decisions only. Sensitive values and text that a guardrail blocks are never stored. Evaluations always keep their responses for this long." value={value.capture_content} onChange={(capture_content) => patch({ capture_content })} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleSlash, Columns3, Play, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Link, useOutletContext } from "react-router";
+import { Link, useOutletContext, useSearchParams } from "react-router";
 import { ApiError, errorMessage, streamRun, type CaseContent, type Run } from "@/api/client";
 import { harnessKeys, runsQuery } from "@/api/queries";
 import { TimeAgo } from "@/components/feedback";
@@ -14,6 +14,7 @@ import { parseTestValues } from "../lib/testValues";
 import { Answer, outcomeOf, Verdict } from "./Answer";
 import { CompareDialog } from "./CompareDialog";
 import { CompareView } from "./CompareView";
+import { RunAgain } from "./RunAgain";
 import { duration, RunFacts, RunTimeline, statusLabel } from "./RunTimeline";
 import { ToolTest } from "./Tools";
 import { applyEvents, historyOf, lostBecause, newExchange, RECORDED_AFTER_STOP_MS, type Exchange, type SessionState } from "./session";
@@ -31,6 +32,9 @@ export function PlaygroundPage() {
   const active = useRef<AbortController | null>(null);
   const [starting, setStarting] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  // Only the id of a run is in the address. What it was sent stays on the server.
+  const [params, setParams] = useSearchParams();
+  const again = params.get("again");
   const compare = useComparison({ workspace_id: workspace.id, harness_id: harness.id }, setSession);
 
   // Leaving the page stops the model, which would otherwise keep the machine busy.
@@ -98,6 +102,18 @@ export function PlaygroundPage() {
   const latest = exchanges.at(-1);
   const current = exchanges.find((e) => e.id === selected) ?? latest;
 
+  if (again) {
+    return (
+      <RunAgain
+        key={again}
+        runId={again}
+        onStart={(conditions, subjects, recorded) => {
+          compare.start(conditions, subjects, recorded);
+          setParams({}, { replace: true });
+        }}
+      />
+    );
+  }
   if (session.comparison && session.comparing) {
     const { comparison } = session;
     return (

@@ -1,10 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
+import { RotateCcw } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import type { Trace } from "@/api/client";
 import { accessKeysQuery, traceQuery } from "@/api/queries";
 import { ErrorState, Loading } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
+import { CaseDialog } from "../evaluations/CaseDialog";
+import { caseFrom } from "../evaluations/cases";
 import { duration, RunFacts, statusLabel } from "../playground/RunTimeline";
 
 type Span = Trace["spans"][number];
@@ -25,13 +29,16 @@ const KIND: Record<Span["kind"], string> = {
 const ROLE = { system: "System", user: "User", assistant: "Assistant", tool: "Tool" };
 
 export function TraceView({ runId }: { runId: string }) {
-  const { workspace } = useWorkspace();
+  const { workspace, can } = useWorkspace();
   const { harness } = useDraft();
+  const [saving, setSaving] = useState(false);
   const trace = useQuery(traceQuery(workspace.id, harness.id, runId));
   if (trace.isPending) return <Loading />;
   if (!trace.data) return <ErrorState error={trace.error} onRetry={() => void trace.refetch()} />;
   const { run, spans, content } = trace.data;
   const stores = harness.config.observability.capture_content;
+  const request = content?.request;
+  const open = harness.archived_at === null;
 
   return (
     <>
@@ -40,6 +47,12 @@ export function TraceView({ runId }: { runId: string }) {
         <span className="hint">
           <time dateTime={run.started_at}>{new Date(run.started_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "medium" })}</time>
         </span>
+        {request && open && (
+          <div className="case-actions">
+            {can("evaluation:write") && <button type="button" className="button" onClick={() => setSaving(true)}>Save as test case</button>}
+            {can("harness:run") && <Link className="button" to={`/w/${workspace.id}/h/${harness.id}/playground?again=${run.id}`}><RotateCcw size={15} aria-hidden /> Run again</Link>}
+          </div>
+        )}
       </header>
       {run.error_message && <p className="form-error">{run.error_message}</p>}
       {run.steps.map((step, index) => step.type === "warning" && <p key={index} className="warning">Near a limit: {step.detail}</p>)}
@@ -59,14 +72,16 @@ export function TraceView({ runId }: { runId: string }) {
                 <h4>Accepted response</h4>
                 {content.output === null ? <p className="hint">None.</p> : <pre tabIndex={0} aria-label="Accepted response">{content.output}</pre>}
               </div>
+              {!request && <p className="hint">This run is from before the Studio stored the values that were sent, so it cannot be run again.</p>}
+              {request && !open && <p className="hint">This harness is archived. Restore it to run this again.</p>}
             </>
           ) : (
             <p className="hint">
               {run.error_code === "policy_blocked"
-                ? "A guardrail blocked this run, so its text is never stored."
+                ? "A guardrail blocked this run, so its text is never stored and it cannot be run again."
                 : stores
-                  ? "This run’s revision did not store prompts and responses."
-                  : <>This harness does not store prompts and responses. You can turn that on in the Builder, under <Link to={`/w/${workspace.id}/h/${harness.id}/build/observability`}>Observability</Link>.</>}
+                  ? "This run’s revision did not store prompts and responses, so it cannot be run again."
+                  : <>This harness does not store prompts and responses, so this run cannot be run again. You can turn that on for later runs in the Builder, under <Link to={`/w/${workspace.id}/h/${harness.id}/build/observability`}>Observability</Link>.</>}
             </p>
           )}
         </section>
@@ -77,6 +92,7 @@ export function TraceView({ runId }: { runId: string }) {
           <p className="trace-id hint">Run <code>{run.id}</code></p>
         </section>
       </div>
+      {saving && request && <CaseDialog title="New test case" {...caseFrom(request, harness.config.instructions.variables)} onClose={() => setSaving(false)} />}
     </>
   );
 }

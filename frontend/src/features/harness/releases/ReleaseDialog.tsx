@@ -6,6 +6,7 @@ import { Dialog } from "@/components/Dialog";
 import { useToast } from "@/components/Toast";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
+import { changesText } from "../evaluations/bars";
 
 export type ReleaseTask =
   | { kind: "stage" }
@@ -33,6 +34,8 @@ export function ReleaseDialog({ task, now, onClose }: { task: ReleaseTask; now: 
   // Kept from when the dialog opened, so a change by someone else meanwhile is not overwritten.
   const [replaces] = useState(now[stage]);
   const check = useQuery({ ...readinessQuery(workspace.id, harness.id, "staging", chosen ?? 0), enabled: task.kind === "stage" && chosen !== undefined });
+  const evidence = useQuery({ ...readinessQuery(workspace.id, harness.id, "production", revision ?? 0), enabled: task.kind === "promote" }).data?.evidence ?? [];
+  const outdated = evidence.flatMap((e) => (e.set_since && changesText(e.set_since) ? [{ id: e.evaluation_id, name: e.set_name, changes: changesText(e.set_since) }] : []));
 
   const save = useMutation({
     mutationFn: () => {
@@ -65,6 +68,12 @@ export function ReleaseDialog({ task, now, onClose }: { task: ReleaseTask; now: 
     <Dialog title={words.title} onClose={onClose}>
       <form onSubmit={submit}>
         <p className="dialog-text">{words.text}</p>
+        {outdated.length > 0 && (
+          <div className="notice-text release-outdated">
+            <p>Test cases have changed since revision {revision} was evaluated. The evaluation still counts.</p>
+            <ul>{outdated.map((o) => <li key={o.id}>{o.name}: {o.changes}</li>)}</ul>
+          </div>
+        )}
         {options.length > 0 && (
           <div className="field">
             <label htmlFor={`${id}-revision`}>Revision</label>

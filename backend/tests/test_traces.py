@@ -1,11 +1,12 @@
 """Traces, stored content, filters and usage."""
 
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import httpx
 from fastapi import FastAPI
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from tests.conftest import Api, SignUp
 from tests.test_runs import FakeOllama, config, ollama, says
@@ -112,6 +113,100 @@ async def test_content_is_stored_only_when_asked_for(sign_up: SignUp, ollama: Fa
     assert [m["role"] for m in content["messages"]] == ["system", "user"]
     assert content["messages"][-1]["text"] == "Hello"
     assert content["output"] == "Hi\N{REPLACEMENT CHARACTER}"
+
+
+async def ask(ada: Api, harness: dict, **body) -> dict:
+    """Run it and return what its trace keeps of the request."""
+    url = f"{ada.ws}/harnesses/{harness['id']}/runs"
+    response = await ada.http.post(url, json=body)
+    assert response.status_code == 200, response.text
+    assert json.loads(response.text.splitlines()[-1])["recorded"]
+    return (await trace(ada, harness, (await ada.http.get(url)).json()["items"][0]))["content"]
+
+
+async def test_a_stored_run_can_be_asked_again_as_it_was(sign_up: SignUp, ollama: FakeOllama):
+    ada = await sign_up("Ada")
+    variables = [{"name": "tier", "required": False}, {"name": "facts", "type": "object"}]
+    cfg = config(("a", "b"), observability={"capture_content": True})
+    cfg["instructions"] = {"system": "{{facts}}", "variables": variables}
+    cfg["limits"] = {"max_input_tokens": 600}
+    harness = await ada.create_harness(config=cfg)
+    # Longer than what fits, so the model gets less of it. What is kept is the whole.
+    history = [{"role": "user", "text": f"{n} " * 400} for n in (1, 2)]
+    values = {"user_message": "Hello", "tier": "gold", "facts": {"n": [1, True, None, 2.5]}}
+    ollama.script = [says("Hi"), says("Hi")]
+    kept = await ask(ada, harness, values=values, history=history, model="m1")
+    assert kept["request"] == {
+        "model": "m1",
+        "values": values,
+        "withheld": [],
+        "history": [{**turn, "altered": False} for turn in history],
+    }
+    again = {k: kept["request"][k] for k in ("model", "values")}
+    second = await ask(ada, harness, **again, history=history, revision=1)
+    assert second == kept
+    assert ollama.asked[0] == ollama.asked[1]
+    assert history[0]["text"] not in str(ollama.asked[0])
+
+
+async def test_a_value_that_is_not_stored_whole_is_named(
+    app: FastAPI, sign_up: SignUp, ollama: FakeOllama
+):
+    ada = await sign_up("Ada")
+    policy = {"id": "pii", "kind": "personal_information", "stage": "input"}
+    cfg = config(
+        observability={"capture_content": True},
+        guardrails={"policies": [{**policy, "enforcement": "redact"}]},
+    )
+    names = {"token": {"sensitive": True}, "who": {"type": "object"}, "odd": {}, "tier": {}}
+    cfg["instructions"]["variables"] = [{"name": n, **more} for n, more in names.items()]
+    harness = await ada.create_harness(config=cfg)
+    ollama.script = [says("Hi")]
+    kept = await ask(
+        ada,
+        harness,
+        values={
+            "user_message": "I am ada@example.com",
+            "token": "s3cret-token",
+            "who": {"mail": ["ada@example.com"]},
+            "odd": "a\0b",
+            "tier": "gold",
+            "conversation_history": "ignored",
+        },
+        history=[
+            {"role": "user", "text": "Write to ada@example.com"},
+            {"role": "assistant", "text": "I will"},
+        ],
+    )
+    removed = "[email address removed]"
+    assert kept["request"]["values"] == {"tier": "gold"}
+    assert {w["name"]: (w["why"], w["left"]) for w in kept["request"]["withheld"]} == {
+        "user_message": ("altered", f"I am {removed}"),
+        "token": ("sensitive", None),
+        "who": ("altered", {"mail": [removed]}),
+        "odd": ("altered", "a\N{REPLACEMENT CHARACTER}b"),
+    }
+    assert [(t["text"], t["altered"]) for t in kept["request"]["history"]] == [
+        (f"Write to {removed}", True),
+        ("I will", False),
+    ]
+    async with app.state.sessionmaker() as session:
+        stored = str(await session.scalar(select(HarnessRun.content)))
+    assert "s3cret-token" not in stored and "ada@example.com" not in stored
+
+
+async def test_a_run_from_before_requests_were_stored_still_opens(
+    app: FastAPI, sign_up: SignUp, ollama: FakeOllama
+):
+    ada = await sign_up("Ada")
+    harness = await ada.create_harness(config=config(observability={"capture_content": True}))
+    ollama.script = [says("Hi")]
+    run = await go(ada, harness)
+    async with app.state.sessionmaker() as session:
+        await session.execute(update(HarnessRun).values(content={"messages": [], "output": "Hi"}))
+        await session.commit()
+    content = (await trace(ada, harness, run))["content"]
+    assert (content["output"], content["request"]) == ("Hi", None)
 
 
 async def test_text_a_policy_blocked_is_not_stored(sign_up: SignUp, ollama: FakeOllama):

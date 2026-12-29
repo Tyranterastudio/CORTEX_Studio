@@ -20,6 +20,7 @@ from tyrantera.harness.models import Harness
 from tyrantera.harness.releases import ReleaseStage, revision_in
 from tyrantera.harness.runtime.guardrails import screen
 from tyrantera.harness.runtime.prepare import Turn, candidates, prepare, run_blockers
+from tyrantera.harness.runtime.recorded import record_request
 from tyrantera.harness.runtime.runner import Claim, RunEvent, Runner, RunRequest
 
 STREAM_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
@@ -90,6 +91,14 @@ async def launch(
             candidates=bindings,
             reason=reason,
             decisions=screened.decisions,
+            recorded=record_request(
+                config,
+                given.values,
+                given.history,
+                screened.values,
+                screened.history,
+                model=model,
+            ),
         ),
         request.is_disconnected,
     )
