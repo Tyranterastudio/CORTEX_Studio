@@ -350,6 +350,10 @@ cd sdk/typescript && npm run lint && npm test    # uses the tools installed in f
 `scripts/check-image.sh` builds the Docker image, starts it with a database of its own, checks it and
 removes it again. It needs Docker, curl, and ports 8000 and 15432 free. On Windows, run it in WSL.
 
+`scripts/check-restart.py` kills and stops real servers in the middle of an evaluation and of background runs, and
+checks that another one finishes them. It takes about 3 minutes and a throwaway database, named in
+`TYR_CHECK_DATABASE_URL`: `cd backend && uv run python ../scripts/check-restart.py`.
+
 ## Change the API
 
 The frontend's types are generated from the API, and CI fails when they drift. After changing a

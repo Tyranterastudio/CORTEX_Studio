@@ -28,9 +28,10 @@ test("the TypeScript client calls a released harness", async ({ request, baseURL
   const { id } = await post(`${workspace}/harnesses`, { name: "Called by the client", config });
   const harness = `${workspace}/harnesses/${id}`;
   await post(`${harness}/releases`, { stage: "staging", revision: 1, replaces: null });
-  const key = async (runs_per_minute: number) => (await post(`${harness}/access-keys`, { name: "Client", stage: "staging", expires_in_days: null, runs_per_minute })).secret;
+  const key = async (runs_per_minute: number) => (await post(`${harness}/access-keys`, { name: "Client", stage: "staging", expires_in_days: null, runs_per_minute })) as { secret: string; key: { id: string } };
+  const background = await key(60);
 
-  const env = { ...process.env, TYRANTERA_URL: baseURL, HARNESS_ID: id, TYRANTERA_KEY: await key(60), SLOW_KEY: await key(1) };
+  const env = { ...process.env, TYRANTERA_URL: baseURL, HARNESS_ID: id, TYRANTERA_KEY: (await key(60)).secret, SLOW_KEY: (await key(1)).secret, BACKGROUND_KEY: background.secret };
   const ended = run(process.execPath, ["--test", "test/live.mjs"], { cwd, env }).then(
     () => "passed",
     (error: { stdout: string }) => {
@@ -45,5 +46,6 @@ test("the TypeScript client calls a released harness", async ({ request, baseURL
   expect(await ended).toBe("passed");
 
   // The call that took too long closed its connection, and the server stopped the run.
-  await expect.poll(async () => (await json(request.get(`${harness}/runs?outcome=unsuccessful`))).items.map((r: { status: string }) => r.status).sort()).toEqual(["cancelled", "failed"]);
+  const called = (r: { access_key_id: string }) => r.access_key_id !== background.key.id;
+  await expect.poll(async () => (await json(request.get(`${harness}/runs?outcome=unsuccessful`))).items.filter(called).map((r: { status: string }) => r.status).sort()).toEqual(["cancelled", "failed"]);
 });
