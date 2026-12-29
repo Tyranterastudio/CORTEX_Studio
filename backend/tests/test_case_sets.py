@@ -61,6 +61,51 @@ async def test_a_set_is_copied_renamed_and_removed(sign_up: SignUp):
     assert await sets(ada, harness) == {"Main": 2}
 
 
+async def test_a_copy_is_recorded_and_holds_no_sensitive_value(sign_up: SignUp):
+    ada = await sign_up("Ada")
+    cfg = config() | {"instructions": {"variables": [{"name": "tier"}]}}
+    harness = await ada.create_harness(config=cfg)
+    values = {"user_message": "Hi", "tier": "gold"}
+    [added] = await add(ada, harness, {"name": "One", "values": values})
+    await new_set(ada, harness, "Copy", copy_of=added["set_id"])
+    [event, *_] = (await ada.http.get(f"{ada.ws}/audit-events")).json()["items"]
+    assert (event["action"], event["details"]) == ("test_set.added", {"set": "Copy", "cases": 1})
+
+    # Marked as sensitive after the case was written. A copy would store the value once more.
+    cfg["instructions"]["variables"][0]["sensitive"] = True
+    assert (await ada.save(harness, cfg)).status_code == 200
+    url = f"{ada.ws}/harnesses/{harness['id']}/test-sets"
+    refused = await ada.http.post(url, json={"name": "Again", "copy_of": added["set_id"]})
+    assert refused.json()["error"]["code"] == "sensitive_value"
+    assert await sets(ada, harness) == {"Main": 1, "Copy": 1}
+
+
+async def test_an_evaluation_says_how_its_set_changed_since(sign_up: SignUp, ollama: FakeOllama):
+    ada = await sign_up("Ada")
+    harness = await ada.create_harness(config=config())
+    [one, two, three] = await add(ada, harness, case("One"), case("Two"), case("Three"))
+    ollama.script = [says("Hi")] * 3
+    ran = await evaluate(ada, harness)
+    same = {"added": 0, "changed": 0, "removed": 0}
+    assert ran["set_since"] == same
+
+    url = f"{ada.ws}/harnesses/{harness['id']}"
+    # Another name or tag asks the same thing.
+    await ada.http.put(f"{url}/cases/{one['id']}", json=case("Uno", tags=["smoke"]))
+    assert (await finished(ada, harness, ran["id"]))["set_since"] == same
+    await ada.http.put(f"{url}/cases/{two['id']}", json=case("Two", "Bye"))
+    await ada.http.delete(f"{url}/cases/{three['id']}")
+    await add(ada, harness, case("Four"), case("Five"))
+    await new_set(ada, harness, "Copy", copy_of=one["set_id"])
+    since = (await finished(ada, harness, ran["id"]))["set_since"]
+    assert since == {"added": 2, "changed": 1, "removed": 1}
+    # A case that was changed back asks the same thing again.
+    await ada.http.put(f"{url}/cases/{two['id']}", json=case("Two"))
+    assert (await finished(ada, harness, ran["id"]))["set_since"]["changed"] == 0
+    await ada.http.delete(f"{url}/test-sets/{one['set_id']}")
+    assert (await finished(ada, harness, ran["id"]))["set_since"] is None
+
+
 async def test_an_evaluation_runs_one_set_and_outlives_it(sign_up: SignUp, ollama: FakeOllama):
     ada = await sign_up("Ada")
     harness = await ada.create_harness(config=config())

@@ -2097,6 +2097,8 @@ export interface components {
              * @description As it was called when the evaluation started.
              */
             set_name: string;
+            /** @description How the test set differs now from what ran here. Null when the set is gone. */
+            set_since: components["schemas"]["SetChanges"] | null;
             /**
              * Started At
              * Format: date-time
@@ -2165,6 +2167,8 @@ export interface components {
             passed: number;
             /** Set Name */
             set_name: string;
+            /** @description How the test set differed from what the evaluation ran. It holds nothing back. Null in releases from before this was kept. */
+            set_since?: components["schemas"]["SetChanges"] | null;
             /** Total */
             total: number;
         };
@@ -3500,6 +3504,43 @@ export interface components {
             revision: number;
             stage: components["schemas"]["ReleaseStage"];
         };
+        /** RecordedRequest */
+        RecordedRequest: {
+            /** History */
+            history: components["schemas"]["RecordedTurn"][];
+            /**
+             * Model
+             * @description The id of the one model a person picked. Null when the revision chose.
+             */
+            model: string | null;
+            /**
+             * Values
+             * @description Only those stored exactly as they were given.
+             */
+            values: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Withheld
+             * @description Given too, but not stored as they were.
+             */
+            withheld: components["schemas"]["Withheld"][];
+        };
+        /** RecordedTurn */
+        RecordedTurn: {
+            /**
+             * Altered
+             * @description It lost some of its text before it was stored.
+             */
+            altered: boolean;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
+        };
         /** RegisterIn */
         RegisterIn: {
             /**
@@ -3936,6 +3977,8 @@ export interface components {
             messages: components["schemas"]["RunMessage"][];
             /** Output */
             output: string | null;
+            /** @description What the run was asked, to ask it again. Null for runs from before this was stored. */
+            request?: components["schemas"]["RecordedRequest"] | null;
         };
         /**
          * RunEventLine
@@ -4089,6 +4132,24 @@ export interface components {
             text: string;
             /** Variable */
             variable?: string | null;
+        };
+        /**
+         * SetChanges
+         * @description How a test set differs from what an evaluation ran. Renaming or tagging is no change.
+         */
+        SetChanges: {
+            /**
+             * Added
+             * @description Cases that were not in the evaluation.
+             */
+            added: number;
+            /**
+             * Changed
+             * @description Cases that ask or expect something else now.
+             */
+            changed: number;
+            /** Removed */
+            removed: number;
         };
         /**
          * Severity
@@ -4716,6 +4777,19 @@ export interface components {
              */
             replaces: number | null;
             stage: components["schemas"]["ReleaseStage"];
+        };
+        /** Withheld */
+        Withheld: {
+            /** @description What is left of an altered value. Never the value. */
+            left: components["schemas"]["JsonValue"];
+            /** Name */
+            name: string;
+            /**
+             * Why
+             * @description `sensitive` is never stored. `altered` lost some of its text before it was stored, mostly to a policy that redacts.
+             * @enum {string}
+             */
+            why: "sensitive" | "altered";
         };
         /** WorkspaceIn */
         WorkspaceIn: {

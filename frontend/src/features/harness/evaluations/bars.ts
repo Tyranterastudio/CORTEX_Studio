@@ -15,3 +15,9 @@ export function barText(bar: Evaluation["bars"][number]): string {
       return `95% within ${duration(bar.limit)}${bar.actual === null ? "" : `: ${duration(bar.actual)}`}`;
   }
 }
+
+/** How a test set differs from what an evaluation of it ran. Null when it does not. */
+export function changesText({ added, changed, removed }: NonNullable<Evaluation["set_since"]>): string | null {
+  const parts = [added && `${plural(added, "case")} added`, changed && `${plural(changed, "case")} changed`, removed && `${plural(removed, "case")} removed`].filter(Boolean);
+  return parts.join(", ") || null;
+}

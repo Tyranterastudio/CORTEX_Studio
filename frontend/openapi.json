@@ -2121,6 +2121,17 @@
             "title": "Set Name",
             "type": "string"
           },
+          "set_since": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetChanges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the test set differs now from what ran here. Null when the set is gone."
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -2145,6 +2156,7 @@
           "bars",
           "recommendation",
           "comparison",
+          "set_since",
           "results"
         ],
         "title": "EvaluationOut",
@@ -2264,6 +2276,17 @@
           "set_name": {
             "title": "Set Name",
             "type": "string"
+          },
+          "set_since": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetChanges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the test set differed from what the evaluation ran. It holds nothing back. Null in releases from before this was kept."
           },
           "total": {
             "title": "Total",
@@ -5275,6 +5298,81 @@
         "title": "Readiness",
         "type": "object"
       },
+      "RecordedRequest": {
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RecordedTurn"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of the one model a person picked. Null when the revision chose.",
+            "title": "Model"
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Only those stored exactly as they were given.",
+            "title": "Values",
+            "type": "object"
+          },
+          "withheld": {
+            "description": "Given too, but not stored as they were.",
+            "items": {
+              "$ref": "#/components/schemas/Withheld"
+            },
+            "title": "Withheld",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "values",
+          "withheld",
+          "history"
+        ],
+        "title": "RecordedRequest",
+        "type": "object"
+      },
+      "RecordedTurn": {
+        "properties": {
+          "altered": {
+            "description": "It lost some of its text before it was stored.",
+            "title": "Altered",
+            "type": "boolean"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text",
+          "altered"
+        ],
+        "title": "RecordedTurn",
+        "type": "object"
+      },
       "RegisterIn": {
         "properties": {
           "email": {
@@ -6261,6 +6359,17 @@
               }
             ],
             "title": "Output"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordedRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the run was asked, to ask it again. Null for runs from before this was stored."
           }
         },
         "required": [
@@ -6750,6 +6859,32 @@
           "text"
         ],
         "title": "Segment",
+        "type": "object"
+      },
+      "SetChanges": {
+        "description": "How a test set differs from what an evaluation ran. Renaming or tagging is no change.",
+        "properties": {
+          "added": {
+            "description": "Cases that were not in the evaluation.",
+            "title": "Added",
+            "type": "integer"
+          },
+          "changed": {
+            "description": "Cases that ask or expect something else now.",
+            "title": "Changed",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "changed",
+          "removed"
+        ],
+        "title": "SetChanges",
         "type": "object"
       },
       "Severity": {
@@ -8005,6 +8140,34 @@
           "stage"
         ],
         "title": "WithdrawIn",
+        "type": "object"
+      },
+      "Withheld": {
+        "properties": {
+          "left": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "What is left of an altered value. Never the value."
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "why": {
+            "description": "`sensitive` is never stored. `altered` lost some of its text before it was stored, mostly to a policy that redacts.",
+            "enum": [
+              "sensitive",
+              "altered"
+            ],
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "why",
+          "left"
+        ],
+        "title": "Withheld",
         "type": "object"
       },
       "WorkspaceIn": {

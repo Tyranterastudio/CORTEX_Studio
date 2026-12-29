@@ -314,9 +314,30 @@ A run stores its steps, not its spans. `runtime/trace.py` derives nested spans f
 trace is read, so older runs gain any improvement. The time between a failed attempt and the next one
 belongs to no span, which shows retry waits as gaps.
 
-With `capture_content` on, the first request and the accepted response are stored too. Nothing is
+With `capture_content` on, the first request, the accepted response and what the run was given are stored too. Nothing is
 stored for a run that a policy blocked, and tool inputs and answers never are. Usage is counted by the
 database from the runs still kept, by UTC day. Evaluations are not part of it.
+
+## How a run is run again
+
+`runtime/recorded.py` keeps what a run was given next to its messages, since the messages alone do not say which
+values made them. The Playground reads it from the trace, so its address holds only the id of the run and a
+reload loses only what was typed.
+
+- **It is a fresh run, not a playback.** It is an ordinary run of the revision the first one had, whatever a
+  stage runs now, with the one model a person had picked if there was one. It has its own checks, limits and
+  trace. Prices and what a model's name stands for may have changed since. A revision that cannot run any more,
+  for example because its key was removed, says so before it starts.
+- **Values are kept whole or named.** They are stored before the context is cut to size, also those that only
+  choose a model or a condition. A sensitive value is stored by name alone. One that lost text to a policy
+  is listed apart with what is left of it, and so is one with a NUL character. The Playground asks for those
+  again, and refuses what was left of them as the answer.
+- **Not everything can be run again.** Nothing is stored of a run that a policy blocked, or when the harness
+  stores no content. Runs from before this was kept have no values to send.
+- **A person can run again what an application asked**, with `harness:run`. Whoever may read the harness can
+  already read the stored content, and the new run is that person's: it does not use the access key, and
+  calls that need approval ask instead of being declined.
+- **Both runs are shown as a comparison**, with no fastest or cheapest, since one revision has no winner.
 
 ## How an evaluation works
 
@@ -329,6 +350,9 @@ process that was asked, through the same engine as the Playground.
 - **Every case belongs to one test set** (`case_api.py`), and an evaluation runs one set. It keeps the
   set's name, so it outlives the set. Requests that name no set mean the oldest one. A copy gets new
   cases, so its results are not compared with those of the original.
+- **Changes since are counted, not logged.** The copies in an evaluation are compared with the set as it is
+  now, by content. So a case that was changed and changed back is no change, and neither is another name or tag.
+  A release keeps the counts from when it was made.
 - **Tags are not part of what a case asks**, so tagging one leaves its results comparable.
 - **One evaluation per workspace runs at a time**, enforced by a partial unique index.
 - **A heartbeat every 5 seconds** shows that the process is alive, and is how it learns that another
@@ -414,7 +438,7 @@ gone, and each server deletes them every 5 minutes.
 | `access_keys` | Keys of applications, as hashes | Kept once revoked, so runs still name them |
 | `idempotent_calls` | Calls that may be repeated, with their encrypted answers | Deleted after 24 hours |
 | `review_webhooks` | Where reviewers are told, encrypted, and what came of the last message | One per workspace |
-| `harness_runs` | Steps and measurements of each run | No prompt or response text |
+| `harness_runs` | Steps and measurements of each run | Prompt, values and response only if the harness stores content |
 | `audit_events` | Who did what | Append-only by database trigger; never holds configuration content |
 
 A composite foreign key ties each revision to its harness's workspace, so a revision cannot belong
@@ -476,7 +500,10 @@ security policy allows nothing else (`core/docs.py`). Its files are 2 MB, so the
   another answer, and nothing measures how often yet.
 - **Release bars belong to the revision**, so a revision that sets none is not held back. The Releases
   page says when that is so.
-- **The latest finished evaluation of a test set counts**, even if cases were added or changed since.
+- **The latest finished evaluation of a test set counts**, even if cases were added, changed or removed since.
+  The evaluation, the Releases page and the dialog that promotes say how many, but nothing is held back.
+- **A run that lost text to a policy can only be run again by someone who knows the text.** Nobody can check that
+  what they enter is what was sent.
 - **An access key outlives the person who made it.** Revoke the keys someone may have copied when they
   leave. The Releases page shows who made each one.
 - **A key's pace is counted per server process**, like the limit on concurrent runs, which keys share

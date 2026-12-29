@@ -209,10 +209,12 @@ user_message,name,tags,contains
 ```
 
 Cases live in **test sets**. A harness can have several, such as a quick one for every change and a
-thorough one for a release. Tags narrow a list or a report down to some of its cases.
+thorough one for a release. You can copy a set with its cases and tags. Tags
+narrow a list or a report down to some of its cases.
 
 **Evaluate** runs every case of the chosen set against the saved revision, on the server, one at a time. The report
-compares it with an earlier evaluation and with the release bars set in the Builder. Tools that need
+compares it with an earlier evaluation and with the release bars set in the Builder. When cases were added,
+changed or removed since, the report and the Releases page say how many. Tools that need
 no approval are really called; calls that need one are declined.
 
 For what no text match can catch, such as tone or whether an answer is complete, use a check of the
@@ -289,6 +291,12 @@ Keep keys on a server. To replace one, make a second, switch your application ov
 **Traces** shows where the time of each run went, and what all runs add up to. Prompts and responses
 are stored only if you turn that on under **Observability** in the Builder. Runs are kept for the
 number of days set there.
+
+**Run again**, on the trace of a run whose content was stored, sends the same values and earlier messages to
+the same revision and shows the new answer beside the recorded one. It is not a playback: the model is asked
+anew, so the answer can differ, and tools run again. A value that is sensitive, or that a policy took text out
+of, was not stored whole, so you enter it again. **Save as test case** is there too. A run whose content was not
+stored cannot be run again.
 
 ## Check it
 

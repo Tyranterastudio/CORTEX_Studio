@@ -1,12 +1,12 @@
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { errorMessage, type HarnessConfig } from "@/api/client";
+import { errorMessage } from "@/api/client";
 import { revisionQuery, revisionsQuery } from "@/api/queries";
 import { Dialog } from "@/components/Dialog";
 import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
-import { changingTools, MOST, type Comparison, type Subject } from "./compare";
+import { changingTools, isJson, MOST, type Comparison, type Subject } from "./compare";
 
 interface Choice {
   id: string;
@@ -115,5 +115,3 @@ export function CompareDialog({ earlier, onStart, onClose }: { earlier: number; 
     </Dialog>
   );
 }
-
-const isJson = (config: HarnessConfig) => config.output.format === "json";

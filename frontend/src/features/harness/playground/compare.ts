@@ -22,20 +22,26 @@ export interface Variant extends Subject {
 /** One message sent to several variants. What it holds is the same for all of them. */
 export interface Comparison {
   id: string;
-  kind: "models" | "revisions";
+  /** `again` holds a stored run next to one that was sent the same. */
+  kind: "models" | "revisions" | "again";
   message: string;
   values: RunInput["values"];
   history: RunInput["history"];
+  /** Values that are sent and not shown. */
+  hidden?: readonly string[];
+  /** Something was not stored whole and typed in again, so nobody can say that it is the same. */
+  entered?: boolean;
   variants: Variant[];
 }
 
-export type Conditions = Pick<Comparison, "kind" | "message" | "values" | "history">;
+export type Conditions = Pick<Comparison, "kind" | "message" | "values" | "history" | "hidden" | "entered">;
 
-export function newComparison(conditions: Conditions, subjects: readonly Subject[]): Comparison {
+/** `recorded` runs have ended before, so only the subjects are run. */
+export function newComparison(conditions: Conditions, subjects: readonly Subject[], recorded: readonly Variant[] = []): Comparison {
   return {
     ...conditions,
     id: crypto.randomUUID(),
-    variants: subjects.map((s) => ({ ...s, exchange: newExchange(conditions.message, s.revision) })),
+    variants: [...recorded, ...subjects.map((s) => ({ ...s, exchange: newExchange(conditions.message, s.revision) }))],
   };
 }
 
@@ -89,6 +95,8 @@ export function lowest(variants: readonly Variant[]): Lowest {
     cheapest: least((run) => run.cost_usd),
   };
 }
+
+export const isJson = (config: HarnessConfig) => config.output.format === "json";
 
 /** Whether the answer matched its schema. */
 export function schemaVerdict({ json, exchange: { result } }: Variant): { text: string; ok: boolean | null } {

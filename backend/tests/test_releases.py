@@ -95,11 +95,19 @@ async def test_release_bars_stand_before_production(sign_up: SignUp, ollama: Fak
     assert "misses a release bar on “Main”" in refused.json()["error"]["message"]
     # Only the latest evaluation counts. The first in production has nothing to regress from.
     passed = await evaluated(ada, harness, ollama, 1, "yes")
-    assert (await ready(ada, harness, 1))["problems"] == []
+    now = await ready(ada, harness, 1)
+    assert now["problems"] == []
+    assert now["evidence"][0]["set_since"] == {"added": 0, "changed": 0, "removed": 0}
+    # A case added since is shown and written down, and holds nothing back.
+    [later] = await add(ada, harness, case("Later"))
     moved = await to(ada, harness, "production", 1)
     assert moved.status_code == 201, moved.text
     [evidence] = moved.json()["evidence"]
     assert (evidence["evaluation_id"], evidence["passed"]) == (passed["id"], 1)
+    assert evidence["set_since"] == {"added": 1, "changed": 0, "removed": 0}
+    await ada.http.delete(f"{ada.ws}/harnesses/{harness['id']}/cases/{later['id']}")
+    [kept] = (await state(ada, harness))["history"][0]["evidence"]
+    assert kept["set_since"]["added"] == 1
 
     await to(ada, harness, "staging", 2)
     before = await evaluated(ada, harness, ollama, 2, "yes")

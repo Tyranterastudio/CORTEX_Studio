@@ -12,8 +12,8 @@ import { plural } from "../lib/modules";
 import { parseTestValues } from "../lib/testValues";
 import { CHECKS, checkOf, draftOf, tagsOf, type Check, type CheckDraft, type CheckKind } from "./cases";
 
-/** Adds a test case to `setId`, or changes the one with `caseId`. Without either, it asks for the set. */
-export function CaseDialog({ title, start, setId, caseId, onClose }: { title: string; start: CaseContent; setId?: string | null; caseId?: string; onClose: () => void }) {
+/** Adds a test case to `setId`, or changes the one with `caseId`. Without either, it asks for the set. `notes` say what `start` leaves out. */
+export function CaseDialog({ title, start, notes = [], setId, caseId, onClose }: { title: string; start: CaseContent; notes?: string[]; setId?: string | null; caseId?: string; onClose: () => void }) {
   const id = useId();
   const { workspace } = useWorkspace();
   const { harness } = useDraft();
@@ -67,6 +67,7 @@ export function CaseDialog({ title, start, setId, caseId, onClose }: { title: st
   return (
     <Dialog wide title={title} onClose={onClose}>
       <form onSubmit={submit} noValidate>
+        {notes.length > 0 && <div className="notice-text case-notes">{notes.map((note) => <p key={note}>{note}</p>)}</div>}
         <div className="case-form">
           <section aria-label="What is sent">
             <div className="field">
