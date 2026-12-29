@@ -9,6 +9,7 @@ import { useDraft } from "../draft";
 import { ConditionFields } from "../ConditionFields";
 import { KeyField } from "../KeyField";
 import { CheckField, LinesField, NumberField, PathIssues, SelectField, TextField } from "../fields";
+import { Categories } from "./Categories";
 import { AddButton, freshName, ListItem, moveItem, replaceAt, useModule } from "./list";
 
 type Models = HarnessConfig["models"];
@@ -36,7 +37,7 @@ export function ModelsEditor() {
         path="models.strategy"
         label="How a model is chosen"
         value={value.strategy}
-        options={[["fixed", "Always the first model"], ["ordered_fallback", "The first model, then the next if it fails"], ["rules", "By rules on variables"], ["cheapest", "The cheapest that fits, then the next cheapest if it fails"]]}
+        options={[["fixed", "Always the first model"], ["ordered_fallback", "The first model, then the next if it fails"], ["rules", "By rules on variables"], ["cheapest", "The cheapest that fits, then the next cheapest if it fails"], ["fastest", "The fastest so far that fits, then the next fastest if it fails"], ["classified", "By category, which a model picks"]]}
         onChange={(strategy) => patch({ strategy })}
       />
       {value.strategy === "cheapest" && (
@@ -48,6 +49,25 @@ export function ModelsEditor() {
             <li>A model that you add only to judge can also answer.</li>
           </ul>
           <p>The trace shows the order, the estimates and what was left out.</p>
+        </div>
+      )}
+      {value.strategy === "fastest" && (
+        <div className="hint strategy-notes">
+          <p>The server measures how long each model below takes until its answer is accepted, and picks the one with the lowest median for this configuration. A model that the request is too long for is left out.</p>
+          <ul>
+            <li>A model with fewer than 3 measurements goes first, in the order listed, until it has them. So at first, a slow model answers too.</li>
+            <li>The last 20 measurements of the past 24 hours count. After that a slower model is measured again.</li>
+            <li>A model that failed in the last 10 minutes comes last.</li>
+            <li>A model that you add only to judge can also answer.</li>
+            <li>Saving a change here or in any other module, or restarting the server, starts from nothing. Each server process measures for itself.</li>
+          </ul>
+          <p>Longer answers take longer, so this favours models that write less. The trace shows each time, how many measurements it rests on and what was left out.</p>
+        </div>
+      )}
+      {value.strategy === "classified" && (
+        <div className="hint strategy-notes">
+          <p>Before each answer, one model reads the request and picks a category, whose model then answers. That is one more call, which takes time and counts towards the run’s cost and limits. It comes after the policies on the request, so it never sees one that they block.</p>
+          <p>The request can be worded to get another category. Use this to spend well, not to decide what someone may do.</p>
         </div>
       )}
       <section className="block">
@@ -79,6 +99,7 @@ export function ModelsEditor() {
           Add model
         </AddButton>
       </section>
+      {(value.strategy === "classified" || value.categories.length > 0) && <Categories />}
       {(value.strategy === "rules" || rules.length > 0) && (
         <section className="block">
           <h3>Rules</h3>
@@ -160,7 +181,7 @@ function BindingItem({ binding, onChange, ...row }: RowProps & { binding: Bindin
           onChange={(provider) => onChange({ provider, credential: null, base_url: null, prompt_cache: false })}
         />
         <TextField path={`${path}.model`} label="Model ID" hint={MODEL_HINTS[binding.provider] ?? "Exactly as the provider writes it."} code suggestions={suggestions} value={binding.model} onChange={(model) => onChange({ model })} />
-        <TextField path={`${path}.id`} label="Name in this harness" hint="Rules refer to this name." code value={binding.id} onChange={(id) => onChange({ id })} />
+        <TextField path={`${path}.id`} label="Name in this harness" hint="Rules and categories refer to this name." code value={binding.id} onChange={(id) => onChange({ id })} />
       </div>
       {address && (
         <TextField path={`${path}.base_url`} label="Address" hint={address.hint} placeholder={address.example} code value={binding.base_url ?? ""} onChange={(base_url) => onChange({ base_url: base_url || null })} />

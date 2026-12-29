@@ -630,7 +630,7 @@
         "type": "object"
       },
       "Budget": {
-        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.\n\nWhen the cheapest model is chosen, the request is sized for the one that has the most room.",
+        "description": "For the first model, which is the one that answers unless a rule or a failure moves on.\n\nWhen the cheapest or fastest model is chosen, the request is sized for the one that has the most\nroom. When a classifier chooses, it is sized for the one with the least, so that it fits any.",
         "properties": {
           "context_window": {
             "anyOf": [
@@ -662,7 +662,7 @@
                 "type": "null"
               }
             ],
-            "description": "List price of one call that uses both limits in full, with none of it cached. When the cheapest model is chosen, that of the dearest one.",
+            "description": "List price of one call that uses both limits in full, with none of it cached. When each request can go to another model, that of the dearest one.",
             "title": "Max Call Cost Usd"
           },
           "output_reserved": {
@@ -1209,6 +1209,104 @@
           "cases"
         ],
         "title": "CasesIn",
+        "type": "object"
+      },
+      "Category-Input": {
+        "additionalProperties": false,
+        "description": "A kind of request that the classifier can choose, and the model that answers it.",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "use": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Use",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "use"
+        ],
+        "title": "Category",
+        "type": "object"
+      },
+      "Category-Output": {
+        "additionalProperties": false,
+        "description": "A kind of request that the classifier can choose, and the model that answers it.",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "use": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Use",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "use"
+        ],
+        "title": "Category",
+        "type": "object"
+      },
+      "CategoryEvent": {
+        "description": "What the request counts as, when a classifier chooses the model.",
+        "properties": {
+          "at_ms": {
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "by_default": {
+            "description": "The default counts, as the classifier chose none.",
+            "title": "By Default",
+            "type": "boolean"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "classifier": {
+            "title": "Classifier",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "type": {
+            "const": "category",
+            "default": "category",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "category",
+          "by_default",
+          "classifier",
+          "detail"
+        ],
+        "title": "CategoryEvent",
         "type": "object"
       },
       "Change": {
@@ -2207,6 +2305,7 @@
               "retry",
               "repair",
               "fallback",
+              "default",
               "stop"
             ],
             "title": "Then",
@@ -4491,6 +4590,39 @@
             "title": "Bindings",
             "type": "array"
           },
+          "categories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Category-Input"
+            },
+            "maxItems": 8,
+            "title": "Categories",
+            "type": "array"
+          },
+          "classifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model that picks a category, by its id under `bindings`.",
+            "title": "Classifier"
+          },
+          "default_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The category that counts when the classifier fails, answers something else or is not sure.",
+            "title": "Default Category"
+          },
           "rules": {
             "default": [],
             "items": {
@@ -4502,12 +4634,14 @@
           },
           "strategy": {
             "default": "fixed",
-            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order. fastest: the binding with the lowest measured time that the request fits, and on failure the next fastest. One without enough measurements goes first until it has them. classified: the classifier reads the request and picks a category, whose binding answers. On failure, the binding of the default category.",
             "enum": [
               "fixed",
               "ordered_fallback",
               "rules",
-              "cheapest"
+              "cheapest",
+              "fastest",
+              "classified"
             ],
             "title": "Strategy",
             "type": "string"
@@ -4528,6 +4662,39 @@
             "title": "Bindings",
             "type": "array"
           },
+          "categories": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Category-Output"
+            },
+            "maxItems": 8,
+            "title": "Categories",
+            "type": "array"
+          },
+          "classifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model that picks a category, by its id under `bindings`.",
+            "title": "Classifier"
+          },
+          "default_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The category that counts when the classifier fails, answers something else or is not sure.",
+            "title": "Default Category"
+          },
           "rules": {
             "default": [],
             "items": {
@@ -4539,12 +4706,14 @@
           },
           "strategy": {
             "default": "fixed",
-            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.",
+            "description": "fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order. fastest: the binding with the lowest measured time that the request fits, and on failure the next fastest. One without enough measurements goes first until it has them. classified: the classifier reads the request and picks a category, whose binding answers. On failure, the binding of the default category.",
             "enum": [
               "fixed",
               "ordered_fallback",
               "rules",
-              "cheapest"
+              "cheapest",
+              "fastest",
+              "classified"
             ],
             "title": "Strategy",
             "type": "string"
@@ -4553,7 +4722,10 @@
         "required": [
           "strategy",
           "bindings",
-          "rules"
+          "rules",
+          "classifier",
+          "categories",
+          "default_category"
         ],
         "title": "Models",
         "type": "object"
@@ -5571,6 +5743,9 @@
                   "$ref": "#/components/schemas/WarningEvent"
                 },
                 {
+                  "$ref": "#/components/schemas/CategoryEvent"
+                },
+                {
                   "$ref": "#/components/schemas/PolicyEvent"
                 },
                 {
@@ -5991,6 +6166,9 @@
             "$ref": "#/components/schemas/WarningEvent"
           },
           {
+            "$ref": "#/components/schemas/CategoryEvent"
+          },
+          {
             "$ref": "#/components/schemas/PolicyEvent"
           },
           {
@@ -6278,6 +6456,9 @@
                   "$ref": "#/components/schemas/WarningEvent"
                 },
                 {
+                  "$ref": "#/components/schemas/CategoryEvent"
+                },
+                {
                   "$ref": "#/components/schemas/PolicyEvent"
                 },
                 {
@@ -6345,6 +6526,7 @@
         "enum": [
           "judging",
           "assembling_context",
+          "classifying",
           "routing",
           "running",
           "tool_pending",
@@ -6513,6 +6695,7 @@
             "enum": [
               "run",
               "context",
+              "classify",
               "routing",
               "model",
               "tool",
@@ -6534,7 +6717,7 @@
                 "type": "null"
               }
             ],
-            "description": "The tool or policy it is about.",
+            "description": "The tool, policy or category it is about.",
             "title": "Name"
           },
           "parent": {

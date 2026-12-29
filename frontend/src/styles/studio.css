@@ -83,6 +83,7 @@
 .block > .hint { margin-bottom: 12px; }
 .strategy-notes ul { margin: 6px 0; padding-inline-start: 18px; list-style: disc; }
 .strategy-notes li + li { margin-top: 4px; }
+.strategy-notes p + p { margin-top: 6px; }
 .items { display: grid; gap: 12px; margin: 12px 0; }
 .item { padding: 12px 16px 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .item-head { display: flex; align-items: center; gap: 2px; margin-bottom: 10px; }
@@ -557,7 +558,7 @@ select.tag-filter { width: auto; max-width: 180px; }
 .waterfall .span-model { --bar: #3f93bd; }
 .waterfall .span-tool, .waterfall .span-call { --bar: #c95f41; }
 .waterfall .span-approval { --bar: #9a7410; }
-.waterfall .span-judge { --bar: #7d6bb3; }
+.waterfall .span-judge, .waterfall .span-classify { --bar: #7d6bb3; }
 .waterfall .failed { --bar: var(--error); }
 .span-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .span-name > span:not(.visually-hidden) { color: var(--ink-2); font-size: 13.5px; }

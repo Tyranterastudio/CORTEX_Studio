@@ -26,6 +26,7 @@ from tyrantera.harness.reviews import Review, Reviews
 from tyrantera.harness.runtime.circuit import Circuits
 from tyrantera.harness.runtime.engine import (
     ApprovalEvent,
+    CategoryEvent,
     DeltaEvent,
     Engine,
     FailureEvent,
@@ -41,6 +42,7 @@ from tyrantera.harness.runtime.guardrails import PolicyEvent
 from tyrantera.harness.runtime.http_tool import HttpTools
 from tyrantera.harness.runtime.prepare import Prepared
 from tyrantera.harness.runtime.provider import Provider
+from tyrantera.harness.runtime.speed import Speeds
 from tyrantera.harness.runtime.toolbox import (
     Keys,
     Toolbox,
@@ -109,6 +111,7 @@ RunEvent = (
     | StageEvent
     | FailureEvent
     | WarningEvent
+    | CategoryEvent
     | PolicyEvent
     | ToolEvent
     | ToolCallEvent
@@ -167,7 +170,7 @@ class RunRequest(BaseModel):
     stage: str | None = None
     config: HarnessConfig
     prepared: Prepared
-    candidates: Sequence[ModelBinding]
+    candidates: Sequence[ModelBinding] = Field(description="Empty when a classifier chooses.")
     reason: str
     decisions: Sequence[PolicyEvent] = ()
 
@@ -203,6 +206,7 @@ class Runner:
         self.reviews = Reviews(sessionmaker)
         self._max_concurrent = max_concurrent
         self._circuits = circuits
+        self.speeds = Speeds()
         self._active: Counter[uuid.UUID] = Counter()
         self._tasks: set[asyncio.Task[None]] = set()
         self._records: set[asyncio.Task[bool]] = set()
@@ -345,6 +349,7 @@ class Runner:
             approve=approve,
             escalate=escalate,
             guard=partial(self._circuits.call, request.workspace_id),
+            timed=self.speeds.timer(request.workspace_id, request.config),
         )
         try:
             out = await engine.run(

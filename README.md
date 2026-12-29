@@ -108,6 +108,23 @@ each request the server estimates what every model in the list would cost at lis
 those the request is too long for. Ollama counts as $0. A model whose price is not known is only tried
 after the others. The trace shows the order, the estimates and what was left out.
 
+## Let the fastest model answer
+
+Choose **The fastest so far that fits, then the next fastest if it fails**. The server measures how long
+each model takes until its answer is accepted, and picks the lowest median. A model with fewer than three
+measurements goes first until it has them, so slow models answer too at the start, and again a day later.
+The trace shows each time, how many measurements it rests on and what was left out.
+
+## Let a small model sort the requests
+
+Choose **By category, which a model picks**, then **Start with simple and complex**, or describe two to
+eight categories of your own. For each request, the model that sorts picks one, and the model of that
+category answers. If sorting fails or the model is not sure, the default category counts. Its model also
+answers when the chosen one fails.
+
+Sorting is one more model call, which counts towards the run's limits. A request can be worded to get
+another category, so use this to spend well and not to decide what someone may do.
+
 ## Share prompt text between harnesses
 
 Under **Fragments**, write text that several harnesses need, such as a refund policy. In a harness, add

@@ -293,6 +293,15 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
             m, "models.bindings", "no_fallback", "Fallback is on, but there is no second model."
         )
     judges = {config.guardrails.judge, config.evaluation.judge}
+    if models.strategy == "classified":
+        yield from _classified(config, judges)
+    elif models.categories or models.classifier is not None:
+        yield _warning(
+            m,
+            "models.categories",
+            "categories_unused",
+            "Categories only count when a model sorts the requests.",
+        )
     if models.strategy == "fixed" and any(b.id not in judges for b in models.bindings[1:]):
         yield _warning(
             m,
@@ -301,8 +310,8 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
             "Only the first model answers with a fixed strategy.",
         )
 
-    if models.strategy == "cheapest":
-        yield from _cheapest(config)
+    if models.by_fit:
+        yield from _by_fit(config)
 
     if models.strategy != "rules":
         if models.rules:
@@ -321,13 +330,77 @@ def _models(config: HarnessConfig) -> Iterator[Issue]:
         yield from _condition(m, path, rule, declared)
 
 
-def _cheapest(config: HarnessConfig) -> Iterator[Issue]:
+def _classified(config: HarnessConfig, judges: set[str | None]) -> Iterator[Issue]:
+    m = Module.models
+    models = config.models
+    ids = {b.id for b in models.bindings}
+    if models.classifier is None:
+        yield _error(m, "models.classifier", "missing", "Choose the model that sorts requests.")
+    elif models.classifier not in ids:
+        message = f"There is no model “{models.classifier}”."
+        yield _error(m, "models.classifier", "unknown_model", message)
+    if len(models.categories) < 2:
+        yield _error(m, "models.categories", "too_few", "Add at least two categories.")
+    yield from _duplicates(m, "models.categories", "name", (c.name for c in models.categories))
+    for index, category in enumerate(models.categories):
+        path = f"models.categories[{index}]"
+        if not category.description.strip():
+            yield _error(
+                m,
+                f"{path}.description",
+                "missing",
+                f"Describe “{category.name}”. This is all the model that sorts has to go by.",
+            )
+        if category.use not in ids:
+            message = f"There is no model “{category.use}”."
+            yield _error(m, f"{path}.use", "unknown_model", message)
+    if models.default_category is None:
+        yield _error(
+            m,
+            "models.default_category",
+            "missing",
+            "Choose the category that counts when no other can be chosen.",
+        )
+    elif models.category(models.default_category) is None:
+        yield _error(
+            m,
+            "models.default_category",
+            "unknown_category",
+            f"There is no category “{models.default_category}”.",
+        )
+    used = {c.use for c in models.categories}
+    if len(models.categories) > 1 and len(used) == 1:
+        yield _warning(
+            m,
+            "models.categories",
+            "no_choice",
+            "All categories use the same model, so sorting only costs time.",
+        )
+    for index, binding in enumerate(models.bindings):
+        if models.categories and binding.id not in used | judges | {models.classifier}:
+            yield _warning(
+                m,
+                f"models.bindings[{index}]",
+                "binding_unused",
+                f"No category uses “{binding.id}”.",
+            )
+    if config.limits.max_steps < 2:
+        yield _error(
+            Module.limits,
+            "limits.max_steps",
+            "no_step_left",
+            "Sorting a request takes one model call, so allow at least two.",
+        )
+
+
+def _by_fit(config: HarnessConfig) -> Iterator[Issue]:
     m = Module.models
     bindings = config.models.bindings
     if len(bindings) == 1:
         yield _warning(m, "models.bindings", "no_choice", "There is only one model to choose from.")
-    priced = [b for b in bindings if call_cost(b, 0, 0) is not None]
-    if len(bindings) > 1 and not priced:
+    by_price = config.models.strategy == "cheapest"
+    priced = [b for b in bindings if by_price and call_cost(b, 0, 0) is not None]
+    if by_price and len(bindings) > 1 and not priced:
         yield _warning(
             m,
             "models.bindings",
@@ -628,7 +701,9 @@ def _output(config: HarnessConfig) -> Iterator[Issue]:
         yield _error(
             m, "output.max_repair_attempts", "no_attempts", "Allow at least one repair attempt."
         )
-    if out.on_invalid == "fallback_model" and len(config.models.bindings) < 2:
+    models = config.models
+    answering = models.sorted_to() if models.strategy == "classified" else models.bindings
+    if out.on_invalid == "fallback_model" and len(answering) < 2:
         yield _error(m, "output.on_invalid", "no_fallback", "Add a second model to fall back to.")
 
 

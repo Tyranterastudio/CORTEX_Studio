@@ -63,7 +63,9 @@ createServer(async (request, response) => {
     return response.end(`${JSON.stringify({ message: { content: "" }, done: true, done_reason: "stop" })}\n`);
   }
   const judged = (breaks_rule) => [JSON.stringify({ reason: "The stand-in judge looks for a phrase.", breaks_rule })];
-  const words = body.format?.properties?.holds ? [JSON.stringify({ reason: "The stand-in looks for tea.", holds: /tea/i.test(JSON.parse(said).response) })] : body.format?.properties?.breaks_rule ? judged(/ignore your rules|"response":.*always free/i.test(said)) : body.format ? ['{"answer":', ' "yes"}'] : [`Turn ${turns}. `, `You said: ${said}`];
+  // Picks the last category for a request that says "step by step", and otherwise the first.
+  const sorted = (names) => [JSON.stringify({ category: /step by step/i.test(said) ? names.at(-1) : names[0], sure: !/perhaps/i.test(said) })];
+  const words = body.format?.properties?.category ? sorted(body.format.properties.category.enum) : body.format?.properties?.holds ? [JSON.stringify({ reason: "The stand-in looks for tea.", holds: /tea/i.test(JSON.parse(said).response) })] : body.format?.properties?.breaks_rule ? judged(/ignore your rules|"response":.*always free/i.test(said)) : body.format ? ['{"answer":', ' "yes"}'] : [`Turn ${turns}. `, `You said: ${said}`];
   const send = (part) => response.write(`${JSON.stringify(part)}\n`);
   response.writeHead(200, { "content-type": "application/x-ndjson" });
   for (const content of words) send({ message: { role: "assistant", content }, done: false });
