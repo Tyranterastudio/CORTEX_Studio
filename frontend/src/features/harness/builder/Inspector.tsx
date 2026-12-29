@@ -1,9 +1,11 @@
 import { CircleAlert, CircleSlash, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 import { useWorkspace } from "@/features/shell/workspace";
-import { moduleInfo, plural } from "../lib/modules";
+import { CHOSEN, moduleInfo, plural } from "../lib/modules";
 import { compactTokens, usd } from "../lib/registry";
 import { useDraft } from "./draft";
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function Inspector() {
   const { harness, config, issues, unchecked, budget, runBlockers } = useDraft();
@@ -12,7 +14,7 @@ export function Inspector() {
   const errors = issues.filter((i) => i.severity === "error");
   const ordered = [...errors, ...issues.filter((i) => i.severity === "warning")];
   const primary = config.models.bindings[0];
-  const cheapest = config.models.strategy === "cheapest" && config.models.bindings.length > 1;
+  const chosen = config.models.bindings.length > 1 ? CHOSEN[config.models.strategy] : undefined;
   const tools = config.tools.items.filter((t) => t.enabled);
   const { limits } = config;
 
@@ -49,7 +51,7 @@ export function Inspector() {
         <h2>In effect</h2>
         <dl className="facts">
           <dt>Model</dt>
-          <dd>{cheapest ? "The cheapest that fits" : primary ? primary.model : "None"}</dd>
+          <dd>{chosen ? sentence(chosen) : primary ? primary.model : "None"}</dd>
           <dt>Active tools</dt>
           <dd>{tools.length ? tools.map((t) => t.name).join(", ") : "None"}</dd>
           <dt>Output</dt>
@@ -63,7 +65,7 @@ export function Inspector() {
           <dt>Output limit</dt>
           <dd>{plural(limits.max_output_tokens, "token")}</dd>
           <dt>One full call</dt>
-          <dd>{budget.max_call_cost_usd === null ? (primary?.provider === "ollama" && !cheapest ? "Runs locally" : "Price unknown") : `Up to ${usd(budget.max_call_cost_usd)}`}</dd>
+          <dd>{budget.max_call_cost_usd === 0 || (budget.max_call_cost_usd === null && primary?.provider === "ollama" && !chosen) ? "Runs locally" : budget.max_call_cost_usd === null ? "Price unknown" : `Up to ${usd(budget.max_call_cost_usd)}`}</dd>
           <dt>Run time</dt>
           <dd>{limits.max_wall_clock_seconds} s</dd>
           <dt>Cost cap</dt>

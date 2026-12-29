@@ -60,7 +60,8 @@ line. The last event is always the result.
 2. `runtime/guardrails.py` applies the input and context policies to every value and earlier turn.
    If one blocks, no model is called. Policies about meaning are judged next, by the model the
    harness names. See below.
-3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try.
+3. `runtime/prepare.py` assembles the context, renders the messages and chooses the models to try. When
+   a classifier chooses, the engine asks it after all policies on the request and the added context.
 4. `runtime/engine.py` calls the model within the run time, attempt timeout and step limits. It
    retries only the kinds of failure the harness allows, then falls back if configured. A model that
    keeps failing is left alone for a while. See below. It moves
@@ -129,6 +130,50 @@ the same order until a list price changes.
   listed. Their size is not known either, so only the harness's limit is checked.
 - **On failure the next cheapest is tried.** That is part of the strategy.
 - **The trace** has the order, each estimate and what was left out, in the step that chose the model.
+
+## How the fastest model is chosen
+
+With the `fastest` strategy, `runtime/speed.py` measures and `domain/cost.py` orders the models. What fits,
+and what the text is cut for, works as for the cheapest.
+
+- **A measurement is the time a model worked on one request** until its answer was accepted. All its calls
+  count, with retries and the waits between them. Tools, judges and people do not. Time to the first words
+  was not used: it favours a model that starts early and writes slowly, and a JSON answer is of no use
+  before its end.
+- **Only runs of the same configuration in the same workspace are compared**, because the length of an
+  answer depends on the instructions and settings. Any saved change starts from nothing. The median of the
+  last 20 measurements of the past 24 hours counts, so one slow start does not decide.
+- **A model with fewer than 3 measurements goes first**, in the order listed. If it fails, those with a time
+  are tried before another unknown one. After 24 hours a slower model lacks measurements again and
+  gets its turn, so it can win back its place.
+- **A failure puts a model last for 10 minutes**, or until it answers. Without that, one that never answers
+  would always be next to measure. Running out of the run's time while a model works counts too. A call
+  that an open circuit stopped does not.
+- **Only the first model of a run is timed.** One that takes over can find part of the work done.
+- **Runs that name one model and test cases measure too.** So which model answers a test case depends on
+  what is known at that moment, and on the cases before it. Its steps say which, and why.
+- **The trace** has each time, the number of measurements and what was left out.
+
+## How a classifier chooses the model
+
+With the `classified` strategy, `runtime/classify.py` asks one model of the harness which of the author's 2
+to 8 categories a request belongs to. Each category names the model that answers.
+
+- **This is not a security boundary.** The request is sent as data and code only accepts the name of a
+  category, so the worst it can do is get another of them. Never let a category decide what someone may do:
+  guardrails, tools and limits are the same for all.
+- **Policies come first.** The classifier is asked after code, a person and the judge have let the request and
+  the added context through, and gets the text after redaction. It sees the user message, earlier turns and
+  values. It does not see the added context, or values of sensitive variables.
+- **It is an ordinary model call** in a state and span of its own, `classifying`. It counts towards steps, time,
+  tokens and cost, and uses retries and the circuit breaker. A limit it runs into ends the run.
+- **When it fails, answers something else or is not sure, the default category counts.** A failure is in the
+  trace, followed by a step with the category and why it was used.
+- **When the chosen model fails, the model of the default category answers.** The author already trusts it with
+  any request. No other model is tried, and nothing stands in for the default itself. The same model is next
+  when a response does not match the schema and the harness says to try the next one.
+- **Text is cut to fit the category model with the least room**, as the category is not known yet. The budget
+  panel shows that one, and the cost of one call to the dearest. The classifier's own call is not in it.
 
 ## When a model keeps failing
 
@@ -405,6 +450,12 @@ security policy allows nothing else (`core/docs.py`). Its files are 2 MB, so the
   them. OpenAI models before GPT-5.5 and Gemini models before 3 are not listed.
 - **Circuit breakers are per server process.** Each process has to see the failures itself, and makes its own
   trial call. A restart forgets them. Each keeps at most 10,000 models that failed last time.
+- **The fastest strategy compares different requests.** Each model is timed on the ones it got, so a few
+  long answers can make it look slow. It favours models that write less, and does not look at quality. The
+  measurements are kept per server process, for 1,000 configurations, and a restart forgets them. A
+  harness with few runs a day spends many of them on measuring. A run that a person stops is not counted.
+- **A classifier can be wrong or be talked round**, and how often has not been measured here. Test cases can
+  check which model answered. One that hangs uses up the run's time, up to the attempt timeout each time.
 - **The cheapest strategy does not know which models take tools or schemas**, since the registry does not
   say. It also leaves out what a cache would save. A model that cannot do it fails and the next one is
   tried, or it answers worse, which only an evaluation shows.

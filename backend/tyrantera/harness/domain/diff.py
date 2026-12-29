@@ -13,6 +13,7 @@ _LIST_KEYS = {
     "instructions.fragments": "name",
     "context.sources": "kind",
     "models.bindings": "id",
+    "models.categories": "name",
     "tools.items": "name",
     "guardrails.policies": "id",
 }

@@ -72,10 +72,16 @@ async def launch(
 
     screened = await asyncio.to_thread(screen, config, given.values, given.history)
     prepared = prepare(config, screened.values, screened.history)
-    bindings, reason = candidates(config, screened.values, prepared.estimated_tokens, only=model)
+    runner: Runner = request.app.state.runner
+    bindings, reason = candidates(
+        config,
+        screened.values,
+        prepared.estimated_tokens,
+        only=model,
+        paces=runner.speeds.paces(harness.workspace_id, config),
+    )
     # Model calls are slow, so the database connection goes back before the first one.
     await session.close()
-    runner: Runner = request.app.state.runner
     return runner.start(
         RunRequest(
             workspace_id=harness.workspace_id,

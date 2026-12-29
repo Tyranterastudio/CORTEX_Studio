@@ -9,7 +9,7 @@ import { useWorkspace } from "@/features/shell/workspace";
 import { useDraft } from "../builder/draft";
 import { ValueField, valueHint } from "../builder/PreviewDialog";
 import { CaseDialog } from "../evaluations/CaseDialog";
-import { moduleInfo } from "../lib/modules";
+import { CHOSEN, moduleInfo } from "../lib/modules";
 import { parseTestValues } from "../lib/testValues";
 import { Answer, outcomeOf, Verdict } from "./Answer";
 import { CompareDialog } from "./CompareDialog";
@@ -136,7 +136,7 @@ export function PlaygroundPage() {
               <p>
                 {reason ??
                   (ready
-                    ? `It runs revision ${harness.head_revision} on ${harness.config.models.strategy === "cheapest" ? "the cheapest model that fits" : harness.config.models.bindings[0]?.model}. ${harness.config.observability.capture_content ? "Prompts and accepted responses are stored in its traces." : "Prompts and responses stay in this tab and are not stored."}`
+                    ? `It runs revision ${harness.head_revision} on ${CHOSEN[harness.config.models.strategy] ?? harness.config.models.bindings[0]?.model}. ${harness.config.observability.capture_content ? "Prompts and accepted responses are stored in its traces." : "Prompts and responses stay in this tab and are not stored."}`
                     : "Fix these in the Builder, then save.")}
               </p>
               {!reason && findings.length > 0 && (

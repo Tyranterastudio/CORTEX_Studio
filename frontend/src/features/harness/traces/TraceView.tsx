@@ -12,6 +12,7 @@ type Span = Trace["spans"][number];
 const KIND: Record<Span["kind"], string> = {
   run: "Run",
   context: "Assemble context",
+  classify: "Sort the request",
   routing: "Choose a model",
   model: "Ask the model",
   tool: "Use a tool",

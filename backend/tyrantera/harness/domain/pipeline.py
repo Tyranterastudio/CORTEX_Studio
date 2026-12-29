@@ -50,10 +50,15 @@ def describe(config: HarnessConfig) -> list[Stage]:
         "ordered_fallback": "Ordered fallback",
         "rules": _count(len(config.models.rules), "rule"),
         "cheapest": "Cheapest that fits",
+        "fastest": "Fastest that fits",
+        "classified": _count(len(config.models.categories), "category", "categories"),
     }[config.models.strategy]
     answers = bindings[0].model if bindings else "No model"
-    if len(bindings) > 1 and config.models.strategy == "cheapest":
-        answers = f"One of {len(bindings)} models"
+    choice = bindings if config.models.by_fit else []
+    if config.models.strategy == "classified":
+        choice = config.models.sorted_to()
+    if choice:
+        answers = f"One of {len(choice)} models" if len(choice) > 1 else choice[0].model
     tool_summary = _count(len(tools), "tool") if tools else "No tools"
     if approvals:
         tool_summary += f", {approvals} with approval"

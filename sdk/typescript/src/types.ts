@@ -8,6 +8,7 @@ export interface Turn {
 export type RunStatus =
   | "judging"
   | "assembling_context"
+  | "classifying"
   | "routing"
   | "running"
   | "tool_pending"

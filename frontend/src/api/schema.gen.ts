@@ -1450,7 +1450,8 @@ export interface components {
          * Budget
          * @description For the first model, which is the one that answers unless a rule or a failure moves on.
          *
-         *     When the cheapest model is chosen, the request is sized for the one that has the most room.
+         *     When the cheapest or fastest model is chosen, the request is sized for the one that has the most
+         *     room. When a classifier chooses, it is sized for the one with the least, so that it fits any.
          */
         Budget: {
             /**
@@ -1467,7 +1468,7 @@ export interface components {
             input_limit: number;
             /**
              * Max Call Cost Usd
-             * @description List price of one call that uses both limits in full, with none of it cached. When the cheapest model is chosen, that of the dearest one.
+             * @description List price of one call that uses both limits in full, with none of it cached. When each request can go to another model, that of the dearest one.
              */
             max_call_cost_usd: number | null;
             /** Output Reserved */
@@ -1697,6 +1698,61 @@ export interface components {
              * @description Null adds to the oldest set. If there is none yet, “Main” is created.
              */
             set_id?: string | null;
+        };
+        /**
+         * Category
+         * @description A kind of request that the classifier can choose, and the model that answers it.
+         */
+        "Category-Input": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Use */
+            use: string;
+        };
+        /**
+         * Category
+         * @description A kind of request that the classifier can choose, and the model that answers it.
+         */
+        "Category-Output": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Use */
+            use: string;
+        };
+        /**
+         * CategoryEvent
+         * @description What the request counts as, when a classifier chooses the model.
+         */
+        CategoryEvent: {
+            /** At Ms */
+            at_ms: number;
+            /**
+             * By Default
+             * @description The default counts, as the classifier chose none.
+             */
+            by_default: boolean;
+            /** Category */
+            category: string;
+            /** Classifier */
+            classifier: string;
+            /** Detail */
+            detail: string;
+            /**
+             * Type
+             * @default category
+             * @constant
+             */
+            type: "category";
         };
         /** Change */
         Change: {
@@ -2129,7 +2185,7 @@ export interface components {
              * Then
              * @enum {string}
              */
-            then: "retry" | "repair" | "fallback" | "stop";
+            then: "retry" | "repair" | "fallback" | "default" | "stop";
             /**
              * Type
              * @default failure
@@ -3119,17 +3175,32 @@ export interface components {
              */
             bindings: components["schemas"]["ModelBinding-Input"][];
             /**
+             * Categories
+             * @default []
+             */
+            categories: components["schemas"]["Category-Input"][];
+            /**
+             * Classifier
+             * @description The model that picks a category, by its id under `bindings`.
+             */
+            classifier?: string | null;
+            /**
+             * Default Category
+             * @description The category that counts when the classifier fails, answers something else or is not sure.
+             */
+            default_category?: string | null;
+            /**
              * Rules
              * @default []
              */
             rules: components["schemas"]["RoutingRule"][];
             /**
              * Strategy
-             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.
+             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order. fastest: the binding with the lowest measured time that the request fits, and on failure the next fastest. One without enough measurements goes first until it has them. classified: the classifier reads the request and picks a category, whose binding answers. On failure, the binding of the default category.
              * @default fixed
              * @enum {string}
              */
-            strategy: "fixed" | "ordered_fallback" | "rules" | "cheapest";
+            strategy: "fixed" | "ordered_fallback" | "rules" | "cheapest" | "fastest" | "classified";
         };
         /** Models */
         "Models-Output": {
@@ -3139,17 +3210,32 @@ export interface components {
              */
             bindings: components["schemas"]["ModelBinding-Output"][];
             /**
+             * Categories
+             * @default []
+             */
+            categories: components["schemas"]["Category-Output"][];
+            /**
+             * Classifier
+             * @description The model that picks a category, by its id under `bindings`.
+             */
+            classifier: string | null;
+            /**
+             * Default Category
+             * @description The category that counts when the classifier fails, answers something else or is not sure.
+             */
+            default_category: string | null;
+            /**
              * Rules
              * @default []
              */
             rules: components["schemas"]["RoutingRule"][];
             /**
              * Strategy
-             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order.
+             * @description fixed: the first binding. ordered_fallback: bindings in order, on failure. rules: the first matching rule, otherwise the first binding. cheapest: the binding with the lowest estimated cost that the request fits, and on failure the next cheapest. Those without a known price come last, in order. fastest: the binding with the lowest measured time that the request fits, and on failure the next fastest. One without enough measurements goes first until it has them. classified: the classifier reads the request and picks a category, whose binding answers. On failure, the binding of the default category.
              * @default fixed
              * @enum {string}
              */
-            strategy: "fixed" | "ordered_fallback" | "rules" | "cheapest";
+            strategy: "fixed" | "ordered_fallback" | "rules" | "cheapest" | "fastest" | "classified";
         };
         /**
          * Module
@@ -3638,7 +3724,7 @@ export interface components {
             output_tokens: number | null;
             status: components["schemas"]["ResultStatus"];
             /** Steps */
-            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
+            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["CategoryEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
         };
         /**
          * ResultStatus
@@ -3855,7 +3941,7 @@ export interface components {
          * RunEventLine
          * @description One line of the response.
          */
-        RunEventLine: components["schemas"]["StartedEvent"] | components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
+        RunEventLine: components["schemas"]["StartedEvent"] | components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["CategoryEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["ApprovalEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ResetEvent"] | components["schemas"]["ResultEvent"];
         /** RunIn */
         RunIn: {
             /**
@@ -3957,7 +4043,7 @@ export interface components {
             started_at: string;
             status: components["schemas"]["RunState"];
             /** Steps */
-            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
+            steps: (components["schemas"]["StageEvent"] | components["schemas"]["FailureEvent"] | components["schemas"]["WarningEvent"] | components["schemas"]["CategoryEvent"] | components["schemas"]["PolicyEvent"] | components["schemas"]["ToolEvent"])[];
         };
         /** RunPage */
         RunPage: {
@@ -3970,7 +4056,7 @@ export interface components {
          * RunState
          * @enum {string}
          */
-        RunState: "judging" | "assembling_context" | "routing" | "running" | "tool_pending" | "waiting_for_approval" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
+        RunState: "judging" | "assembling_context" | "classifying" | "routing" | "running" | "tool_pending" | "waiting_for_approval" | "validating_output" | "completed" | "failed" | "cancelled" | "timed_out";
         /** SecretIn */
         SecretIn: {
             /**
@@ -4042,10 +4128,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "run" | "context" | "routing" | "model" | "tool" | "judge" | "approval" | "call" | "check" | "policy";
+            kind: "run" | "context" | "classify" | "routing" | "model" | "tool" | "judge" | "approval" | "call" | "check" | "policy";
             /**
              * Name
-             * @description The tool or policy it is about.
+             * @description The tool, policy or category it is about.
              */
             name?: string | null;
             /**

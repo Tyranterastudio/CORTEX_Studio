@@ -7,6 +7,7 @@ import type { Step } from "./session";
 const STAGES: Record<Run["status"], string> = {
   judging: "Policy judged",
   assembling_context: "Context assembled",
+  classifying: "Classifier asked",
   routing: "Model chosen",
   running: "Model called",
   tool_pending: "Tool asked for",
@@ -44,6 +45,8 @@ export function describe(step: Step): { title: ReactNode; kind: string } {
       return { title: step.kind === "circuit_open" ? "Model not called" : "Not usable", kind: "failure" };
     case "warning":
       return { title: "Near a limit", kind: "warned" };
+    case "category":
+      return { title: <>Sorted as <code>{step.category}</code></>, kind: "category" };
     case "policy":
       return { title: <><code>{step.policy}</code> {DECISIONS[step.decision]}</>, kind: step.decision };
     case "tool":
@@ -57,6 +60,7 @@ export const THEN = {
   retry: "Trying again.",
   repair: "Asking the model to correct it.",
   fallback: "Moving to the next model.",
+  default: "Using the default category.",
   stop: "",
 };
 

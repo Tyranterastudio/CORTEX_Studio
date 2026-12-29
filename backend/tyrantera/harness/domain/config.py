@@ -278,18 +278,55 @@ class RoutingRule(Condition):
     use: Slug
 
 
+class Category(Strict):
+    """A kind of request that the classifier can choose, and the model that answers it."""
+
+    name: Slug
+    description: ShortText = ""
+    use: Slug
+
+
 class Models(Strict):
-    strategy: Literal["fixed", "ordered_fallback", "rules", "cheapest"] = Field(
-        default="fixed",
-        description=(
-            "fixed: the first binding. ordered_fallback: bindings in order, on failure. "
-            "rules: the first matching rule, otherwise the first binding. "
-            "cheapest: the binding with the lowest estimated cost that the request fits, and on "
-            "failure the next cheapest. Those without a known price come last, in order."
-        ),
+    strategy: Literal["fixed", "ordered_fallback", "rules", "cheapest", "fastest", "classified"] = (
+        Field(
+            default="fixed",
+            description=(
+                "fixed: the first binding. ordered_fallback: bindings in order, on failure. "
+                "rules: the first matching rule, otherwise the first binding. "
+                "cheapest: the binding with the lowest estimated cost that the request fits, and "
+                "on failure the next cheapest. Those without a known price come last, in order. "
+                "fastest: the binding with the lowest measured time that the request fits, and on "
+                "failure the next fastest. One without enough measurements goes first until it has "
+                "them. "
+                "classified: the classifier reads the request and picks a category, whose binding "
+                "answers. On failure, the binding of the default category."
+            ),
+        )
     )
     bindings: Annotated[list[ModelBinding], Field(max_length=20)] = []
     rules: Annotated[list[RoutingRule], Field(max_length=100)] = []
+    classifier: str | None = Field(
+        default=None, description="The model that picks a category, by its id under `bindings`."
+    )
+    categories: Annotated[list[Category], Field(max_length=8)] = []
+    default_category: str | None = Field(
+        default=None,
+        description="The category that counts when the classifier fails, answers something else or "
+        "is not sure.",
+    )
+
+    @property
+    def by_fit(self) -> bool:
+        """Whether each request goes to one of the models that it fits."""
+        return self.strategy in ("cheapest", "fastest")
+
+    def category(self, name: str | None) -> Category | None:
+        return next((c for c in self.categories if c.name == name), None)
+
+    def sorted_to(self) -> list[ModelBinding]:
+        """The bindings that a category uses."""
+        used = {c.use for c in self.categories}
+        return [b for b in self.bindings if b.id in used]
 
 
 # Tools

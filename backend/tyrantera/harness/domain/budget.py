@@ -35,7 +35,8 @@ class BudgetPart(BaseModel):
 class Budget(BaseModel):
     """For the first model, which is the one that answers unless a rule or a failure moves on.
 
-    When the cheapest model is chosen, the request is sized for the one that has the most room.
+    When the cheapest or fastest model is chosen, the request is sized for the one that has the most
+    room. When a classifier chooses, it is sized for the one with the least, so that it fits any.
     """
 
     context_window: int | None = Field(description="Null when the model is not in the registry.")
@@ -48,7 +49,7 @@ class Budget(BaseModel):
     remaining: int = Field(description="Left for history and other sources. Can be negative.")
     max_call_cost_usd: float | None = Field(
         description="List price of one call that uses both limits in full, with none of it cached. "
-        "When the cheapest model is chosen, that of the dearest one."
+        "When each request can go to another model, that of the dearest one."
     )
 
 
@@ -115,9 +116,16 @@ def _sized_for(config: HarnessConfig) -> tuple[ModelBinding | None, ModelSpec | 
     if not bindings:
         return None, None
     binding = bindings[0]
-    if config.models.strategy == "cheapest":
+
+    def characters(b: ModelBinding) -> float:
+        return input_room(config, b) * model_characters_per_token(b)
+
+    if config.models.by_fit:
         # Otherwise text would be cut for a small model that a larger one could have taken whole.
-        binding = max(bindings, key=lambda b: input_room(config, b) * model_characters_per_token(b))
+        binding = max(bindings, key=characters)
+    elif config.models.strategy == "classified":
+        # The category is only known later, and whichever it is has to be able to take the request.
+        binding = min(config.models.sorted_to() or bindings, key=characters)
     return binding, find_model(binding.provider, binding.model)
 
 
@@ -162,11 +170,12 @@ def estimate(config: HarnessConfig, sections: Sequence[Section]) -> Budget:
     reserved = output_tokens(config, binding)
     limit = input_room(config, binding) if binding else config.limits.max_input_tokens
     cost = None
-    if config.models.strategy == "cheapest":
-        costs = [
-            call_cost(b, input_room(config, b), output_tokens(config, b))
-            for b in config.models.bindings
-        ]
+    models = config.models
+    among = models.bindings if models.by_fit else []
+    if models.strategy == "classified":
+        among = models.sorted_to()
+    if among:
+        costs = [call_cost(b, input_room(config, b), output_tokens(config, b)) for b in among]
         known = [c for c in costs if c is not None]
         cost = max(known) if known and len(known) == len(costs) else None
     elif binding and spec:

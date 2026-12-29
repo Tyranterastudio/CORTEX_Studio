@@ -1,9 +1,18 @@
-import type { Budget } from "@/api/client";
+import type { Budget, HarnessConfig } from "@/api/client";
 import { plural } from "../lib/modules";
 import { BUDGET_LABELS } from "../lib/registry";
+import { useDraft } from "./draft";
+
+// The server decides this, in `_sized_for`.
+const SIZED_FOR: Partial<Record<HarnessConfig["models"]["strategy"], string>> = {
+  cheapest: "the model with the most room, as any that fits can answer",
+  fastest: "the model with the most room, as any that fits can answer",
+  classified: "the model with the least room of those a category uses, so that each can answer",
+};
 
 /** Estimated input tokens by part, against the limit they have to fit in. */
 export function BudgetPanel({ budget }: { budget: Budget }) {
+  const { strategy } = useDraft().config.models;
   const over = budget.remaining < 0;
   const largest = Math.max(1, ...budget.parts.map((p) => p.estimated_tokens));
   return (
@@ -38,7 +47,7 @@ export function BudgetPanel({ budget }: { budget: Budget }) {
         </tbody>
       </table>
       <p className="hint">
-        Estimated from text length for the first model, or the one with the most room when the cheapest is chosen, and least reliable for code and non-English text. Every conditional instruction is counted. Variables without a value are not.{" "}
+        Estimated from text length for {SIZED_FOR[strategy] ?? "the first model"}, and least reliable for code and non-English text. Every conditional instruction is counted. Variables without a value are not.{" "}
         {budget.context_window === null
           ? "The model is not in the registry, so its context window is unknown."
           : `A further ${plural(budget.output_reserved, "token")} are kept for output.`}

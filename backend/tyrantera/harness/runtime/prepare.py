@@ -21,7 +21,7 @@ from tyrantera.harness.domain.config import (
     Text,
 )
 from tyrantera.harness.domain.context import AssembledContext, SourceStatus, assemble
-from tyrantera.harness.domain.cost import cheapest
+from tyrantera.harness.domain.cost import Pace, cheapest, fastest
 from tyrantera.harness.domain.prompt import Section, SectionKey, ValueState, render, value_problems
 from tyrantera.harness.domain.validation import Issue, Severity
 from tyrantera.harness.runtime.provider import Message
@@ -54,10 +54,13 @@ def candidates(
     estimated_tokens: int,
     *,
     only: str | None = None,
+    paces: Mapping[str, Pace] | None = None,
 ) -> tuple[list[ModelBinding], str]:
     """The models to try, in order, and why the first one was chosen.
 
-    `only` is the id of the one model a person picked. It takes the place of routing and fallback.
+    There are none when a classifier has to choose. That is a model call, so the engine makes it,
+    after the policies. `only` is the id of the one model a person picked. It takes the place of
+    routing and fallback. `paces` are the times measured so far, for the fastest strategy.
     """
     models = config.models
     if only is not None:
@@ -65,6 +68,10 @@ def candidates(
         return picked, "picked by the person who started the run, without routing or fallback"
     if models.strategy == "cheapest":
         return cheapest(config, estimated_tokens)
+    if models.strategy == "fastest":
+        return fastest(config, estimated_tokens, paces or {})
+    if models.strategy == "classified":
+        return [], ""
     chosen, reason = models.bindings[0], "the first model"
     if models.strategy == "rules":
         declared = {v.name: v for v in config.instructions.variables}
@@ -87,12 +94,19 @@ def reachable(
     `scoring` is the id of a model that judges the answers of an evaluation, which no run calls.
     `only` is the id of the one model a run was told to use.
     """
-    single = config.models.strategy == "fixed" and config.output.on_invalid != "fallback_model"
+    models = config.models
+    routed = {b.id for b in models.bindings}
+    if only is not None:
+        routed = {only}
+    elif models.strategy == "classified":
+        routed = {c.use for c in models.categories} | {models.classifier or ""}
+    elif models.strategy == "fixed" and config.output.on_invalid != "fallback_model":
+        routed = {b.id for b in models.bindings[:1]}
     judges = any(p.enabled and p.kind in JUDGED_KINDS for p in config.guardrails.policies)
     return [
         (index, binding)
-        for index, binding in enumerate(config.models.bindings)
-        if (binding.id == only if only is not None else index == 0 or not single)
+        for index, binding in enumerate(models.bindings)
+        if binding.id in routed
         or binding.id == scoring
         or (judges and binding.id == config.guardrails.judge)
     ]

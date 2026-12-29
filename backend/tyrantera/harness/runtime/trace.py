@@ -5,16 +5,33 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from tyrantera.harness.runtime.engine import FailureEvent, RunState, StageEvent, Step
+from tyrantera.harness.runtime.engine import (
+    CategoryEvent,
+    FailureEvent,
+    RunState,
+    StageEvent,
+    Step,
+)
 from tyrantera.harness.runtime.guardrails import PolicyEvent
 from tyrantera.harness.runtime.toolbox import ToolEvent
 
 SpanKind = Literal[
-    "run", "context", "routing", "model", "tool", "judge", "approval", "call", "check", "policy"
+    "run",
+    "context",
+    "classify",
+    "routing",
+    "model",
+    "tool",
+    "judge",
+    "approval",
+    "call",
+    "check",
+    "policy",
 ]
 
 _KIND: dict[RunState, SpanKind] = {
     RunState.assembling_context: "context",
+    RunState.classifying: "classify",
     RunState.routing: "routing",
     RunState.running: "model",
     RunState.validating_output: "check",
@@ -25,7 +42,7 @@ class Span(BaseModel):
     id: int
     parent: int | None = Field(description="Null only for the run itself, which comes first.")
     kind: SpanKind
-    name: str | None = Field(default=None, description="The tool or policy it is about.")
+    name: str | None = Field(default=None, description="The tool, policy or category it is about.")
     start_ms: int
     end_ms: int
     failed: bool = False
@@ -52,6 +69,9 @@ class _Tree:
         self.spans.append(span)
         return span
 
+    def sorting(self) -> bool:
+        return self.stage is not None and self.stage.kind == "classify"
+
     def close(self, at: int, *, tool: bool) -> None:
         if self.stage:
             self.stage.end_ms = at
@@ -67,6 +87,10 @@ def spans(steps: Sequence[Step], duration_ms: int) -> list[Span]:
         match step:
             case StageEvent():
                 _stage(tree, step, duration_ms)
+            case FailureEvent(then="default") if not tree.sorting():
+                # It failed before the classifier was called.
+                tree.close(step.at_ms, tool=True)
+                tree.add("classify", step.at_ms, step.at_ms, step.detail, None).failed = True
             case FailureEvent(kind="circuit_open"):
                 # The model was never called, so there is no stage that this ends.
                 tree.close(step.at_ms, tool=True)
@@ -83,6 +107,11 @@ def spans(steps: Sequence[Step], duration_ms: int) -> list[Span]:
                 )
                 span.name = step.policy
                 span.failed = step.decision in ("blocked", "declined")
+            case CategoryEvent():
+                # After a failure, the attempt that failed has ended already.
+                at = step.at_ms
+                span = tree.stage or tree.add("classify", at, at, step.detail, None)
+                span.name, span.detail = step.category, step.detail
             case ToolEvent():
                 _tool(tree, step)
     return tree.spans
