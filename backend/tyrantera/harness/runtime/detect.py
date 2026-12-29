@@ -36,16 +36,16 @@ _SECRETS = re.compile(
     (?=[-AgnxrsaCcPp])(?:  # Only a faster no: how each of these can begin.
     -----BEGIN\ [A-Z ]{0,30}PRIVATE\ KEY-----(?:[^-]|-(?!----))*+(?:-----END[A-Z ]{0,40}-----)?
     | \b(?:AKIA|ASIA)[0-9A-Z]{16}\b
-    | \bgh[pousr]_[0-9A-Za-z]{36,255}
-    | \bgithub_pat_[0-9A-Za-z_]{22,255}
-    | \bglpat-[\w-]{20,255}
+    | \bgh[pousr]_[0-9A-Za-z]{36,}+
+    | \bgithub_pat_[0-9A-Za-z_]{22,}+
+    | \bglpat-[\w-]{20,}+
     | \bnpm_[0-9A-Za-z]{36}\b
-    | \bxox[abeoprs]-[0-9A-Za-z-]{10,255}
+    | \bxox[abeoprs]-[0-9A-Za-z-]{10,}+
     | \bAIza[\w-]{35}
-    | \b[rs]k_(?:live|test)_[0-9A-Za-z]{16,255}
-    | \bsk-[\w-]{20,255}
+    | \b[rs]k_(?:live|test)_[0-9A-Za-z]{16,}+
+    | \bsk-[\w-]{20,}+
     | (?i:\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|passw(?:or)?d)
-        ["']?\ {0,3}[:=]\ {0,3}["']?)[^\s"',;]{8,255}
+        ["']?\ {0,3}[:=]\ {0,3}["']?)[^\s"',;]{8,}+
     )
     """,
     re.VERBOSE,

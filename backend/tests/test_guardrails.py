@@ -136,17 +136,17 @@ _PLAIN_SECRETS = re.compile(
     r"""
     -----BEGIN\ [A-Z ]{0,30}PRIVATE\ KEY-----(?:[^-]|-(?!----))*(?:-----END[A-Z ]{0,40}-----)?
     | \b(?:AKIA|ASIA)[0-9A-Z]{16}\b
-    | \bgh[pousr]_[0-9A-Za-z]{36,255}
-    | \bgithub_pat_[0-9A-Za-z_]{22,255}
-    | \bglpat-[\w-]{20,255}
+    | \bgh[pousr]_[0-9A-Za-z]{36,}
+    | \bgithub_pat_[0-9A-Za-z_]{22,}
+    | \bglpat-[\w-]{20,}
     | \bnpm_[0-9A-Za-z]{36}\b
-    | \bxox[abeoprs]-[0-9A-Za-z-]{10,255}
+    | \bxox[abeoprs]-[0-9A-Za-z-]{10,}
     | \bAIza[\w-]{35}
-    | \b[rs]k_(?:live|test)_[0-9A-Za-z]{16,255}
-    | \bsk-[\w-]{20,255}
+    | \b[rs]k_(?:live|test)_[0-9A-Za-z]{16,}
+    | \bsk-[\w-]{20,}
     | \beyJ[\w-]{10,4000}\.eyJ[\w-]{10,4000}\.[\w-]{10,4000}
     | (?i:\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|passw(?:or)?d)
-        ["']?\ {0,3}[:=]\ {0,3}["']?)[^\s"',;]{8,255}
+        ["']?\ {0,3}[:=]\ {0,3}["']?)[^\s"',;]{8,}
     """,
     re.VERBOSE,
 )
@@ -329,3 +329,16 @@ async def test_warnings_let_the_response_through(sign_up: SignUp, ollama: FakeOl
 )
 def test_no_kind_of_policy_stops_a_harness_from_running(item: dict):
     assert run_blockers(HarnessConfig.model_validate(guarded(item))) == []
+
+
+@pytest.mark.parametrize("start", ["access_token=", "sk-proj-", "ghp_", "password: "])
+def test_a_long_secret_is_removed_to_its_end(start: str) -> None:
+    text = f"Use {start}{'a1B2' * 500} for this."
+    assert detect.redact(text, list(detect._secrets(text))) == "Use [secret removed] for this."
+
+
+def test_long_secrets_take_little_time() -> None:
+    begun = time.perf_counter()
+    for piece in ("api_key=", "sk-", "password:", "ghp_", "xoxb-"):
+        list(detect._secrets(piece * 40_000))
+    assert time.perf_counter() - begun < 3

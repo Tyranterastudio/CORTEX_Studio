@@ -41,7 +41,9 @@ on any server that speaks OpenAI's Chat Completions. All get routing, streaming,
 output, guardrails decided by code, by a model that judges, by the person running it or by a reviewer, prompt caching for Claude, time, step and cost limits, warnings near them, cancellation and a history of runs without their content.
 
 A provider that keeps failing is left alone for a while. A harness can let the cheapest model that
-fits answer. The Playground compares models or revisions on one message.
+fits answer, the one that measured fastest, or the one for the kind of request, which a model sorts.
+The Playground compares models or revisions on one message, and runs a stored run again. Reviewers hear
+about waiting runs in Slack, Discord, Teams or on a server of one's own.
 
 ## Phase 3, next
 
@@ -66,8 +68,7 @@ repository and not published.
 
 ## Phase 7, next
 
-1. **Routing by speed or by the kind of request**, once there is a fair way to measure it.
-2. **Publishing the TypeScript client**, which needs a package name and an account.
+1. **Publishing the TypeScript client**, which needs a package name and an account.
 
 ## Phase 8, done so far
 
