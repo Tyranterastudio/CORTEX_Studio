@@ -422,6 +422,10 @@ gone, and each server deletes them every 5 minutes.
   repeat harmless.
 - Node's `fetch` gives up after 5 minutes of silence, before a reviewer has to answer. The client lifts
   that for its own calls, through the connection settings Node has now, so a proxy stays in use.
+- A run in the background is started, waited for and cancelled by its id. Starting one always sends an idempotency
+  key, so a lost answer can be asked for again. Ending the wait never stops the run. A run that has not ended has
+  a type without an output.
+- The waits of one client share the 60 looks a minute that a key has, and go on through 2 minutes without a server.
 - Its types are compared with `frontend/openapi.json` when it is tested. Events of a stream are not all
   in that document, so `frontend/e2e/sdk.spec.ts` checks those against the real server.
 

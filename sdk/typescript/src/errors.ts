@@ -40,7 +40,10 @@ export class ConnectionError extends TyranteraError {
   override name = "ConnectionError";
 }
 
-/** The call took longer than `timeoutMs`. Its connection was closed, which stops the run. */
+/**
+ * The call took longer than `timeoutMs`. Its connection was closed, which stops the run. A run in the
+ * background goes on.
+ */
 export class TimeoutError extends TyranteraError {
   override name = "TimeoutError";
 }

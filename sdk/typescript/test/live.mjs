@@ -60,13 +60,48 @@ test("a repeat gets the same answer, and the same key for other input is refused
   const other = await thrown(support.run({ ...say("Something else"), idempotencyKey: "live-1" }));
   assert.deepEqual([other.status, other.code], [422, "idempotency_key_reused"]);
   const found = await support.getRun(first.id);
-  assert.deepEqual([found.status, found.output], ["completed", null]);
+  assert.ok(found.status === "completed");
+  assert.equal(found.output, null);
+});
+
+test("a run in the background", async () => {
+  const call = { ...say("Hello"), idempotencyKey: "live-background" };
+  const { id } = await support.startRun(call);
+  assert.equal((await support.startRun(call)).id, id);
+  const run = await support.waitForRun(id, { timeoutMs: 20_000 });
+  assert.deepEqual([run.id, run.output, run.stage, run.input_tokens], [id, "Turn 1. You said: Hello", "staging", 42]);
+  await support.cancelRun(id);
+  const found = await support.getRun(id);
+  assert.ok(found.status === "completed");
+  assert.equal(found.output, run.output);
+});
+
+test("a run in the background that a policy stops, and one that is cancelled", async () => {
+  // A key of its own, so that the trace list can tell these runs from the others.
+  const other = new HarnessClient({ baseUrl, harness, accessKey: process.env.BACKGROUND_KEY ?? "" });
+  const stopped = await other.startRun(say("Something forbidden"));
+  const blocked = await thrown(other.waitForRun(stopped.id, { timeoutMs: 20_000 }));
+  assert.ok(blocked instanceof RunFailedError);
+  assert.deepEqual([blocked.run.failure_message, blocked.run.error?.code], ["Please call us.", "policy_blocked"]);
+
+  const { id } = await other.startRun({ ...say("Go on forever"), timeoutMs: 10_000 });
+  assert.ok((await thrown(other.waitForRun(id, { timeoutMs: 1_500 }))) instanceof TimeoutError);
+  const going = await other.getRun(id);
+  assert.ok(going.status === "queued" || going.status === "running");
+  await other.cancelRun(id);
+  await other.cancelRun(id);
+  assert.equal((await thrown(other.waitForRun(id, { timeoutMs: 20_000 }))).run.status, "cancelled");
+
+  // Another key does not find it.
+  assert.equal((await thrown(support.getRun(id))).status, 404);
+  assert.equal((await thrown(support.cancelRun(id))).status, 404);
 });
 
 test("the examples in the README", async () => {
   assert.deepEqual(await example("run.mjs", {}), { code: 0, output: "Turn 1. You said: Hello\n" });
   assert.deepEqual(await example("failures.mjs", {}), { code: 0, output: "Turn 1. You said: Hello\n" });
   assert.deepEqual(await example("repeat.mjs", {}), { code: 0, output: "true true\ncompleted\n" });
+  assert.deepEqual(await example("background.mjs", {}), { code: 0, output: "Turn 1. You said: Hello\n" });
   const streamed = await example("stream.mjs", {});
   assert.equal(streamed.code, 0);
   assert.match(streamed.output, /Accepted: Turn 1\. You said: Hello\n$/);
