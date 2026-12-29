@@ -129,12 +129,18 @@ async def test_what_was_just_taken_counts_for_what_is_taken_next(
     """`ready` can hold work back because of what is going on, also at the very start."""
     await add(maker, 6)
     going = most = 0
+    both = asyncio.Event()
 
     async def do(job: Job, lease: Lease) -> None:
         nonlocal going, most
         going += 1
         most = max(most, going)
-        await asyncio.sleep(0.01)
+        if going == 2:
+            both.set()
+        # The first ones stay until there are two, however slow the database is, and a bit longer,
+        # in which a third could be taken by mistake.
+        await asyncio.wait_for(both.wait(), 5)
+        await asyncio.sleep(0.1)
         going -= 1
         await finish(maker, lease)
 
