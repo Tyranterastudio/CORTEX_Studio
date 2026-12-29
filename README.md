@@ -27,7 +27,7 @@ docker compose up -d db
 cd backend
 uv sync
 uv run alembic upgrade head
-# API on :8000, docs at /docs
+# API on :8000, described at /openapi.json and, in development, /docs
 uv run uvicorn tyrantera.app:create_app --factory --reload --loop tyrantera.core.loop:new_event_loop
 
 uv run --no-project python "$HOME\Downloads\demo-support-api.py"                                          
@@ -292,7 +292,7 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TYR_ENVIRONMENT` | `development` | `production` refuses to start without secure cookies |
+| `TYR_ENVIRONMENT` | `development` | `production` refuses to start without secure cookies, and has no `/docs` page |
 | `TYR_DATABASE_URL` | local Postgres | `postgresql+psycopg://user:password@host/db` |
 | `TYR_ALLOWED_ORIGINS` | localhost | JSON list of origins whose browsers may make changes |
 | `TYR_COOKIE_SECURE` | `false` | Must be `true` in production |

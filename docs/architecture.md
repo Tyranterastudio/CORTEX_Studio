@@ -356,6 +356,13 @@ Every failure has the same body. `code` is stable; `message` is for people.
 { "error": { "code": "revision_conflict", "message": "…", "details": { "head_revision": 5 } } }
 ```
 
+## The API document
+
+`/openapi.json` describes the whole API and is always there. Any tool that reads OpenAPI can show it.
+The page at `/docs` exists only outside production. Its script comes from another site, and here it could do
+anything that the person signed in may do. The browser checks it against a fixed hash, and a content
+security policy allows nothing else (`core/docs.py`). Its files are 2 MB, so there is no copy in this repository.
+
 ## Known limits
 
 - **Runs that are compared go at the same time**, so models on one machine slow each other down, and one
@@ -407,8 +414,9 @@ Every failure has the same body. `code` is stable; `message` is for people.
   is open. A waiting run also takes up one of the workspace's concurrent runs.
 - **If a run ends while a reviewer's answer is being saved**, the audit log keeps the answer although the
   run did not get it. The reviewer is told so.
-- **A very long text made to look like tokens can hold up the server** for seconds in the secret policy:
-  about 3 seconds for 1 MB. Ordinary text takes about 12 ms for 100 kB.
+- **Looking through a long text costs time.** 1 MB takes up to about 2 seconds of a thread for each policy,
+  with text made for that, and other requests wait up to about 0.2 seconds of it. Ordinary text takes under
+  10 ms for 100 kB.
 - **Whoever made an access key can review the runs it starts**, since the server only knows the key.
 - **Runs live in the server process.** If it stops abruptly, a run in progress ends without a record.
   The limit on concurrent runs is per process.
@@ -424,7 +432,8 @@ Every failure has the same body. `code` is stable; `message` is for people.
   counting endpoint. A finished run shows the provider's own counts.
 - **Behaviour settings are instructions, not enforcement.** The preview shows the text they become.
 - **The sign-in pause is per email**, so someone could lock another person out for its length. Put
-  per-IP rate limiting in front of `/v1/auth` before opening the service to the internet.
+  per-IP rate limiting in front of `/v1/auth` before opening the service to the internet. See
+  [Behind a proxy](operations.md#behind-a-proxy).
 - **No password reset, email verification or invitations.** A person must sign up before they can be
   added to a workspace.
 - **Isolation is enforced in application code and foreign keys**, not Postgres row-level security.

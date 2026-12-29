@@ -65,6 +65,8 @@ class RequestGuard:
                     "method": scope["method"],
                     "path": scope["path"],
                     "status": status or 500,
+                    # Uvicorn puts the caller's address here when a proxy it trusts names it.
+                    "client": (scope.get("client") or [None])[0],
                     "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                 },
             )
