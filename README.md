@@ -15,7 +15,10 @@ The open source model harness studio: design, test, release and watch the contro
 
 </div>
 
-![The Builder, showing how the parts of a harness connect to the model](docs/images/builder.png)
+
+
+https://github.com/user-attachments/assets/08c3589b-8d0d-4b32-815c-8c03313b41fc
+
 
 > **This is an early release.** Try it on your own computer and tell us what breaks. It is not ready to be opened to the
 > public internet: it has no password reset, invitations or email verification yet. The hosted
