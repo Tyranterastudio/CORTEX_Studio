@@ -243,7 +243,7 @@ FROM background_runs WHERE ended_at IS NULL GROUP BY workspace_id;
 encrypted with. Put the right one back and restart. If it is lost, set a new one and enter each key again.
 
 **`TYR_SECRET_KEY` may have leaked.** Whoever has it and a copy of the database has the API keys and the addresses for
-review notices. Replace those at each provider first. Then [replace the server's key](../README.md#let-the-server-store-api-keys).
+review notices. Replace those at each provider first. Then [replace the server's key](guide.md#let-the-server-store-api-keys).
 With Docker, that command is `docker compose run --rm app python -m tyrantera.harness.rekey`.
 
 **Reviewers get no notices.** Under **Settings**, **Review notices** shows what came of the last message, and can

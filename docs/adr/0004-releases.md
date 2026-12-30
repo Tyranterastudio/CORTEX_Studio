@@ -12,7 +12,7 @@ from it. Every saved revision is already immutable, so registering one is not a 
 ## Options considered
 
 **A. A state on each revision** (candidate, staging, production). It reads like the lifecycle in
-CLAUDE.md, but two revisions could both claim production, and moving a state would change an immutable
+the specification, but two revisions could both claim production, and moving a state would change an immutable
 row.
 
 **B. A pointer per stage, with a history beside it.** Fast to read, but the two can disagree.

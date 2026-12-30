@@ -1,6 +1,6 @@
 # Roadmap
 
-Phases follow section 20 of [CLAUDE.md](../CLAUDE.md). A phase is done when its deliverable works and
+The Studio is built in phases. A phase is done when its deliverable works and
 is tested, not when its screens exist.
 
 | Phase | Deliverable | State |

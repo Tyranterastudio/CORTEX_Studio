@@ -60,6 +60,7 @@ async def start() -> AsyncIterator[Start]:
     yield _start
     for task in tasks:
         task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 @pytest.mark.parametrize("approved", [True, False])

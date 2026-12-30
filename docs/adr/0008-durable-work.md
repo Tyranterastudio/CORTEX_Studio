@@ -7,7 +7,7 @@
 ## Context
 
 Runs and evaluations live in the server process. A deployment or a crash ends them: an evaluation of 200
-cases has to start over, and an application that called a harness gets a broken connection. CLAUDE.md asks
+cases has to start over, and an application that called a harness gets a broken connection. The specification asks
 for background jobs and queue-based evaluation.
 
 The team is small, the only service besides the server is Postgres 16, and the work is slow and

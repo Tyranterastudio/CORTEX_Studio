@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from psycopg.errors import DeadlockDetected
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from tyrantera.app import create_app
 from tyrantera.core.config import Settings
@@ -58,9 +60,28 @@ async def _clean(request: pytest.FixtureRequest) -> None:
     if "app" not in request.fixturenames:
         return
     app = request.getfixturevalue("app")
-    async with app.state.sessionmaker() as session:
-        await session.execute(text("TRUNCATE users, workspaces, login_failures CASCADE"))
-        await session.commit()
+    # A run that a failed test left behind must not make the next ones fail too.
+    await app.state.runner.stop()
+    for tries_left in (2, 1, 0):
+        try:
+            async with app.state.sessionmaker() as session:
+                await session.execute(text("TRUNCATE users, workspaces, login_failures CASCADE"))
+                await session.commit()
+            return
+        except OperationalError as exc:
+            # It locks every table, while the server's own background work uses some of them.
+            if not isinstance(exc.orig, DeadlockDetected) or not tries_left:
+                raise
+
+
+async def no_connection_is_held(app: FastAPI) -> None:
+    """Fails when one stays in use. The server looks for work now and then, which soon ends."""
+    pool = app.state.sessionmaker.kw["bind"].pool
+    async with asyncio.timeout(5):
+        while True:
+            if not pool.checkedout():
+                return
+            await asyncio.sleep(0.01)
 
 
 class Api:

@@ -7,7 +7,7 @@
 ## Context
 
 A harness has to be serialisable, reproducible, comparable and, later, deployable by version.
-CLAUDE.md suggests separate entities for prompts, routing rules, tools, policies and so on.
+The product specification suggests separate entities for prompts, routing rules, tools, policies and so on.
 
 ## Options considered
 
