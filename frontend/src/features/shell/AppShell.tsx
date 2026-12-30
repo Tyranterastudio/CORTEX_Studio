@@ -29,7 +29,7 @@ export function HomeRedirect() {
     <>
       <TopBar workspace={null} />
       <main className="page" id="main">
-        <title>Workspaces · Tyrantera</title>
+        <title>Workspaces · Cortex Studio</title>
         <EmptyState page title="You are not in a workspace">Create one from the workspace menu, or ask someone to add you to theirs.</EmptyState>
       </main>
     </>
@@ -49,7 +49,7 @@ export function WorkspaceRoute() {
       <>
         <TopBar workspace={null} />
         <main className="page" id="main">
-          <title>Workspace not found · Tyrantera</title>
+          <title>Workspace not found · Cortex Studio</title>
           <EmptyState page title="Workspace not found" action={<Link className="button" to="/">Go to your workspace</Link>}>
             It does not exist, or you are not a member.
           </EmptyState>
@@ -81,7 +81,7 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
   return (
     <header className="topbar">
       <a className="skip" href="#main">Skip to content</a>
-      <Link to="/" aria-label="Tyrantera home"><Mark /></Link>
+      <Link to="/" aria-label="Cortex Studio home"><Mark /></Link>
       <Menu start summary={<><span>{workspace?.name ?? "Choose a workspace"}</span> <ChevronDown size={14} aria-hidden /></>}>
         {me.workspaces.map((w) => (
           <Link key={w.id} to={`/w/${w.id}`} aria-current={w.id === workspace?.id || undefined}>
@@ -94,7 +94,8 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
       </Menu>
       {workspace && (
         <nav aria-label="Workspace">
-          <NavLink to={`/w/${workspace.id}`} end className={({ isActive }) => (isActive || inHarness ? "active" : "")}>Harnesses</NavLink>
+          <NavLink to={`/w/${workspace.id}`} end>Overview</NavLink>
+          <NavLink to={`/w/${workspace.id}/harnesses`} className={({ isActive }) => (isActive || inHarness ? "active" : "")}>Harnesses</NavLink>
           <NavLink to={`/w/${workspace.id}/fragments`}>Fragments</NavLink>
           <ReviewsLink workspace={workspace} />
           <NavLink to={`/w/${workspace.id}/settings`}>Settings</NavLink>

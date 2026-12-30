@@ -3008,6 +3008,72 @@
         "title": "Guardrails",
         "type": "object"
       },
+      "HarnessActivity": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated. Null when no run has a known cost.",
+            "title": "Cost Usd"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "p95_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Duration Ms"
+          },
+          "production_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Revision"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "runs",
+          "completed",
+          "p95_duration_ms",
+          "cost_usd",
+          "production_revision"
+        ],
+        "title": "HarnessActivity",
+        "type": "object"
+      },
       "HarnessConfig-Input": {
         "additionalProperties": false,
         "properties": {
@@ -3784,6 +3850,138 @@
           "cost_usd"
         ],
         "title": "Judgement",
+        "type": "object"
+      },
+      "LatestEvaluation": {
+        "properties": {
+          "harness_id": {
+            "format": "uuid",
+            "title": "Harness Id",
+            "type": "string"
+          },
+          "harness_name": {
+            "title": "Harness Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "set_name": {
+            "title": "Set Name",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "harness_id",
+          "harness_name",
+          "revision",
+          "set_name",
+          "passed",
+          "total",
+          "started_at"
+        ],
+        "title": "LatestEvaluation",
+        "type": "object"
+      },
+      "LatestRun": {
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "harness_id": {
+            "format": "uuid",
+            "title": "Harness Id",
+            "type": "string"
+          },
+          "harness_name": {
+            "title": "Harness Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          }
+        },
+        "required": [
+          "id",
+          "harness_id",
+          "harness_name",
+          "revision",
+          "status",
+          "model",
+          "duration_ms",
+          "tokens",
+          "cost_usd",
+          "started_at"
+        ],
+        "title": "LatestRun",
         "type": "object"
       },
       "Lifecycle": {
@@ -4699,6 +4897,28 @@
             "title": "Model",
             "type": "string"
           },
+          "p50_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Duration Ms"
+          },
+          "p95_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Duration Ms"
+          },
           "runs": {
             "title": "Runs",
             "type": "integer"
@@ -4713,6 +4933,8 @@
           "runs",
           "completed",
           "average_duration_ms",
+          "p50_duration_ms",
+          "p95_duration_ms",
           "tokens",
           "cost_usd"
         ],
@@ -5093,6 +5315,63 @@
           "problems"
         ],
         "title": "OutputCheckOut",
+        "type": "object"
+      },
+      "Overview": {
+        "description": "Of the harnesses this person may see that are not archived. Usage leaves out evaluations.",
+        "properties": {
+          "evaluations": {
+            "description": "The latest completed evaluation of each harness, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/LatestEvaluation"
+            },
+            "title": "Evaluations",
+            "type": "array"
+          },
+          "harnesses": {
+            "description": "Those with the most runs in the period, busiest first.",
+            "items": {
+              "$ref": "#/components/schemas/HarnessActivity"
+            },
+            "title": "Harnesses",
+            "type": "array"
+          },
+          "kept_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The shortest time that one of these harnesses keeps its runs, in days. A longer period than this may miss some. Null without harnesses.",
+            "title": "Kept Days"
+          },
+          "latest_runs": {
+            "description": "Of the period, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/LatestRun"
+            },
+            "title": "Latest Runs",
+            "type": "array"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/Setup"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Volume"
+          }
+        },
+        "required": [
+          "setup",
+          "usage",
+          "kept_days",
+          "harnesses",
+          "latest_runs",
+          "evaluations"
+        ],
+        "title": "Overview",
         "type": "object"
       },
       "Permission": {
@@ -7233,6 +7512,36 @@
         "title": "SetChanges",
         "type": "object"
       },
+      "Setup": {
+        "description": "What the harnesses here have ever had done, whatever the period.",
+        "properties": {
+          "evaluation": {
+            "title": "Evaluation",
+            "type": "boolean"
+          },
+          "harness": {
+            "title": "Harness",
+            "type": "boolean"
+          },
+          "release": {
+            "title": "Release",
+            "type": "boolean"
+          },
+          "run": {
+            "description": "Whether a run is still stored. Old ones are removed.",
+            "title": "Run",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "harness",
+          "run",
+          "evaluation",
+          "release"
+        ],
+        "title": "Setup",
+        "type": "object"
+      },
       "Severity": {
         "enum": [
           "error",
@@ -8090,7 +8399,6 @@
         "type": "object"
       },
       "Usage": {
-        "description": "Times are of completed runs only. Tokens are those the provider counted.",
         "properties": {
           "average_duration_ms": {
             "anyOf": [
@@ -8203,13 +8511,13 @@
           "cached_tokens",
           "cost_usd",
           "without_cost",
+          "blocked",
+          "days",
+          "models",
           "with_fallback",
           "with_retry",
           "with_tools",
-          "near_limit",
-          "blocked",
-          "days",
-          "models"
+          "near_limit"
         ],
         "title": "Usage",
         "type": "object"
@@ -8220,10 +8528,25 @@
             "title": "Completed",
             "type": "integer"
           },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
           "day": {
             "format": "date",
             "title": "Day",
             "type": "string"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
           },
           "unsuccessful": {
             "title": "Unsuccessful",
@@ -8233,7 +8556,9 @@
         "required": [
           "day",
           "completed",
-          "unsuccessful"
+          "unsuccessful",
+          "tokens",
+          "cost_usd"
         ],
         "title": "UsageDay",
         "type": "object"
@@ -8382,6 +8707,108 @@
         ],
         "title": "VariableSource",
         "type": "string"
+      },
+      "Volume": {
+        "description": "Times are of completed runs only. Tokens are those the provider counted.",
+        "properties": {
+          "average_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Duration Ms"
+          },
+          "blocked": {
+            "description": "Runs that a guardrail stopped.",
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "cached_tokens": {
+            "description": "The part of the input that providers reported as read from their cache.",
+            "title": "Cached Tokens",
+            "type": "integer"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated from list prices. Null when no run has a known cost.",
+            "title": "Cost Usd"
+          },
+          "days": {
+            "description": "Every day of the period, in UTC, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "models": {
+            "description": "By the model that was asked last.",
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "p95_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Duration Ms"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "without_cost": {
+            "description": "Runs that used tokens at a price that is not known.",
+            "title": "Without Cost",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "completed",
+          "average_duration_ms",
+          "p95_duration_ms",
+          "input_tokens",
+          "output_tokens",
+          "cached_tokens",
+          "cost_usd",
+          "without_cost",
+          "blocked",
+          "days",
+          "models"
+        ],
+        "title": "Volume",
+        "type": "object"
       },
       "WarningEvent": {
         "description": "The run came near one of its limits. Said once for each limit.",
@@ -13713,6 +14140,95 @@
         "summary": "Change Role",
         "tags": [
           "workspaces"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/overview": {
+      "get": {
+        "description": "What the workspace's harnesses, or those of one project, did in the last days.",
+        "operationId": "get_overview_v1_workspaces__workspace_id__overview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "tyr_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tyr Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request was refused"
+          }
+        },
+        "summary": "Get Overview",
+        "tags": [
+          "overview"
         ]
       }
     },

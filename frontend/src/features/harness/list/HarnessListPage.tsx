@@ -46,7 +46,7 @@ export function HarnessListPage() {
 
   return (
     <main className="page" id="main">
-      <title>Harnesses · Tyrantera</title>
+      <title>Harnesses · Cortex Studio</title>
       <header className="page-head">
         <div>
           <h1>Harnesses</h1>

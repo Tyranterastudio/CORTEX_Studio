@@ -37,7 +37,7 @@ export function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
 
   return (
     <main className="auth" id="main">
-      <title>{signUp ? "Create an account · Tyrantera" : "Sign in · Tyrantera"}</title>
+      <title>{signUp ? "Create an account · Cortex Studio" : "Sign in · Cortex Studio"}</title>
       <section className="auth-story">
         <Mark />
         <h1>Engineer how intelligence behaves.</h1>

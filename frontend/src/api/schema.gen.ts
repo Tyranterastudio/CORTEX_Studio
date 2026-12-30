@@ -1092,6 +1092,26 @@ export interface paths {
         patch: operations["change_role_v1_workspaces__workspace_id__members__user_id__patch"];
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Overview
+         * @description What the workspace's harnesses, or those of one project, did in the last days.
+         */
+        get: operations["get_overview_v1_workspaces__workspace_id__overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects": {
         parameters: {
             query?: never;
@@ -2656,6 +2676,29 @@ export interface components {
              */
             policies: components["schemas"]["Guardrail-Output"][];
         };
+        /** HarnessActivity */
+        HarnessActivity: {
+            /** Completed */
+            completed: number;
+            /**
+             * Cost Usd
+             * @description Estimated. Null when no run has a known cost.
+             */
+            cost_usd: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** P95 Duration Ms */
+            p95_duration_ms: number | null;
+            /** Production Revision */
+            production_revision: number | null;
+            /** Runs */
+            runs: number;
+        };
         /** HarnessConfig */
         "HarnessConfig-Input": {
             behaviour?: components["schemas"]["Behaviour-Input"];
@@ -3004,6 +3047,65 @@ export interface components {
              * @description The model's own words. Forgotten together with the response.
              */
             reason: string | null;
+        };
+        /** LatestEvaluation */
+        LatestEvaluation: {
+            /**
+             * Harness Id
+             * Format: uuid
+             */
+            harness_id: string;
+            /** Harness Name */
+            harness_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Passed */
+            passed: number;
+            /** Revision */
+            revision: number;
+            /** Set Name */
+            set_name: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Total */
+            total: number;
+        };
+        /** LatestRun */
+        LatestRun: {
+            /** Cost Usd */
+            cost_usd: number | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Harness Id
+             * Format: uuid
+             */
+            harness_id: string;
+            /** Harness Name */
+            harness_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model */
+            model: string | null;
+            /** Revision */
+            revision: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["RunState"];
+            /** Tokens */
+            tokens: number | null;
         };
         /**
          * Lifecycle
@@ -3362,6 +3464,10 @@ export interface components {
             cost_usd: number | null;
             /** Model */
             model: string;
+            /** P50 Duration Ms */
+            p50_duration_ms: number | null;
+            /** P95 Duration Ms */
+            p95_duration_ms: number | null;
             /** Runs */
             runs: number;
             /** Tokens */
@@ -3545,6 +3651,34 @@ export interface components {
              * @description Empty when a run would accept it.
              */
             problems: string[];
+        };
+        /**
+         * Overview
+         * @description Of the harnesses this person may see that are not archived. Usage leaves out evaluations.
+         */
+        Overview: {
+            /**
+             * Evaluations
+             * @description The latest completed evaluation of each harness, newest first.
+             */
+            evaluations: components["schemas"]["LatestEvaluation"][];
+            /**
+             * Harnesses
+             * @description Those with the most runs in the period, busiest first.
+             */
+            harnesses: components["schemas"]["HarnessActivity"][];
+            /**
+             * Kept Days
+             * @description The shortest time that one of these harnesses keeps its runs, in days. A longer period than this may miss some. Null without harnesses.
+             */
+            kept_days: number | null;
+            /**
+             * Latest Runs
+             * @description Of the period, newest first.
+             */
+            latest_runs: components["schemas"]["LatestRun"][];
+            setup: components["schemas"]["Setup"];
+            usage: components["schemas"]["Volume"];
         };
         /**
          * Permission
@@ -4455,6 +4589,23 @@ export interface components {
             removed: number;
         };
         /**
+         * Setup
+         * @description What the harnesses here have ever had done, whatever the period.
+         */
+        Setup: {
+            /** Evaluation */
+            evaluation: boolean;
+            /** Harness */
+            harness: boolean;
+            /** Release */
+            release: boolean;
+            /**
+             * Run
+             * @description Whether a run is still stored. Old ones are removed.
+             */
+            run: boolean;
+        };
+        /**
          * Severity
          * @enum {string}
          */
@@ -4876,10 +5027,7 @@ export interface components {
             /** Text */
             text: string;
         };
-        /**
-         * Usage
-         * @description Times are of completed runs only. Tokens are those the provider counted.
-         */
+        /** Usage */
         Usage: {
             /** Average Duration Ms */
             average_duration_ms: number | null;
@@ -4945,11 +5093,15 @@ export interface components {
         UsageDay: {
             /** Completed */
             completed: number;
+            /** Cost Usd */
+            cost_usd: number | null;
             /**
              * Day
              * Format: date
              */
             day: string;
+            /** Tokens */
+            tokens: number;
             /** Unsuccessful */
             unsuccessful: number;
         };
@@ -5029,6 +5181,54 @@ export interface components {
          * @enum {string}
          */
         VariableSource: "request" | "application" | "session";
+        /**
+         * Volume
+         * @description Times are of completed runs only. Tokens are those the provider counted.
+         */
+        Volume: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /**
+             * Blocked
+             * @description Runs that a guardrail stopped.
+             */
+            blocked: number;
+            /**
+             * Cached Tokens
+             * @description The part of the input that providers reported as read from their cache.
+             */
+            cached_tokens: number;
+            /** Completed */
+            completed: number;
+            /**
+             * Cost Usd
+             * @description Estimated from list prices. Null when no run has a known cost.
+             */
+            cost_usd: number | null;
+            /**
+             * Days
+             * @description Every day of the period, in UTC, oldest first.
+             */
+            days: components["schemas"]["UsageDay"][];
+            /** Input Tokens */
+            input_tokens: number;
+            /**
+             * Models
+             * @description By the model that was asked last.
+             */
+            models: components["schemas"]["ModelUsage"][];
+            /** Output Tokens */
+            output_tokens: number;
+            /** P95 Duration Ms */
+            p95_duration_ms: number | null;
+            /** Runs */
+            runs: number;
+            /**
+             * Without Cost
+             * @description Runs that used tokens at a price that is not known.
+             */
+            without_cost: number;
+        };
         /**
          * WarningEvent
          * @description The run came near one of its limits. Said once for each limit.
@@ -7592,6 +7792,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_overview_v1_workspaces__workspace_id__overview_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                project_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
                 };
             };
             /** @description The request was refused */

@@ -35,7 +35,7 @@ export function installed(models: LocalModels["models"], id: string): LocalModel
 export const ADDRESSES: Partial<Record<Binding["provider"], { example: string; hint: string }>> = {
   azure: { example: "https://your-resource.openai.azure.com", hint: "Your resource's endpoint, from the Azure portal." },
   openai_compatible: { example: "https://api.example.com/v1", hint: "Its base URL, which usually ends in /v1." },
-  self_hosted: { example: "http://192.168.1.20:8000/v1", hint: "Its base URL, which usually ends in /v1. Whoever runs Tyrantera has to allow a private address, with TYR_MODEL_PRIVATE_HOSTS." },
+  self_hosted: { example: "http://192.168.1.20:8000/v1", hint: "Its base URL, which usually ends in /v1. Whoever runs Cortex Studio has to allow a private address, with TYR_MODEL_PRIVATE_HOSTS." },
 };
 
 /** The part of an address a key belongs to, or null while it is not one. */

@@ -109,6 +109,20 @@ export async function refreshAccess(client: QueryClient, workspaceId: string): P
   );
 }
 
+/** What the workspace's harnesses did lately, or those of one project. */
+export const overviewQuery = (workspaceId: string, days: number, projectId: string) =>
+  queryOptions({
+    queryKey: ["overview", workspaceId, days, projectId],
+    queryFn: () =>
+      call(
+        http.GET("/v1/workspaces/{workspace_id}/overview", {
+          params: { path: { workspace_id: workspaceId }, query: { days, ...(projectId && { project_id: projectId }) } },
+        }),
+      ),
+    // Every run changes it, whoever asked for it.
+    staleTime: 0,
+  });
+
 export const harnessKeys = {
   list: (workspaceId: string) => ["harnesses", workspaceId] as const,
   one: (workspaceId: string, id: string) => ["harness", workspaceId, id] as const,

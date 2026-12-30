@@ -1,6 +1,6 @@
-# Tyrantera
+# Cortex Studio
 
-Tyrantera is an AI model engineering platform. Its first product is the **Model Harness Studio**,
+Cortex Studio is the model harness studio of Tyrantera, an AI model engineering platform. It is
 where you engineer the control layer around a model: what it sees, how it behaves, what it may do,
 what happens when it fails, and how you know it works.
 
@@ -89,6 +89,12 @@ address on your own machine or network has to be allowed first, for example with
 For the OpenAI (GPT-5.5 and newer) and Gemini models in the registry, the Builder shows limits and list
 prices, runs show an estimated cost, and a cost limit works. For any other model, for Azure and for your
 own server there is no price, so a cost limit cannot stop them.
+
+## See what your harnesses did
+
+A workspace opens on its **Overview**: runs, completion, time, tokens and estimated cost of the last 1 to
+90 days, cost and time by model, the latest runs and evaluations, and what is in production. It can show
+one project. Until something has run, it shows the steps to a first run instead.
 
 ## Compare models or revisions
 

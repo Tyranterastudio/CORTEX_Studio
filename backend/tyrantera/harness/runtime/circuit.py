@@ -143,5 +143,5 @@ class Circuits:
 
 
 def _seconds(left: float) -> str:
-    whole = max(1, math.ceil(left))
+    whole = max(1, math.ceil(round(left, 3)))  # 30.000000004 is 30
     return f"{whole} second{'' if whole == 1 else 's'}"

@@ -17,7 +17,7 @@ test("a private project is hidden, and a role in it counts there only", async ({
   await page.getByLabel("Email of the person to add").fill(email);
   await page.getByLabel("Role for the new member").selectOption("viewer");
   await page.getByRole("button", { name: "Add member" }).click();
-  await expect(page.getByText("Added Vic")).toBeVisible();
+  await expect(page.getByText("Added Vic", { exact: true })).toBeVisible();
 
   // A private project, without Vic at first.
   await expect(page.getByText("No projects yet.")).toBeVisible();
@@ -35,20 +35,20 @@ test("a private project is hidden, and a role in it counts there only", async ({
   await shot(page, "project-settings");
 
   // One harness in it from the start, and one that is moved there.
-  await page.goto(`${workspace}`);
+  await page.goto(`${workspace}/harnesses`);
   await createHarness(page, "Open helper");
-  await page.goto(`${workspace}`);
+  await page.goto(`${workspace}/harnesses`);
   await page.getByRole("button", { name: "New harness" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Refund helper");
   await page.getByLabel("Project", { exact: true }).last().selectOption({ label: "Refunds (private)" });
   await page.getByRole("button", { name: "Create harness" }).click();
   await expect(page.getByRole("region", { name: "Harness details" }).getByRole("link", { name: "Refunds" })).toBeVisible();
   const hidden = page.url();
-  await page.goto(`${workspace}`);
+  await page.goto(`${workspace}/harnesses`);
   await expect(page.getByRole("link", { name: /^Refund helper/ })).toContainText("In Refunds");
   await shot(page, "project-list");
 
-  await vic.goto(`${workspace}`);
+  await vic.goto(`${workspace}/harnesses`);
   await expect(vic.getByRole("link", { name: /^Open helper/ })).toBeVisible();
   await expect(vic.getByRole("link", { name: /^Refund helper/ })).toHaveCount(0);
   await expect(vic.getByLabel("Project", { exact: true })).toHaveCount(0);
@@ -73,18 +73,18 @@ test("a private project is hidden, and a role in it counts there only", async ({
   await vic.getByLabel("Harness actions").click();
   await expect(vic.getByRole("button", { name: "Rename or describe" })).toBeVisible();
   await expect(vic.getByRole("button", { name: "Move to a project" })).toHaveCount(0);
-  await vic.goto(`${workspace}`);
+  await vic.goto(`${workspace}/harnesses`);
   await vic.getByRole("link", { name: /^Open helper/ }).click();
   await vic.getByLabel("Harness actions").click();
   await expect(vic.getByRole("button", { name: "Download as JSON" })).toBeVisible();
   await expect(vic.getByRole("button", { name: "Rename or describe" })).toHaveCount(0);
   // The only place to put a new harness is chosen already.
-  await vic.goto(`${workspace}`);
+  await vic.goto(`${workspace}/harnesses`);
   await vic.getByRole("button", { name: "New harness" }).click();
   await expect(vic.getByRole("dialog").getByLabel("Project")).toHaveText("Refunds (private)");
   await createdByVic(vic);
 
-  await page.goto(`${workspace}`);
+  await page.goto(`${workspace}/harnesses`);
   await page.getByRole("link", { name: /^Open helper/ }).click();
   await page.getByLabel("Harness actions").click();
   await page.getByRole("button", { name: "Move to a project" }).click();
@@ -106,7 +106,7 @@ test("a private project is hidden, and a role in it counts there only", async ({
   await expect(page.getByText(`${email}, developer`)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await shot(page, "project-settings-phone");
-  await page.goto(`${workspace}`);
+  await page.goto(`${workspace}/harnesses`);
   await expect(page.locator(".harness-row")).toHaveCount(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await shot(page, "project-list-phone");

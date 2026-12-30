@@ -4,6 +4,7 @@ import { AuthPage } from "./features/auth/AuthPage";
 import { HarnessLayout } from "./features/harness/HarnessLayout";
 import { HarnessListPage } from "./features/harness/list/HarnessListPage";
 import { RevisionsPage } from "./features/harness/revisions/RevisionsPage";
+import { OverviewPage } from "./features/overview/OverviewPage";
 import { ReviewsPage } from "./features/reviews/ReviewsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { HomeRedirect, RequireUser, WorkspaceRoute } from "./features/shell/AppShell";
@@ -16,9 +17,9 @@ function RouteError() {
 function NotFound() {
   return (
     <main className="page" id="main">
-      <title>Page not found · Tyrantera</title>
+      <title>Page not found · Cortex Studio</title>
       <EmptyState page title="Page not found" action={<Link className="button" to="/">Go to your workspace</Link>}>
-        Check the address, or start from your harness list.
+        Check the address, or start from your workspace.
       </EmptyState>
     </main>
   );
@@ -39,7 +40,8 @@ export const router = createBrowserRouter([
             path: "/w/:workspaceId",
             element: <WorkspaceRoute />,
             children: [
-              { index: true, element: <HarnessListPage /> },
+              { index: true, element: <OverviewPage /> },
+              { path: "harnesses", element: <HarnessListPage /> },
               { path: "reviews", element: <ReviewsPage /> },
               { path: "settings", element: <SettingsPage /> },
               {

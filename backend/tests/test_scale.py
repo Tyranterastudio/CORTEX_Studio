@@ -37,7 +37,7 @@ def asked(app: FastAPI) -> Iterator[list[str]]:
 
 async def test_lists_take_as_many_queries_however_long_they_are(sign_up: SignUp, asked: list[str]):
     ada = await sign_up("Ada")
-    paths = ("harnesses", "fragments", "credentials", "audit-events")
+    paths = ("harnesses", "fragments", "credentials", "audit-events", "overview")
 
     async def counts() -> list[int]:
         found = []
@@ -117,8 +117,8 @@ async def test_usage_reads_the_steps_where_workers_can_share_them(
     harness = await ada.create_harness()
     asked.clear()
     await ada.http.get(f"{ada.ws}/harnesses/{harness['id']}/usage")
-    [totals] = [q for q in asked if "percentile_disc" in q]
-    assert "harness_runs.steps" not in totals
+    with_percentiles = [q for q in asked if "percentile_disc" in q]
+    assert with_percentiles and not any("harness_runs.steps" in q for q in with_percentiles)
     assert len([q for q in asked if "harness_runs.steps" in q]) == 1
 
 

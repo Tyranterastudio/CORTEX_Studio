@@ -31,6 +31,7 @@ from tyrantera.harness.domain.config import Provider
 from tyrantera.harness.evaluation_api import router as evaluation_router
 from tyrantera.harness.fragment_api import router as fragment_router
 from tyrantera.harness.idempotency import sweep
+from tyrantera.harness.overview_api import router as overview_router
 from tyrantera.harness.project_api import router as project_router
 from tyrantera.harness.public_api import router as public_router
 from tyrantera.harness.release_api import router as release_router
@@ -142,6 +143,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         review_router,
         review_webhook_router,
         trace_router,
+        overview_router,
         case_router,
         evaluation_router,
         release_router,

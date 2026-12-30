@@ -1,6 +1,7 @@
 """Reading what runs did: one at a time as a trace, or added up as usage."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import ColumnElement, Date, cast, func, select, tuple_
 from sqlalchemy.dialects.postgresql import JSONPATH
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
 from tyrantera.core.db import SessionDep
@@ -46,6 +48,8 @@ class UsageDay(BaseModel):
     day: date
     completed: int
     unsuccessful: int
+    tokens: int
+    cost_usd: float | None
 
 
 class ModelUsage(BaseModel):
@@ -53,11 +57,13 @@ class ModelUsage(BaseModel):
     runs: int
     completed: int
     average_duration_ms: int | None
+    p50_duration_ms: int | None
+    p95_duration_ms: int | None
     tokens: int
     cost_usd: float | None
 
 
-class Usage(BaseModel):
+class Volume(BaseModel):
     """Times are of completed runs only. Tokens are those the provider counted."""
 
     runs: int
@@ -73,13 +79,16 @@ class Usage(BaseModel):
         description="Estimated from list prices. Null when no run has a known cost."
     )
     without_cost: int = Field(description="Runs that used tokens at a price that is not known.")
+    blocked: int = Field(description="Runs that a guardrail stopped.")
+    days: list[UsageDay] = Field(description="Every day of the period, in UTC, oldest first.")
+    models: list[ModelUsage] = Field(description="By the model that was asked last.")
+
+
+class Usage(Volume):
     with_fallback: int = Field(description="Runs that moved on to another model.")
     with_retry: int = Field(description="Runs that tried a call again.")
     with_tools: int
     near_limit: int = Field(description="Runs that came near one of their limits.")
-    blocked: int = Field(description="Runs that a guardrail stopped.")
-    days: list[UsageDay] = Field(description="Every day of the period, in UTC, oldest first.")
-    models: list[ModelUsage] = Field(description="By the model that was asked last.")
 
 
 @router.get("/runs")
@@ -165,12 +174,39 @@ async def get_usage(
 ) -> Usage:
     """What the runs of the last days add up to. Evaluations are not counted."""
     harness = await service.get(session, access, harness_id)
-    today = datetime.now(UTC).date()
-    first = today - timedelta(days=days - 1)
-    within = (
-        HarnessRun.harness_id == harness.id,
-        HarnessRun.started_at >= datetime(first.year, first.month, first.day, tzinfo=UTC),
+    within = (HarnessRun.harness_id == harness.id, HarnessRun.started_at >= since(days))
+    volume = await volume_of(session, within, days)
+    # Steps take most of the time to read. Postgres can only share that between its workers when it
+    # is apart from the percentiles.
+    steps = (
+        await session.execute(
+            select(
+                _has_step('@.type == "failure" && @.then == "fallback"').label("fallback"),
+                _has_step('@.type == "failure" && @.then == "retry"').label("retry"),
+                _has_step('@.type == "tool"').label("tools"),
+                _has_step('@.type == "warning"').label("warned"),
+            ).where(*within)
+        )
+    ).one()
+    return Usage(
+        **volume.model_dump(),
+        with_fallback=steps.fallback,
+        with_retry=steps.retry,
+        with_tools=steps.tools,
+        near_limit=steps.warned,
     )
+
+
+def since(days: int) -> datetime:
+    """When a period of so many days began, counting today, in UTC."""
+    first = datetime.now(UTC).date() - timedelta(days=days - 1)
+    return datetime(first.year, first.month, first.day, tzinfo=UTC)
+
+
+async def volume_of(
+    session: AsyncSession, within: Sequence[ColumnElement[bool]], days: int
+) -> Volume:
+    """What the runs that match add up to."""
     done = HarnessRun.status == RunState.completed
     completed = func.count().filter(done)
     average = func.avg(HarnessRun.duration_ms).filter(done)
@@ -185,10 +221,7 @@ async def get_usage(
                 func.count().label("runs"),
                 completed.label("completed"),
                 average.label("average"),
-                func.percentile_disc(0.95)
-                .within_group(HarnessRun.duration_ms)
-                .filter(done)
-                .label("p95"),
+                run_time(0.95).label("p95"),
                 tokens_in.label("input"),
                 tokens_out.label("output"),
                 tokens_cached.label("cached"),
@@ -200,34 +233,33 @@ async def get_usage(
             ).where(*within)
         )
     ).one()
-    # Steps take most of the time to read. Postgres can only share that between its workers when it
-    # is apart from the percentile above.
-    steps = (
-        await session.execute(
-            select(
-                _has_step('@.type == "failure" && @.then == "fallback"').label("fallback"),
-                _has_step('@.type == "failure" && @.then == "retry"').label("retry"),
-                _has_step('@.type == "tool"').label("tools"),
-                _has_step('@.type == "warning"').label("warned"),
-            ).where(*within)
-        )
-    ).one()
     day = cast(func.timezone("UTC", HarnessRun.started_at), Date)
     by_day = {
-        when: (ok, total - ok)
-        for when, ok, total in await session.execute(
-            select(day, completed, func.count()).where(*within).group_by(day)
+        when: UsageDay(day=when, completed=ok, unsuccessful=total - ok, tokens=tokens, cost_usd=usd)
+        for when, ok, total, tokens, usd in await session.execute(
+            select(day, completed, func.count(), tokens_in + tokens_out, cost)
+            .where(*within)
+            .group_by(day)
         )
     }
     models = await session.execute(
-        select(HarnessRun.model, func.count(), completed, average, tokens_in + tokens_out, cost)
+        select(
+            HarnessRun.model.label("model"),
+            func.count().label("runs"),
+            completed.label("completed"),
+            average.label("average"),
+            run_time(0.5).label("p50"),
+            run_time(0.95).label("p95"),
+            (tokens_in + tokens_out).label("tokens"),
+            cost.label("cost"),
+        )
         .where(*within, HarnessRun.model.is_not(None))
         .group_by(HarnessRun.model)
         .order_by(func.count().desc(), HarnessRun.model)
         .limit(20)
     )
-    period = [first + timedelta(days=n) for n in range(days)]
-    return Usage(
+    first = since(days).date()
+    return Volume(
         runs=totals.runs,
         completed=totals.completed,
         average_duration_ms=_whole(totals.average),
@@ -237,27 +269,34 @@ async def get_usage(
         cached_tokens=totals.cached,
         cost_usd=totals.cost,
         without_cost=totals.without_cost,
-        with_fallback=steps.fallback,
-        with_retry=steps.retry,
-        with_tools=steps.tools,
-        near_limit=steps.warned,
         blocked=totals.blocked,
         days=[
-            UsageDay(day=when, completed=ok, unsuccessful=bad)
-            for when in period
-            for ok, bad in [by_day.get(when, (0, 0))]
+            by_day.get(when)
+            or UsageDay(day=when, completed=0, unsuccessful=0, tokens=0, cost_usd=None)
+            for when in (first + timedelta(days=n) for n in range(days))
         ],
         models=[
             ModelUsage(
-                model=name,
-                runs=runs,
-                completed=ok,
-                average_duration_ms=_whole(mean),
-                tokens=tokens,
-                cost_usd=spent,
+                model=m.model,
+                runs=m.runs,
+                completed=m.completed,
+                average_duration_ms=_whole(m.average),
+                p50_duration_ms=m.p50,
+                p95_duration_ms=m.p95,
+                tokens=m.tokens,
+                cost_usd=m.cost,
             )
-            for name, runs, ok, mean, tokens, spent in models
+            for m in models
         ],
+    )
+
+
+def run_time(share: float) -> ColumnElement[int]:
+    """The time that this share of the completed runs took at most."""
+    return (
+        func.percentile_disc(share)
+        .within_group(HarnessRun.duration_ms)
+        .filter(HarnessRun.status == RunState.completed)
     )
 
 

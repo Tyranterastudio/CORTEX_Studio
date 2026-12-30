@@ -7,7 +7,7 @@ export function Mark() {
         <path className="wire-allowed" d="M1 17c8 0 6-7 14-7" />
         <rect x="14" y="4" width="11" height="12" rx="2" />
       </svg>
-      Tyrantera
+      Cortex Studio
     </span>
   );
 }

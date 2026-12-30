@@ -11,7 +11,7 @@ is tested, not when its screens exist.
 | 3. Runtime | Real harness execution | In progress; see below |
 | 4. Playground | End-to-end testing of a harness | First version, for every provider the Builder lists |
 | 5. Evaluation | Repeatable quality measurement | In progress; see below |
-| 6. Observability | Trace explorer and analytics | First version, per harness, with estimated costs |
+| 6. Observability | Trace explorer and analytics | First version, per harness and as a workspace overview, with estimated costs |
 | 7. Versions and deployment | Registration, promotion, rollback | Staging, production, release checks, rollback, access keys and a TypeScript client work |
 | 8. Hardening | Release candidate | In progress; see below |
 
