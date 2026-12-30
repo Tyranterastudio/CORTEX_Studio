@@ -18,7 +18,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text, update
 
-from tests.conftest import DATABASE_URL, SignUp
+from tests.conftest import DATABASE_URL, SignUp, no_connection_is_held
 from tests.test_access_keys import HI, keys_url, make, release, secret, two_revisions
 from tests.test_guardrails import policy
 from tests.test_idempotency import (
@@ -156,8 +156,8 @@ async def test_it_is_started_and_looked_up_later(
     assert going.json() == first | {"status": "running"}
     listed = (await ada.http.get(runs)).json()
     assert (listed["items"], listed["unfinished"]) == ([], 1)
-    # No connection is held while a model works.
-    assert app.state.sessionmaker.kw["bind"].pool.checkedout() <= 1
+    # While a model works.
+    await no_connection_is_held(app)
 
     gate.open.set()
     await ended(app, first["id"])

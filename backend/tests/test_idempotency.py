@@ -13,7 +13,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import OperationalError
 
-from tests.conftest import Api, SignUp
+from tests.conftest import Api, SignUp, no_connection_is_held
 from tests.test_access_keys import HI, keys_url, make, release, secret, two_revisions
 from tests.test_guardrails import policy
 from tests.test_reviews import waiting
@@ -380,7 +380,7 @@ async def test_no_connection_is_held_during_the_run(
     ollama.script = [says("Hello")]
     first = asyncio.create_task(ask(client, harness, key))
     await asyncio.wait_for(gate.asked.wait(), 5)
-    assert app.state.sessionmaker.kw["bind"].pool.checkedout() == 0
+    await no_connection_is_held(app)
     gate.open.set()
     await first
 

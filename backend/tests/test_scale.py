@@ -14,6 +14,7 @@ from tests.test_releases import evaluated, ready, release, to, two_revisions
 from tests.test_runs import FakeOllama, ollama
 from tyrantera.app import create_app
 from tyrantera.core.config import Settings
+from tyrantera.core.logging import request_id
 from tyrantera.harness.domain import validation
 from tyrantera.harness.domain.config import HarnessConfig
 from tyrantera.harness.domain.validation import validate
@@ -23,12 +24,13 @@ __all__ = ["ollama"]
 
 @pytest.fixture
 def asked(app: FastAPI) -> Iterator[list[str]]:
-    """The statements sent to the database."""
+    """The statements that requests send to the database, without those of the server's own work."""
     engine = app.state.sessionmaker.kw["bind"].sync_engine
     statements: list[str] = []
 
     def keep(_conn, _cursor, statement: str, *_: object) -> None:
-        statements.append(" ".join(statement.split()))
+        if request_id.get():
+            statements.append(" ".join(statement.split()))
 
     event.listen(engine, "before_cursor_execute", keep)
     yield statements
@@ -55,6 +57,7 @@ async def test_lists_take_as_many_queries_however_long_they_are(sign_up: SignUp,
 
     await add_some("a")
     before = await counts()
+    assert all(before)
     await add_some("bcde")
     assert await counts() == before
 
