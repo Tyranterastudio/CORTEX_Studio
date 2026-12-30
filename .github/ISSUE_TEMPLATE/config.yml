@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/tyranterastudio-bot/CORTEX_Studio/security/advisories/new
+    about: Privately, so that it can be fixed before others know.

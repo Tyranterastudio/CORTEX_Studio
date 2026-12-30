@@ -12,3 +12,5 @@ dist/
 frontend/test-results/
 frontend/playwright-report/
 *.tgz
+# Instructions for coding agents, kept on each computer
+CLAUDE.md

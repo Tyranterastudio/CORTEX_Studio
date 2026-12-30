@@ -1,0 +1,35 @@
+name: Something does not work
+description: A bug, or something that was hard to understand
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out API keys, access keys and private prompts. For a security problem, use the private form instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw. A screenshot helps.
+    validations: { required: true }
+  - type: dropdown
+    id: how
+    attributes:
+      label: How do you run it?
+      options: [Docker, From source]
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes:
+      label: Computer, browser and version of the Studio
+      placeholder: Windows 11, Chrome, v0.1.0
+  - type: input
+    id: model
+    attributes:
+      label: Provider and model, if it is about a run
+      placeholder: Ollama, llama3.2
+  - type: textarea
+    id: logs
+    attributes:
+      label: What the server said
+      description: The last lines of `docker compose logs app`, or of the terminal.
+      render: text
