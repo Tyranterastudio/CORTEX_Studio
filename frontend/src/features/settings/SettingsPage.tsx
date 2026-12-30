@@ -5,6 +5,7 @@ import { meQuery, useMe } from "@/api/queries";
 import { ConfirmDialog } from "@/components/Dialog";
 import { ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { useToast } from "@/components/Toast";
+import { ProjectsSection } from "@/features/projects/ProjectsSection";
 import { CredentialsSection } from "./CredentialsSection";
 import { ReviewWebhookSection } from "./ReviewWebhookSection";
 import { useWorkspace } from "@/features/shell/workspace";
@@ -28,6 +29,7 @@ export function SettingsPage() {
       </header>
       {can("workspace:manage") && <NameSection key={workspace.name} />}
       <MembersSection />
+      <ProjectsSection />
       <CredentialsSection />
       {can("workspace:manage") && <ReviewWebhookSection />}
       {can("audit:read") && <AuditSection />}
@@ -86,6 +88,7 @@ function MembersSection() {
     void client.invalidateQueries({ queryKey: ["members", workspace.id] });
     void client.invalidateQueries({ queryKey: ["audit", workspace.id] });
     void client.invalidateQueries({ queryKey: meQuery.queryKey });
+    void client.invalidateQueries({ queryKey: ["projects", workspace.id] });
   };
   const add = useMutation({
     mutationFn: () =>
@@ -215,6 +218,12 @@ const ACTIONS: Record<string, string> = {
   "evaluation.started": "started an evaluation of",
   "evaluation.cancelled": "stopped an evaluation of",
   "harness.unarchived": "restored from archive",
+  "harness.moved": "moved",
+  "project.created": "created the project",
+  "project.updated": "changed the project",
+  "project.deleted": "deleted the project",
+  "project.member_set": "gave someone a role in",
+  "project.member_removed": "took away a role in",
   "fragment.created": "created the fragment",
   "fragment.changed": "changed the fragment",
   "fragment.described": "described the fragment",
@@ -228,7 +237,10 @@ const ACTIONS: Record<string, string> = {
 };
 
 function detail({ details }: AuditEvent): string {
-  const { revision, modules, role, previous, origin, stage, replaced, key, policy } = details as { policy?: string; stage?: string; key?: string; replaced?: number; revision?: number; modules?: string[]; role?: string; previous?: string; origin?: string };
+  const { revision, modules, role, previous, origin, stage, replaced, key, policy, person, private: hidden, from_project, to_project } = details as { person?: string; private?: boolean; from_project?: string | null; to_project?: string | null; policy?: string; stage?: string; key?: string; replaced?: number; revision?: number; modules?: string[]; role?: string; previous?: string; origin?: string };
+  if (from_project !== undefined) return to_project ? `Into ${to_project}` : `Out of ${from_project}`;
+  if (person) return previous ? `${person}, ${previous} to ${role}` : `${person}, ${role}`;
+  if (hidden !== undefined) return hidden ? "Private" : "Open to the workspace";
   if (policy) return `Asked by ${policy}`;
   if (key) return `${key}, for ${stage}`;
   if (stage) return revision ? `Revision ${revision} to ${stage}` : `Revision ${replaced} from ${stage}`;

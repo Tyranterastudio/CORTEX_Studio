@@ -125,6 +125,14 @@ answers when the chosen one fails.
 Sorting is one more model call, which counts towards the run's limits. A request can be worded to get
 another category, so use this to spend well and not to decide what someone may do.
 
+## Keep harnesses to some people
+
+Under **Settings**, an owner or admin creates a project and chooses its members. Someone's role in a project
+counts there instead of their role in the workspace. A private project and its harnesses are hidden from
+everyone else, except owners and admins. Put a harness in a project when you create it, or later with
+**Move to a project** in its menu. API keys, fragments and review notices still belong to the whole
+workspace, so a notice in your team's chat also names a private harness.
+
 ## Share prompt text between harnesses
 
 Under **Fragments**, write text that several harnesses need, such as a refund policy. In a harness, add
@@ -404,5 +412,5 @@ After changing a table: `cd backend && uv run alembic revision --autogenerate -m
 - [Running Tyrantera](docs/operations.md): settings, upgrades, backups, logs and what to do when something breaks
 - [Architecture](docs/architecture.md): the audit, how the system fits together, and its limits
 - [Roadmap](docs/roadmap.md): what each phase delivers
-- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md), [repeated calls](docs/adr/0007-idempotent-calls.md), [work that survives a restart](docs/adr/0008-durable-work.md)
+- Decisions: [stack](docs/adr/0001-stack.md), [configuration and revisions](docs/adr/0002-configuration-and-revisions.md), [identity and isolation](docs/adr/0003-identity-and-isolation.md), [releases](docs/adr/0004-releases.md), [access keys](docs/adr/0005-access-keys.md), [prompt fragments](docs/adr/0006-prompt-fragments.md), [repeated calls](docs/adr/0007-idempotent-calls.md), [work that survives a restart](docs/adr/0008-durable-work.md), [projects](docs/adr/0009-projects.md)
 - [CLAUDE.md](CLAUDE.md): the full product specification

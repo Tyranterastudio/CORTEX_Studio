@@ -1,11 +1,13 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
-import { call, http, type HarnessSummary } from "@/api/client";
-import { harnessKeys } from "@/api/queries";
+import { Link, useSearchParams } from "react-router";
+import { call, http, type HarnessSummary, type Project } from "@/api/client";
+import { harnessKeys, projectsQuery } from "@/api/queries";
 import { EmptyState, ErrorState, Loading, TimeAgo } from "@/components/feedback";
 import { Wire } from "@/components/Wire";
+import { ProjectSelect } from "@/features/projects/ProjectSelect";
+import { PrivateMark } from "@/features/projects/ProjectsSection";
 import { useWorkspace } from "@/features/shell/workspace";
 import { MODULES, plural } from "../lib/modules";
 import { useDebounced } from "../lib/useDebounced";
@@ -16,13 +18,19 @@ export function HarnessListPage() {
   const [text, setText] = useState("");
   const [archived, setArchived] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const projects = useQuery(projectsQuery(workspace.id)).data ?? [];
+  const project = params.get("project") ?? "";
+  const chosen = projects.find((p) => p.id === project);
+  // Where this person may put a new one.
+  const writable = projects.filter((p) => p.permissions.includes("harness:write"));
   const search = useDebounced(text.trim(), 250);
   const query = useInfiniteQuery({
-    queryKey: [...harnessKeys.list(workspace.id), { search, archived }],
+    queryKey: [...harnessKeys.list(workspace.id), { search, archived, project }],
     queryFn: ({ pageParam }) =>
       call(
         http.GET("/v1/workspaces/{workspace_id}/harnesses", {
-          params: { path: { workspace_id: workspace.id }, query: { search, archived, ...(pageParam && { cursor: pageParam }) } },
+          params: { path: { workspace_id: workspace.id }, query: { search, archived, ...(project && { project_id: project }), ...(pageParam && { cursor: pageParam }) } },
         }),
       ),
     initialPageParam: "",
@@ -30,7 +38,7 @@ export function HarnessListPage() {
     placeholderData: keepPreviousData,
   });
   const harnesses = query.data?.pages.flatMap((p) => p.items) ?? [];
-  const createButton = can("harness:write") && (
+  const createButton = (can("harness:write") || writable.length > 0) && (
     <button type="button" className="button primary" onClick={() => setCreating(true)}>
       <Plus size={16} aria-hidden /> New harness
     </button>
@@ -51,6 +59,15 @@ export function HarnessListPage() {
           <Search size={16} aria-hidden />
           <input type="search" placeholder="Search by name" aria-label="Search by name" value={text} onChange={(e) => setText(e.target.value)} />
         </label>
+        {(projects.length > 0 || project) && (
+          <ProjectSelect
+            label="Project"
+            projects={projects}
+            value={project}
+            none="All projects"
+            onChange={(id) => setParams(id ? { project: id } : {}, { replace: true })}
+          />
+        )}
         <label className="inline-check">
           <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Show archived
         </label>
@@ -64,6 +81,10 @@ export function HarnessListPage() {
           <EmptyState title="No matches">No {archived ? "archived " : ""}harness has “{search}” in its name.</EmptyState>
         ) : archived ? (
           <EmptyState title="Nothing archived">Archived harnesses are kept here, with their revisions.</EmptyState>
+        ) : project ? (
+          <EmptyState title={chosen ? `No harnesses in ${chosen.name}` : "Project not found"}>
+            {chosen ? "Create one here, or move one from its own menu." : "It does not exist, or you are not a member."}
+          </EmptyState>
         ) : (
           <EmptyState title="Wire up your first harness" action={createButton}>
             Start with system instructions and a model. Limits, retries and context already have safe defaults.
@@ -72,7 +93,7 @@ export function HarnessListPage() {
       ) : (
         <ul className="harness-list">
           {harnesses.map((h) => (
-            <Row key={h.id} harness={h} />
+            <Row key={h.id} harness={h} project={projects.find((p) => p.id === h.project_id)} />
           ))}
         </ul>
       )}
@@ -81,12 +102,12 @@ export function HarnessListPage() {
           Show more
         </button>
       )}
-      {creating && <CreateDialog onClose={() => setCreating(false)} />}
+      {creating && <CreateDialog projects={writable} preset={writable.some((p) => p.id === project) ? project : ""} onClose={() => setCreating(false)} />}
     </main>
   );
 }
 
-function Row({ harness: h }: { harness: HarnessSummary }) {
+function Row({ harness: h, project }: { harness: HarnessSummary; project: Project | undefined }) {
   const { workspace } = useWorkspace();
   const health = h.error_count
     ? { tone: "error", text: `${plural(h.error_count, "error")} to fix` }
@@ -99,6 +120,7 @@ function Row({ harness: h }: { harness: HarnessSummary }) {
         <span className="row-name">
           <strong>{h.name}</strong>
           <span>{h.description || h.models.join(", ") || "No model yet"}</span>
+          {project && <span>In {project.name}{project.private && <PrivateMark />}</span>}
         </span>
         <span className="row-wires" aria-hidden>
           {MODULES.map((m) => (

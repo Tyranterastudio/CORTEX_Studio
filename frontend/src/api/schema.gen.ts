@@ -755,6 +755,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move Harness
+         * @description Changes who can see the harness and what they may do with it.
+         */
+        put: operations["move_harness_v1_workspaces__workspace_id__harnesses__harness_id__project_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/harnesses/{harness_id}/releases": {
         parameters: {
             query?: never;
@@ -1070,6 +1090,92 @@ export interface paths {
         head?: never;
         /** Change Role */
         patch: operations["change_role_v1_workspaces__workspace_id__members__user_id__patch"];
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Projects
+         * @description The projects you may see, by name.
+         */
+        get: operations["list_projects_v1_workspaces__workspace_id__projects_get"];
+        put?: never;
+        /** Create Project */
+        post: operations["create_project_v1_workspaces__workspace_id__projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Project
+         * @description Only one without harnesses, since those of a private one would become visible to all.
+         */
+        delete: operations["delete_project_v1_workspaces__workspace_id__projects__project_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Project */
+        patch: operations["change_project_v1_workspaces__workspace_id__projects__project_id__patch"];
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Project Members
+         * @description Who has a role of their own in it. In an open one the others keep their workspace role.
+         */
+        get: operations["list_project_members_v1_workspaces__workspace_id__projects__project_id__members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Project Member
+         * @description Give someone in the workspace a role in this project, or another one.
+         */
+        put: operations["set_project_member_v1_workspaces__workspace_id__projects__project_id__members__user_id__put"];
+        post?: never;
+        /**
+         * Remove Project Member
+         * @description Take their role in the project away. In an open project their workspace role counts again.
+         */
+        delete: operations["remove_project_member_v1_workspaces__workspace_id__projects__project_id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/workspaces/{workspace_id}/review-webhook": {
@@ -2600,6 +2706,11 @@ export interface components {
             description: string;
             /** Name */
             name: string;
+            /**
+             * Project Id
+             * @description Your role there has to allow it. Null puts it in none.
+             */
+            project_id?: string | null;
         };
         /** HarnessOut */
         HarnessOut: {
@@ -2624,6 +2735,13 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Permissions
+             * @description What you may do with this harness, which its project can change.
+             */
+            permissions: components["schemas"]["Permission"][];
+            /** Project Id */
+            project_id: string | null;
             report: components["schemas"]["ConfigReport"];
             /**
              * Updated At
@@ -2649,6 +2767,14 @@ export interface components {
             description?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** HarnessPlace */
+        HarnessPlace: {
+            /**
+             * Project Id
+             * @description Null takes it out of its project.
+             */
+            project_id: string | null;
         };
         /** HarnessSummary */
         HarnessSummary: {
@@ -2678,6 +2804,13 @@ export interface components {
             };
             /** Name */
             name: string;
+            /**
+             * Permissions
+             * @description What you may do with this harness, which its project can change.
+             */
+            permissions: components["schemas"]["Permission"][];
+            /** Project Id */
+            project_id: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -3417,7 +3550,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "harness:read" | "harness:write" | "harness:run" | "run:review" | "evaluation:write" | "release:staging" | "release:production" | "harness:archive" | "credentials:manage" | "workspace:manage" | "members:manage" | "audit:read";
+        Permission: "harness:read" | "harness:write" | "harness:run" | "run:review" | "evaluation:write" | "release:staging" | "release:production" | "harness:archive" | "credentials:manage" | "workspace:manage" | "members:manage" | "projects:manage" | "audit:read";
         /**
          * PersonalData
          * @enum {string}
@@ -3526,6 +3659,105 @@ export interface components {
             input: number;
             /** Output */
             output: number;
+        };
+        /** ProjectIn */
+        ProjectIn: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /**
+             * Private
+             * @description Hides it and its harnesses from everyone but its members, and owners and admins of the workspace.
+             * @default false
+             */
+            private: boolean;
+        };
+        /** ProjectMemberIn */
+        ProjectMemberIn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "developer" | "evaluator" | "operator" | "viewer";
+        };
+        /** ProjectMemberOut */
+        ProjectMemberOut: {
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
+            /** @description Counts here instead of the one in the workspace. */
+            role: components["schemas"]["Role"];
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** @description An owner or admin can do everything here, whatever their role in the project. */
+            workspace_role: components["schemas"]["Role"];
+        };
+        /** ProjectOut */
+        ProjectOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Private */
+            private: boolean;
+        };
+        /** ProjectPatch */
+        ProjectPatch: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Private */
+            private?: boolean | null;
+        };
+        /** ProjectSummary */
+        ProjectSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /**
+             * Harness Count
+             * @description Without archived ones.
+             */
+            harness_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Permissions
+             * @description What you may do with its harnesses.
+             */
+            permissions: components["schemas"]["Permission"][];
+            /** Private */
+            private: boolean;
+            /** @description The one that counts for you there. */
+            role: components["schemas"]["Role"];
         };
         /** PromoteIn */
         PromoteIn: {
@@ -5883,6 +6115,8 @@ export interface operations {
             query?: {
                 search?: string;
                 archived?: boolean;
+                /** @description Only those in it. */
+                project_id?: string | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -6512,6 +6746,42 @@ export interface operations {
             };
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    move_harness_v1_workspaces__workspace_id__harnesses__harness_id__project_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harness_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarnessPlace"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {
@@ -7323,6 +7593,250 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MemberOut"];
                 };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_projects_v1_workspaces__workspace_id__projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSummary"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_project_v1_workspaces__workspace_id__projects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_project_v1_workspaces__workspace_id__projects__project_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_project_v1_workspaces__workspace_id__projects__project_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_project_members_v1_workspaces__workspace_id__projects__project_id__members_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberOut"][];
+                };
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_project_member_v1_workspaces__workspace_id__projects__project_id__members__user_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                user_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectMemberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request was refused */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_project_member_v1_workspaces__workspace_id__projects__project_id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                user_id: string;
+                workspace_id: string;
+            };
+            cookie?: {
+                tyr_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request was refused */
             "4XX": {

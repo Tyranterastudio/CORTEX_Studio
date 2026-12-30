@@ -21,7 +21,15 @@ from tyrantera.harness.runtime.prepare import run_blockers
 from tyrantera.harness.runtime.provider import ProviderError, ToolCall
 from tyrantera.harness.runtime.runner import RunEvent, Runner
 from tyrantera.harness.runtime.toolbox import Answer, ToolEvent
-from tyrantera.identity.access import Access, CurrentUser, Permission, require
+from tyrantera.identity.access import (
+    Access,
+    CurrentUser,
+    Permission,
+    may,
+    require,
+    require_somewhere,
+    roles_in,
+)
 
 router = APIRouter(prefix="/v1", tags=["runs"])
 
@@ -127,15 +135,22 @@ async def run_harness(
 
 @router.post("/workspaces/{workspace_id}/runs/{run_id}/approvals/{call_id}", status_code=204)
 async def decide_tool_call(
-    run_id: uuid.UUID, call_id: uuid.UUID, body: ApprovalIn, access: CanRun, request: Request
+    run_id: uuid.UUID,
+    call_id: uuid.UUID,
+    body: ApprovalIn,
+    access: Annotated[Access, Depends(require_somewhere(Permission.harness_run))],
+    session: SessionDep,
+    request: Request,
 ) -> None:
     """Approve or decline what one of your runs is waiting on: a tool call or a policy."""
+    roles = await roles_in(session, access)
     runner: Runner = request.app.state.runner
     runner.decide(
         workspace_id=access.workspace.id,
         run_id=run_id,
         call_id=call_id,
         user_id=access.user.id,
+        harnesses={h for h, role in roles.items() if may(role, Permission.harness_run)},
         approved=body.approved,
     )
 

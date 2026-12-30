@@ -22,7 +22,7 @@ from tyrantera.harness.domain.config import Provider, Slug
 from tyrantera.harness.models import Credential, Harness, HarnessRevision
 from tyrantera.harness.runtime.http_tool import OWN_HEADERS
 from tyrantera.harness.runtime.network import Network, origin_of, parse_url
-from tyrantera.identity.access import Access, Permission, require
+from tyrantera.identity.access import Access, Permission, require, visible_harnesses
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/credentials", tags=["credentials"])
 
@@ -129,8 +129,8 @@ async def _find(session: AsyncSession, access: Access, name: str) -> Credential:
     return row
 
 
-async def _users(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, list[str]]:
-    """Harness names by the credential they use."""
+async def _users(session: AsyncSession, access: Access) -> dict[str, list[str]]:
+    """Names of harnesses that this person may see, by the credential they use."""
     named = [
         func.jsonb_path_query_array(HarnessRevision.config, cast(path, JSONPATH))
         for path in ("$.tools.items[*].handler.credential", "$.models.bindings[*].credential")
@@ -142,7 +142,7 @@ async def _users(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, li
             (HarnessRevision.harness_id == Harness.id)
             & (HarnessRevision.number == Harness.head_revision),
         )
-        .where(Harness.workspace_id == workspace_id, Harness.archived_at.is_(None))
+        .where(Harness.id.in_(visible_harnesses(access)), Harness.archived_at.is_(None))
         .order_by(Harness.name)
     )
     users: dict[str, list[str]] = {}
@@ -175,7 +175,7 @@ async def list_credentials(
         .where(Credential.workspace_id == access.workspace.id)
         .order_by(Credential.name)
     )
-    users = await _users(session, access.workspace.id)
+    users = await _users(session, access)
     return CredentialList(
         can_store=vault is not None,
         model_origins={p: origin_of(httpx.URL(u)) for p, u in model_urls(settings).items()},
@@ -205,7 +205,7 @@ async def add_credential(
         raise Conflict("This name is taken. Choose another.", code="name_taken") from error
     _audit(session, access, row, "credential.added")
     await session.commit()
-    users = await _users(session, access.workspace.id)
+    users = await _users(session, access)
     return _out(row, vault, users.get(row.name, []))
 
 

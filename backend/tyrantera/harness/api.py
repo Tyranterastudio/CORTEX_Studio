@@ -34,10 +34,20 @@ from tyrantera.harness.domain.validation import (
     validate,
 )
 from tyrantera.harness.models import Harness, HarnessRevision
+from tyrantera.harness.projects import in_project
 from tyrantera.harness.releases import refuse_while_live
 from tyrantera.harness.runtime.output import check
 from tyrantera.harness.runtime.prepare import run_blockers
-from tyrantera.identity.access import Access, CurrentUser, Permission, require
+from tyrantera.identity.access import (
+    ROLE_PERMISSIONS,
+    Access,
+    CurrentUser,
+    Permission,
+    ensure,
+    require,
+    require_somewhere,
+)
+from tyrantera.identity.models import Role
 
 router = APIRouter(prefix="/v1", tags=["harnesses"])
 
@@ -57,6 +67,9 @@ class HarnessCreate(BaseModel):
     name: Name
     description: Description = ""
     config: HarnessConfig = Field(default_factory=HarnessConfig)
+    project_id: uuid.UUID | None = Field(
+        default=None, description="Your role there has to allow it. Null puts it in none."
+    )
 
 
 class HarnessPatch(BaseModel):
@@ -133,6 +146,10 @@ class ModelRegistry(BaseModel):
 
 class HarnessSummary(BaseModel):
     id: uuid.UUID
+    project_id: uuid.UUID | None
+    permissions: list[Permission] = Field(
+        description="What you may do with this harness, which its project can change."
+    )
     name: str
     description: str
     head_revision: int
@@ -153,6 +170,10 @@ class HarnessPage(BaseModel):
 class HarnessOut(BaseModel):
     id: uuid.UUID
     workspace_id: uuid.UUID
+    project_id: uuid.UUID | None
+    permissions: list[Permission] = Field(
+        description="What you may do with this harness, which its project can change."
+    )
     name: str
     description: str
     head_revision: int
@@ -164,11 +185,13 @@ class HarnessOut(BaseModel):
     report: ConfigReport
 
     @classmethod
-    def build(cls, harness: Harness, revision: HarnessRevision) -> "HarnessOut":
+    def build(cls, harness: Harness, revision: HarnessRevision, role: Role) -> "HarnessOut":
         config = load_config(revision.config)
         return cls(
             id=harness.id,
             workspace_id=harness.workspace_id,
+            project_id=harness.project_id,
+            permissions=sorted(ROLE_PERMISSIONS[role]),
             name=harness.name,
             description=harness.description,
             head_revision=harness.head_revision,
@@ -284,20 +307,29 @@ async def list_harnesses(
     session: SessionDep,
     search: Annotated[str, Query(max_length=80)] = "",
     archived: bool = False,
+    project_id: Annotated[uuid.UUID | None, Query(description="Only those in it.")] = None,
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> HarnessPage:
     rows = await service.list_page(
-        session, access, search=search, archived=archived, cursor=cursor, limit=limit + 1
+        session,
+        access,
+        search=search,
+        archived=archived,
+        project_id=project_id,
+        cursor=cursor,
+        limit=limit + 1,
     )
     items = []
-    for harness, revision in rows[:limit]:
+    for harness, revision, role in rows[:limit]:
         config = load_config(revision.config)
         issues = validate(config)
         errors = sum(i.severity == Severity.error for i in issues)
         items.append(
             HarnessSummary(
                 id=harness.id,
+                project_id=harness.project_id,
+                permissions=sorted(ROLE_PERMISSIONS[role]),
                 name=harness.name,
                 description=harness.description,
                 head_revision=harness.head_revision,
@@ -317,23 +349,34 @@ async def list_harnesses(
     )
 
 
-async def _out(session: SessionDep, harness: Harness) -> HarnessOut:
+async def _out(session: SessionDep, access: Access, harness: Harness) -> HarnessOut:
     revision = await service.get_revision(session, harness, harness.head_revision)
-    return HarnessOut.build(harness, revision)
+    return HarnessOut.build(harness, revision, access.role)
 
 
 @router.post("/workspaces/{workspace_id}/harnesses", status_code=201)
-async def create_harness(body: HarnessCreate, access: CanWrite, session: SessionDep) -> HarnessOut:
+async def create_harness(
+    body: HarnessCreate,
+    access: Annotated[Access, Depends(require_somewhere(Permission.harness_write))],
+    session: SessionDep,
+) -> HarnessOut:
+    access = await in_project(session, access, body.project_id)
+    ensure(access.role, Permission.harness_write)
     harness = await service.create(
-        session, access, name=body.name, description=body.description, config=body.config
+        session,
+        access,
+        name=body.name,
+        description=body.description,
+        config=body.config,
+        project_id=body.project_id,
     )
     await session.commit()
-    return await _out(session, harness)
+    return await _out(session, access, harness)
 
 
 @router.get("/workspaces/{workspace_id}/harnesses/{harness_id}")
 async def get_harness(harness_id: uuid.UUID, access: CanRead, session: SessionDep) -> HarnessOut:
-    return await _out(session, await service.get(session, access, harness_id))
+    return await _out(session, access, await service.get(session, access, harness_id))
 
 
 @router.patch("/workspaces/{workspace_id}/harnesses/{harness_id}")
@@ -344,7 +387,7 @@ async def update_harness(
         session, access, harness_id, name=body.name, description=body.description
     )
     await session.commit()
-    return await _out(session, harness)
+    return await _out(session, access, harness)
 
 
 @router.post("/workspaces/{workspace_id}/harnesses/{harness_id}/archive")
@@ -354,7 +397,7 @@ async def archive_harness(
     harness = await service.set_archived(session, access, harness_id, True)
     await refuse_while_live(session, harness)
     await session.commit()
-    return await _out(session, harness)
+    return await _out(session, access, harness)
 
 
 @router.post("/workspaces/{workspace_id}/harnesses/{harness_id}/unarchive")
@@ -363,7 +406,7 @@ async def unarchive_harness(
 ) -> HarnessOut:
     harness = await service.set_archived(session, access, harness_id, False)
     await session.commit()
-    return await _out(session, harness)
+    return await _out(session, access, harness)
 
 
 @router.put("/workspaces/{workspace_id}/harnesses/{harness_id}/config")
@@ -380,7 +423,7 @@ async def save_config(
         message=body.message,
     )
     await session.commit()
-    return HarnessOut.build(harness, revision)
+    return HarnessOut.build(harness, revision, access.role)
 
 
 @router.get("/workspaces/{workspace_id}/harnesses/{harness_id}/revisions")
@@ -437,7 +480,7 @@ async def restore_revision(
         session, access, harness_id, number, base_revision=body.base_revision
     )
     await session.commit()
-    return HarnessOut.build(harness, revision)
+    return HarnessOut.build(harness, revision, access.role)
 
 
 @router.get("/workspaces/{workspace_id}/harnesses/{harness_id}/compare")

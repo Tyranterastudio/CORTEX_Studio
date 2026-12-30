@@ -3,7 +3,7 @@ import { ChevronDown, LogOut, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { call, errorMessage, http, type Workspace } from "@/api/client";
-import { meQuery, reviewsQuery, useMe } from "@/api/queries";
+import { meQuery, projectsQuery, reviewsQuery, useMe } from "@/api/queries";
 import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/feedback";
 import { Menu } from "@/components/Menu";
@@ -96,7 +96,7 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
         <nav aria-label="Workspace">
           <NavLink to={`/w/${workspace.id}`} end className={({ isActive }) => (isActive || inHarness ? "active" : "")}>Harnesses</NavLink>
           <NavLink to={`/w/${workspace.id}/fragments`}>Fragments</NavLink>
-          {workspace.permissions.includes("run:review") && <ReviewsLink workspaceId={workspace.id} />}
+          <ReviewsLink workspace={workspace} />
           <NavLink to={`/w/${workspace.id}/settings`}>Settings</NavLink>
         </nav>
       )}
@@ -111,8 +111,12 @@ function TopBar({ workspace }: { workspace: Workspace | null }) {
   );
 }
 
-function ReviewsLink({ workspaceId }: { workspaceId: string }) {
-  const waiting = useQuery(reviewsQuery(workspaceId)).data?.length ?? 0;
+function ReviewsLink({ workspace }: { workspace: Workspace }) {
+  const workspaceId = workspace.id;
+  const projects = useQuery(projectsQuery(workspaceId)).data ?? [];
+  const reviewer = [workspace, ...projects].some((place) => place.permissions.includes("run:review"));
+  const waiting = useQuery({ ...reviewsQuery(workspaceId), enabled: reviewer }).data?.length ?? 0;
+  if (!reviewer) return null;
   return (
     <>
       <NavLink to={`/w/${workspaceId}/reviews`}>

@@ -473,6 +473,7 @@ out.
 |---|---|---|
 | `users`, `user_sessions`, `login_failures` | Accounts and sign-in | Argon2id passwords; only a hash of each session token |
 | `workspaces`, `memberships` | Tenants and roles | At least one owner, enforced under a lock |
+| `projects`, `project_members` | Harnesses with access of their own | A member belongs to the workspace; no deleting while harnesses are in it |
 | `harnesses` | Name, latest revision number, archive state | |
 | `harness_revisions` | One full configuration per save | Append-only by database trigger |
 | `test_sets`, `evaluation_cases` | Test cases, by set | |
@@ -598,7 +599,8 @@ security policy allows nothing else (`core/docs.py`). Its files are 2 MB, so the
 - **No password reset, email verification or invitations.** A person must sign up before they can be
   added to a workspace.
 - **Isolation is enforced in application code and foreign keys**, not Postgres row-level security.
-- **A harness belongs directly to a workspace.** Projects inside a workspace are not modelled yet.
+- **Projects hold only harnesses.** API keys, fragments, the review channel and the audit log belong to the
+  workspace ([ADR-0009](adr/0009-projects.md)).
 - **The TypeScript client is not published**, and there is none for other languages. Applications install
   it from a file built in this repository.
 - **The client's longer wait relies on how Node's own `fetch` finds its connections**, which Node does not

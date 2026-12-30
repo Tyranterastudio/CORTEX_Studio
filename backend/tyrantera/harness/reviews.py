@@ -1,9 +1,10 @@
-"""Runs that a policy handed to a reviewer: someone in the workspace other than who started them."""
+"""Runs that a policy handed to a reviewer: someone who may review the harness, but not
+who started them."""
 
 import asyncio
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -12,13 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tyrantera.core.errors import NotFound
 from tyrantera.harness.runtime.engine import ApprovalEvent, Verdict
-from tyrantera.identity.access import ROLE_PERMISSIONS, Permission
-from tyrantera.identity.models import Membership
+from tyrantera.identity.access import Permission, harness_roles, may
+from tyrantera.identity.models import Role
 
 logger = logging.getLogger(__name__)
 
 REVIEW_SECONDS = 600
-_REVIEWERS = [role for role, may in ROLE_PERMISSIONS.items() if Permission.run_review in may]
+_REVIEWERS = {role for role in Role if may(role, Permission.run_review)}
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ class Reviews:
         self._open: dict[uuid.UUID, Review] = {}
 
     async def ask(self, review: Review) -> Verdict:
-        """Wait for a reviewer. Says so at once when the workspace has nobody else to ask."""
+        """Wait for a reviewer. Says so at once when there is nobody else to ask."""
         if not await self._has_reviewer(review):
             return "nobody"
         key = review.about.approval_id
@@ -73,31 +74,35 @@ class Reviews:
             self._open.pop(key, None)
             review.answer.cancel()
 
-    def waiting(self, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[Review]:
-        """What this reviewer can answer, oldest first. Their own runs are for someone else."""
+    def waiting(self, user_id: uuid.UUID, roles: Mapping[uuid.UUID, Role]) -> list[Review]:
+        """What this person can answer, oldest first. Their own runs are for someone else.
+
+        `roles` are those that they have, by harness.
+        """
         return [
             r
             for r in self._open.values()
-            if r.workspace_id == workspace_id and r.user_id != user_id
+            if roles.get(r.harness_id) in _REVIEWERS and r.user_id != user_id
         ]
 
-    def find(self, workspace_id: uuid.UUID, user_id: uuid.UUID, key: uuid.UUID) -> Review:
-        for review in self.waiting(workspace_id, user_id):
+    def find(self, user_id: uuid.UUID, roles: Mapping[uuid.UUID, Role], key: uuid.UUID) -> Review:
+        for review in self.waiting(user_id, roles):
             if review.about.approval_id == key:
                 return review
         raise NotFound("This is no longer waiting for a reviewer.")
 
-    def take(self, workspace_id: uuid.UUID, user_id: uuid.UUID, key: uuid.UUID) -> Review:
+    def take(self, user_id: uuid.UUID, roles: Mapping[uuid.UUID, Role], key: uuid.UUID) -> Review:
         """Claim a review, so nobody else can answer it. Whoever takes it has to settle `answer`."""
-        review = self.find(workspace_id, user_id, key)
+        review = self.find(user_id, roles, key)
         del self._open[key]
         return review
 
     async def _has_reviewer(self, review: Review) -> bool:
-        query = select(Membership.user_id).where(
-            Membership.workspace_id == review.workspace_id, Membership.role.in_(_REVIEWERS)
+        people = harness_roles().subquery()
+        query = select(people.c.user_id).where(
+            people.c.harness_id == review.harness_id, people.c.role.in_(_REVIEWERS)
         )
         if review.user_id is not None:
-            query = query.where(Membership.user_id != review.user_id)
+            query = query.where(people.c.user_id != review.user_id)
         async with self._sessionmaker() as session:
             return (await session.scalar(query.limit(1))) is not None
