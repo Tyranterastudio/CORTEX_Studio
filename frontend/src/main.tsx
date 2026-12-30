@@ -1,5 +1,6 @@
 import "@fontsource-variable/space-grotesk/wght.css";
-import "@fontsource/commit-mono/400.css";
+import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/geist-mono/wght.css";
 import "./styles/base.css";
 import "./styles/studio.css";
 import "./styles/overview.css";

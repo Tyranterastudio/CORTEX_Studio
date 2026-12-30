@@ -1,16 +1,19 @@
-/* The dark look of tyrantera.com. Everything on screen takes its colours from here. */
+/* The look of tyrantera.com, with its own values where it has one. Everything on screen takes its
+   colours from here. */
 :root {
   /* From the page up: each layer is a little lighter than the one it lies on. */
   --void: #05070c;
-  --surface: #0a0f18;
-  --raised: #111927;
-  --selected: #172a3d;
-  --line: #1b2636;
-  --line-strong: #5f7189;
+  --surface: #090d15;
+  --raised: #0e1420;
+  --selected: #172032;
+  --line: #a8c6e821;
+  /* Around something to press, and around something to fill in. */
+  --line-press: #a8c6e847;
+  --line-strong: #62748a;
 
-  --ink: #f0f5fa;
-  --ink-2: #9fb0c3;
-  --ink-3: #c9d6e3;
+  --ink: #eff5f9;
+  --ink-2: #a3b2c1;
+  --ink-3: #cbd6e0;
   /* Text on something light. */
   --on-light: #05070c;
 
@@ -21,19 +24,18 @@
   --fails: #b9a3f0;
   --proof: #8edbb5;
 
-  /* The logo's blue leads: actions, focus and what is selected. */
-  --accent: #7cc4e8;
-  --accent-hover: #a3d8f2;
+  /* For what is chosen, current or focused. Main actions are white. */
+  --accent: #5fe9e4;
   /* Bars and dots, a step darker so that large areas do not glare. */
-  --mark: #4fa3cc;
-  --mark-bad: #e0675a;
+  --mark: #4f7df0;
+  --mark-bad: #e0616b;
 
   --signal: #f0c040;
-  --error: #ff8f84;
-  --warning: #f2c14e;
+  --error: #ff7f88;
+  --warning: #f5b95f;
   --ok: #8edbb5;
   --danger: #c4372c;
-  --focus: #a3d8f2;
+  --focus: #5fe9e4;
 
   /* Tinted grounds with their text. */
   --amber-ground: #221c0c;
@@ -48,9 +50,10 @@
 
   --shadow: 0 20px 56px rgb(0 0 0 / 0.6);
 
-  --sans: "Space Grotesk Variable", system-ui, sans-serif;
-  --code: "Commit Mono", ui-monospace, monospace;
-  --radius: 6px;
+  --sans: "Geist Variable", system-ui, sans-serif;
+  --display: "Space Grotesk Variable", var(--sans);
+  --code: "Geist Mono Variable", ui-monospace, monospace;
+  --radius: 4px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -59,10 +62,11 @@ body { margin: 0; background: var(--void); color: var(--ink); font: 400 15px/1.5
 h1, h2, h3, h4, p, ul, ol, dl, dd, fieldset, pre { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 fieldset { border: 0; min-width: 0; }
-h1, h2 { letter-spacing: -0.01em; line-height: 1.2; text-wrap: balance; }
-h1 { font-size: 28px; font-weight: 640; }
-h2 { font-size: 21px; font-weight: 640; }
-h3 { font-size: 15px; font-weight: 640; }
+h1, h2, h3 { font-family: var(--display); }
+h1, h2 { line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 32px; font-weight: 500; letter-spacing: -0.03em; }
+h2 { font-size: 22px; font-weight: 500; letter-spacing: -0.025em; }
+h3 { font-size: 15px; font-weight: 500; }
 h4 { font-size: 15px; font-weight: 600; }
 a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -77,14 +81,14 @@ code, .code { font-family: var(--code); font-size: 0.9em; }
 /* Buttons */
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 36px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius);
-  background: var(--surface); font-weight: 560; text-decoration: none; white-space: nowrap;
+  min-height: 36px; padding: 6px 16px; border: 1px solid var(--line-press); border-radius: 999px;
+  background: var(--surface); font-weight: 500; text-decoration: none; white-space: nowrap;
   transition: background-color 120ms, border-color 120ms;
 }
 .button:hover:not(:disabled) { background: var(--raised); border-color: var(--ink-2); }
 .button:disabled { opacity: 0.55; }
-.button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-light); }
-.button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.button.primary { background: var(--ink); border-color: var(--ink); color: var(--on-light); }
+.button.primary:hover:not(:disabled) { background: #fff; border-color: #fff; }
 .button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .button.danger:hover:not(:disabled) { background: #a82d23; }
 .button.quiet { border-color: transparent; background: transparent; }
@@ -128,7 +132,7 @@ input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); column-gap: 18px; }
 
 /* Dialog */
-.dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .dialog::backdrop { background: rgb(2 4 8 / 0.72); }
 .dialog-body { padding: 20px 24px 24px; }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }

@@ -6,12 +6,12 @@
 /* Totals read as one line of figures, not as a row of cards. */
 .totals { display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; gap: 18px 32px; margin-bottom: 26px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
 .totals dt { color: var(--ink-2); font-size: 14px; }
-.totals dd { font-size: 30px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.totals dd { font-family: var(--display); font-size: 34px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.25; font-variant-numeric: tabular-nums; }
 
 .overview-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
-.panel { position: relative; min-width: 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.panel { position: relative; min-width: 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .panel > header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
-.panel h2 { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.panel h2 { font-size: 18px; }
 .panel > header a { color: var(--accent); font-size: 14px; }
 .panel > .view-switch { width: fit-content; }
 .panel .daily { max-width: none; margin: 14px 0 0; }
@@ -48,7 +48,7 @@
 
 /* Before the first run */
 .getting-started { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px 72px; padding-top: 24px; }
-.start-intro h2 { font-size: clamp(32px, 4vw, 52px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.06; }
+.start-intro h2 { font-size: clamp(36px, 4.6vw, 66px); letter-spacing: -0.045em; line-height: 1.02; }
 .start-intro p { margin-top: 18px; color: var(--ink-2); font-size: 17px; max-width: 46ch; }
 .start-steps li { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 16px; padding-bottom: 28px; }
 .start-steps li:not(:last-child)::before { content: ""; position: absolute; left: 14px; top: 34px; bottom: 4px; width: 2px; background: var(--line); }
