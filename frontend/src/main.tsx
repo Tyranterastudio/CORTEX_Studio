@@ -1,7 +1,8 @@
-import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/space-grotesk/wght.css";
 import "@fontsource/commit-mono/400.css";
 import "./styles/base.css";
 import "./styles/studio.css";
+import "./styles/overview.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";

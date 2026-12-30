@@ -37,7 +37,7 @@ export function PageGuide() {
       (target as HTMLElement).focus({ preventScroll: true });
     };
     const announce = () => {
-      if (window.location.pathname === path || document.title === "Tyrantera") return;
+      if (window.location.pathname === path || document.title === "Cortex Studio") return;
       path = window.location.pathname;
       if (status.current) status.current.textContent = document.title;
     };

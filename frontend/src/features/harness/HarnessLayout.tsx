@@ -28,7 +28,7 @@ export function HarnessLayout() {
   if (!query.data) {
     return (
       <main id="main">
-        <title>Harness not loaded · Tyrantera</title>
+        <title>Harness not loaded · Cortex Studio</title>
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       </main>
     );
@@ -161,7 +161,7 @@ function LoadedHarness({ harness, refresh }: { harness: Harness; refresh: () => 
 
   return (
     <Draft value={context}>
-      <title>{`${pageName(pathname.slice(base.length + 1))} · ${harness.name} · Tyrantera`}</title>
+      <title>{`${pageName(pathname.slice(base.length + 1))} · ${harness.name} · Cortex Studio`}</title>
       <div className="harness">
         <HarnessHeader harness={harness} config={config} base={base} />
         <Outlet context={session} />
@@ -243,7 +243,7 @@ function HarnessHeader({ harness, config, base }: { harness: Harness; config: Ha
       <div className="harness-title">
         <h1>{harness.name}</h1>
         <p>
-          {project && <><Link to={`/w/${workspace.id}?project=${project.id}`}>{project.name}</Link>{project.private && " (private)"}. </>}
+          {project && <><Link to={`/w/${workspace.id}/harnesses?project=${project.id}`}>{project.name}</Link>{project.private && " (private)"}. </>}
           Revision {harness.head_revision}, updated <TimeAgo iso={harness.updated_at} />
         </p>
       </div>

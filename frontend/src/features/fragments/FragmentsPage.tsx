@@ -32,7 +32,7 @@ export function FragmentsPage() {
   if (!fragments.length) {
     return (
       <main className="page" id="main">
-        <title>Fragments · Tyrantera</title>
+        <title>Fragments · Cortex Studio</title>
         <h1>Fragments</h1>
         <EmptyState title="Write it once, use it in every harness" action={newButton}>
           A fragment is prompt text that harnesses share, such as a refund policy or a house style. Each harness keeps the revision it has until you update it there.
@@ -43,7 +43,7 @@ export function FragmentsPage() {
   }
   return (
     <main className="fragments" id="main">
-      <title>Fragments · Tyrantera</title>
+      <title>Fragments · Cortex Studio</title>
       <nav className="fragment-list" aria-label="Fragments">
         <header>
           <h1>Fragments</h1>

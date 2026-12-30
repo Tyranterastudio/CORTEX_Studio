@@ -20,7 +20,7 @@ export function ReviewsPage() {
   const query = useQuery({ ...reviewsQuery(workspace.id), enabled: allowed });
   return (
     <main className="page" id="main">
-      <title>Reviews · Tyrantera</title>
+      <title>Reviews · Cortex Studio</title>
       <div className="page-head">
         <div>
           <h1>Reviews</h1>

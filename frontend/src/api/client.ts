@@ -24,6 +24,7 @@ export type LocalModels = Schemas["LocalModels"];
 export type Run = Schemas["RunOut"];
 export type Trace = Schemas["TraceOut"];
 export type Usage = Schemas["Usage"];
+export type Overview = Schemas["Overview"];
 export type RunInput = Schemas["RunIn"];
 export type RunEvent = Schemas["RunEventLine"];
 export type CaseSet = Schemas["CaseSetOut"];

@@ -77,6 +77,13 @@ No database connection is held while a model works. Closing the connection cance
 the model, except for a call with an `Idempotency-Key` or a [background run](#background-runs). See
 [Repeated calls](#repeated-calls).
 
+## The overview
+
+`GET /v1/workspaces/{id}/overview` (`harness/overview_api.py`) adds up the stored runs of the harnesses
+the caller may see, with the same query that a harness's own usage page uses (`volume_of` in
+`trace_api.py`). Nothing is counted in advance, so runs past a harness's retention are gone from it too,
+and the page says so.
+
 ## How a comparison works
 
 The Playground starts one ordinary run for each variant, so each has its own checks, limits and trace,

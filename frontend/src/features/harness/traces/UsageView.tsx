@@ -1,6 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Usage } from "@/api/client";
 import { usageQuery } from "@/api/queries";
 import { ErrorState, Loading } from "@/components/feedback";
 import { useWorkspace } from "@/features/shell/workspace";
@@ -8,6 +7,7 @@ import { useDraft } from "../builder/draft";
 import { plural } from "../lib/modules";
 import { costLabel } from "../lib/registry";
 import { duration } from "../playground/RunTimeline";
+import { DailyChart } from "./DailyChart";
 
 const PERIODS = [7, 30, 90];
 
@@ -39,7 +39,7 @@ export function UsageView() {
       </p>
       {usage.runs > 0 && (
         <>
-          <DailyRuns days={usage.days} />
+          <DailyChart days={usage.days} />
           <div className="usage-tables">
             <table className="measures">
               <caption>How it went</caption>
@@ -91,43 +91,4 @@ export function UsageView() {
 
 function Row({ label, value }: { label: string; value: string }) {
   return <tr><th scope="row">{label}</th><td>{value}</td></tr>;
-}
-
-const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en", { day: "numeric", month: "short", timeZone: "UTC" });
-
-function DailyRuns({ days }: { days: Usage["days"] }) {
-  const [shown, setShown] = useState<number | null>(null);
-  const most = Math.max(1, ...days.map((d) => d.completed + d.unsuccessful));
-  const day = shown === null ? undefined : days[shown];
-  return (
-    <figure className="daily">
-      <figcaption>
-        <strong>Runs a day</strong>
-        <span className="key-completed">Completed</span>
-        <span className="key-unsuccessful">Not completed</span>
-        <span className="daily-reading">{day && `${dayLabel(day.day)}: ${day.completed} completed, ${day.unsuccessful} not`}</span>
-      </figcaption>
-      <div className="daily-plot" aria-hidden onPointerLeave={() => setShown(null)}>
-        <span className="daily-top">{most}</span>
-        {days.map((d, index) => (
-          <div key={d.day} className={index === shown ? "is-shown" : ""} onPointerEnter={() => setShown(index)}>
-            {d.unsuccessful > 0 && <span className="unsuccessful" style={{ height: `${(d.unsuccessful / most) * 100}%` }} />}
-            {d.completed > 0 && <span className="completed" style={{ height: `${(d.completed / most) * 100}%` }} />}
-          </div>
-        ))}
-      </div>
-      <div className="daily-axis" aria-hidden><span>{days[0] && dayLabel(days[0].day)}</span><span>Today (UTC)</span></div>
-      <details>
-        <summary>Show as a table</summary>
-        <table className="measures">
-          <thead><tr><th scope="col">Day</th><th scope="col">Completed</th><th scope="col">Not completed</th></tr></thead>
-          <tbody>
-            {days.filter((d) => d.completed + d.unsuccessful > 0).map((d) => (
-              <tr key={d.day}><th scope="row">{dayLabel(d.day)}</th><td>{d.completed}</td><td>{d.unsuccessful}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
-    </figure>
-  );
 }

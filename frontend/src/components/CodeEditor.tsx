@@ -8,9 +8,9 @@ import { tags } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
 
 const highlight = HighlightStyle.define([
-  { tag: tags.propertyName, color: "#1d5c7d" },
-  { tag: tags.string, color: "#8a4b00" },
-  { tag: [tags.number, tags.bool, tags.null], color: "#6a3fb5" },
+  { tag: tags.propertyName, color: "#8fd0ef" },
+  { tag: tags.string, color: "#f2c98a" },
+  { tag: [tags.number, tags.bool, tags.null], color: "#c9b6f7" },
 ]);
 
 /** `{{> name }}` puts a fragment in. Its key is written one way, however it is spaced. */

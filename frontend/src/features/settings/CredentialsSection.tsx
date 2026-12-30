@@ -93,7 +93,7 @@ function problem(error: unknown): string {
 
 const WAYS = { Bearer: "Authorization: Bearer", Token: "Authorization: Token", Basic: "Authorization: Basic", own: "In a header of its own" } as const;
 
-/** Where people find each provider's keys. Their servers are set by whoever runs Tyrantera. */
+/** Where people find each provider's keys. Their servers are set by whoever runs Cortex Studio. */
 const PROVIDERS = {
   anthropic: ["Claude models", "From the Claude Console, under API keys."],
   openai: ["OpenAI models", "From the OpenAI platform, under API keys."],

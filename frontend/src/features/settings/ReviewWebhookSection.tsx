@@ -15,7 +15,7 @@ type Kind = ReviewWebhook["kind"];
 const KINDS: Record<Kind, [string, string, string]> = {
   slack: ["Slack", "In your Slack app, turn on Incoming Webhooks and add one for the channel.", "https://hooks.slack.com/services/…"],
   discord: ["Discord", "In the channel's settings, under Integrations, make a webhook and copy its address.", "https://discord.com/api/webhooks/…"],
-  teams: ["Microsoft Teams", "In Workflows, choose “Send webhook alerts to a channel”. Not one that is limited to certain people, because Tyrantera does not sign in to Teams.", "https://….api.powerplatform.com/…"],
+  teams: ["Microsoft Teams", "In Workflows, choose “Send webhook alerts to a channel”. Not one that is limited to certain people, because Cortex Studio does not sign in to Teams.", "https://….api.powerplatform.com/…"],
   own: ["A server of your own", "It gets plain JSON, with a signature that shows it came from here.", "https://example.com/reviews"],
 };
 
@@ -39,7 +39,7 @@ export function ReviewWebhookSection() {
     <section>
       <h2>Review notices</h2>
       <p className="hint">
-        A run that a policy escalates waits 10 minutes for a reviewer. Tyrantera can tell them in a chat, or through a server of your own. The message names the harness and the policy, and links to Reviews. The text under review is never sent.
+        A run that a policy escalates waits 10 minutes for a reviewer. Cortex Studio can tell them in a chat, or through a server of your own. The message names the harness and the policy, and links to Reviews. The text under review is never sent.
       </p>
       {settings.isPending ? (
         <Loading rows={2} />

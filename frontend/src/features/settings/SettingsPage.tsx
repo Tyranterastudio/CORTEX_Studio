@@ -23,7 +23,7 @@ export function SettingsPage() {
   const { workspace, can } = useWorkspace();
   return (
     <main className="page settings" id="main">
-      <title>Settings · Tyrantera</title>
+      <title>Settings · Cortex Studio</title>
       <header className="page-head">
         <h1>Workspace settings</h1>
       </header>

@@ -51,10 +51,10 @@ test("a menu closes on Escape, on a click elsewhere and when focus moves on", as
 test("focus stays on the page when what had it is removed, and each page is announced", async ({ page }) => {
   await signUp(page);
   await createHarness(page, "Keyboard");
-  await expect(page).toHaveTitle("Builder · Keyboard · Tyrantera");
+  await expect(page).toHaveTitle("Builder · Keyboard · Cortex Studio");
   await expect(page.getByRole("main")).toBeFocused();
   await openModule(page, "Tools");
-  await expect(page).toHaveTitle("Tools · Keyboard · Tyrantera");
+  await expect(page).toHaveTitle("Tools · Keyboard · Cortex Studio");
   await announced(page, "Tools · Keyboard");
 
   await page.getByRole("button", { name: "Add tool" }).press("Enter");
@@ -72,11 +72,11 @@ test("focus stays on the page when what had it is removed, and each page is anno
 
   for (const name of ["Playground", "Evaluations", "Traces", "Revisions", "Releases"]) {
     await tab(page, name).press("Enter");
-    await expect(page).toHaveTitle(`${name} · Keyboard · Tyrantera`);
+    await expect(page).toHaveTitle(`${name} · Keyboard · Cortex Studio`);
     await announced(page, `${name} · Keyboard`);
   }
   await page.goto("/nowhere");
-  await expect(page).toHaveTitle("Page not found · Tyrantera");
+  await expect(page).toHaveTitle("Page not found · Cortex Studio");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 

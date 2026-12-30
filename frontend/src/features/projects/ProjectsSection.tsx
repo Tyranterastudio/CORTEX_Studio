@@ -36,7 +36,7 @@ export function ProjectsSection() {
           {projects.data.map((p) => (
             <li key={p.id}>
               <span>
-                <strong><Link to={`/w/${workspace.id}?project=${p.id}`}>{p.name}</Link>{p.private && <PrivateMark />}</strong>
+                <strong><Link to={`/w/${workspace.id}/harnesses?project=${p.id}`}>{p.name}</Link>{p.private && <PrivateMark />}</strong>
                 <span className="hint">
                   {plural(p.harness_count, "harness", "harnesses")}{p.description && `. ${p.description}`}
                 </span>
