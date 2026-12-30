@@ -3,7 +3,7 @@
 ## Report a problem
 
 Please do not open a public issue. Use GitHub's private form instead:
-[Report a vulnerability](https://github.com/tyranterastudio-bot/CORTEX_Studio/security/advisories/new).
+[Report a vulnerability](https://github.com/Tyranterastudio/CORTEX_Studio/security/advisories/new).
 
 Say what someone could do with it, how to reproduce it, and which version or commit you used. Leave out real API keys and
 other people's data. Test only on a server of your own.

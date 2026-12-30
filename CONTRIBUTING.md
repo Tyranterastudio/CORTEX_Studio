@@ -5,7 +5,7 @@ docs, or changing the code.
 
 ## Tell us something
 
-- **Something broke, or was hard to understand:** [open an issue](https://github.com/tyranterastudio-bot/CORTEX_Studio/issues/new/choose).
+- **Something broke, or was hard to understand:** [open an issue](https://github.com/Tyranterastudio/CORTEX_Studio/issues/new/choose).
 - **You have an idea:** open an issue before you write much code, so that nobody does work that does not fit.
 - **You found a security problem:** do not open an issue. See [SECURITY.md](SECURITY.md).
 
