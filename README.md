@@ -9,7 +9,7 @@
 The open source model harness studio: design, test, release and watch the control layer around a model.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/tyranterastudio-bot/CORTEX_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/tyranterastudio-bot/CORTEX_Studio/actions/workflows/ci.yml)
+[![CI](https://github.com/Tyranterastudio/CORTEX_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Tyranterastudio/CORTEX_Studio/actions/workflows/ci.yml)
 
 [Quick start](#quick-start) · [User guide](docs/guide.md) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
@@ -54,7 +54,7 @@ The commands are the same in PowerShell.
 **1. Get it and start it.** The first start builds the image, which takes a few minutes.
 
 ```sh
-git clone https://github.com/tyranterastudio-bot/CORTEX_Studio.git
+git clone https://github.com/Tyranterastudio/CORTEX_Studio.git
 cd CORTEX_Studio
 docker compose up --build -d
 ```
@@ -101,7 +101,7 @@ from your application.
   network. For `ollama pull` then, set the same `OLLAMA_HOST`.
 - **A local model is too slow.** Raise the attempt timeout under **Reliability** and the run time under **Execution limits**.
 - **Anything else.** Look at `docker compose logs app`, and at [what the messages mean](docs/operations.md#what-the-logs-tell).
-  If that does not help, [open an issue](https://github.com/tyranterastudio-bot/CORTEX_Studio/issues/new/choose).
+  If that does not help, [open an issue](https://github.com/Tyranterastudio/CORTEX_Studio/issues/new/choose).
 
 ## Run it from source
 
@@ -243,7 +243,7 @@ and `TYR_PUBLIC_URL` from the `.env` next to it. Add any other under `environmen
 
 - **Accounts are basic.** There is no password reset, invitation or email verification. People sign up before you can add them.
 - **Claude, OpenAI, Gemini and Azure** have been tested against stand-ins for their APIs, not yet with real keys. If you try one,
-  [tell us how it went](https://github.com/tyranterastudio-bot/CORTEX_Studio/issues/new/choose).
+  [tell us how it went](https://github.com/Tyranterastudio/CORTEX_Studio/issues/new/choose).
 - **One server process for each database.** Approvals and reviews wait in its memory.
 - **`compose.yaml` is for one computer.** Its database password is public, and it only listens on localhost.
 - **Token counts before a run and all costs are estimates**, from list prices.
@@ -254,7 +254,7 @@ run it for others, read [Running Tyrantera](docs/operations.md).
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to start. Just trying the Studio and
-[telling us what confused you](https://github.com/tyranterastudio-bot/CORTEX_Studio/issues/new/choose) helps a lot.
+[telling us what confused you](https://github.com/Tyranterastudio/CORTEX_Studio/issues/new/choose) helps a lot.
 
 Found a security problem? Please report it privately, as [SECURITY.md](SECURITY.md) describes.
 
